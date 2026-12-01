@@ -79,7 +79,7 @@ export default async function FinancePage({
           <Link href={`?mes=${addMonths(month, -1)}`} className={buttonClass("outline", "icon")} aria-label="Mês anterior">
             <ChevronLeft className="h-4 w-4" />
           </Link>
-          <span className="min-w-[160px] text-center text-sm font-semibold capitalize">{monthLongLabel(month)}</span>
+          <span className="min-w-[160px] text-center text-sm font-semibold">{monthLongLabel(month)}</span>
           <Link href={`?mes=${addMonths(month, 1)}`} className={buttonClass("outline", "icon")} aria-label="Próximo mês">
             <ChevronRight className="h-4 w-4" />
           </Link>

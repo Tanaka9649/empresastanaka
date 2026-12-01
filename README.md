@@ -26,9 +26,10 @@ Depois de alterar uma variável na Vercel, faça um novo deploy (Deployments →
 ## Webhooks de entrada (n8n → plataforma)
 
 `POST https://SEU-DOMINIO/api/webhooks/{tipo}` com header `X-Webhook-Secret` e corpo JSON.
-Tipos: `crm-lead`, `meta-metrics`, `meta-lead-form`, `bling`, `cakto`.
+Ativos: `crm-lead` (cria leads no CRM) e `task-update` (retorno dos agentes do Hermes).
+Recebidos e registrados até a Etapa 3: `meta-metrics`, `meta-lead-form`, `bling`, `cakto`.
 
-Etapa 1: os dados são recebidos e registrados em `agent_actions_log` (resposta `202`). Nas Etapas 3 e 4 cada tipo passa a gravar nas tabelas finais (documentação completa dos campos na Etapa 4).
+Campos, exemplos e disparos de saída (delegar tarefa ao Hermes): [`docs/WEBHOOKS.md`](docs/WEBHOOKS.md).
 
 ## Banco
 
@@ -42,6 +43,6 @@ Em **Configurações** há os botões para carregar e apagar dados de teste. Tud
 ## Roteiro
 
 - [x] **Etapa 1:** setup, login, temas por marca (claro/escuro), hub central, financeiro/MRR, semáforo de saúde
-- [ ] **Etapa 2:** projetos estilo Asana, CRM Kanban, documentos
+- [x] **Etapa 2:** projetos estilo Asana (Kanban, lista, calendário, subtarefas, comentários, links, delegar ao Hermes), CRM Kanban (funil personalizável, motivos de perda, conversão em cliente, entrada via n8n), documentos dos clientes
 - [ ] **Etapa 3:** calculadora de marketplaces + Bling (Rasant), Meta Ads + formulários (Fecha Mais Solar e REALCE), Cakto + comunidade (Tangent)
 - [ ] **Etapa 4:** modo apresentação dos clientes, deck comercial de cada empresa, diagnóstico com IA (Hermes/n8n), exportar PDF, documentação dos webhooks

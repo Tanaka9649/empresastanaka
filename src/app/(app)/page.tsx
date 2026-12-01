@@ -34,7 +34,7 @@ export default async function HubPage() {
 
       <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Kpi label="Faturado desde a abertura" value={formatBRL(total.faturadoTotal)} className="col-span-2 md:col-span-1" />
-        <Kpi label={`Faturado em ${mes.split(" ")[0]}`} value={formatBRL(total.faturadoMes)} />
+        <Kpi label={`Faturado em ${mes.split(" ")[0].toLowerCase()}`} value={formatBRL(total.faturadoMes)} />
         <Kpi label="A receber no mês" value={formatBRL(total.aReceberMes)} hint={total.emAtraso ? `${formatBRL(total.emAtraso)} em atraso` : undefined} />
         <Kpi label="MRR (recorrência)" value={formatBRL(total.mrr)} />
         <Kpi label="Clientes ativos" value={formatNumber(total.ativos)} />

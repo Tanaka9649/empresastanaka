@@ -31,9 +31,9 @@ function companyNav(b: Brand): SubItem[] {
     { href: `${base}/clientes`, label: "Clientes", icon: Users },
     { href: `${base}/financeiro`, label: "Financeiro", icon: Banknote },
   ];
-  if (b.hasCrm) items.push({ href: `${base}/crm`, label: "CRM", icon: Workflow, soon: "Etapa 2" });
-  items.push({ href: `${base}/projetos`, label: "Projetos", icon: FolderKanban, soon: "Etapa 2" });
-  if (b.slug !== "fecha-mais-solar") items.push({ href: `${base}/docs`, label: "Documentos", icon: FileText, soon: "Etapa 2" });
+  if (b.hasCrm) items.push({ href: `${base}/crm`, label: "CRM", icon: Workflow });
+  items.push({ href: `${base}/projetos`, label: "Projetos", icon: FolderKanban });
+  if (b.slug !== "fecha-mais-solar") items.push({ href: `${base}/docs`, label: "Documentos", icon: FileText });
   items.push({ href: `${base}/apresentacao`, label: "Apresentação comercial", icon: Presentation, soon: "Etapa 4" });
   return items;
 }

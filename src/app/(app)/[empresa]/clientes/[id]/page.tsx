@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, ne } from "drizzle-orm";
 import { ArrowLeft, Check, RotateCcw, Trash2, X } from "lucide-react";
 import { clearManualHealth, deleteClient, setManualHealth, updateClient } from "@/app/actions/clients";
 import { addPayment, cancelPayment, deletePayment, markPaymentPaid, markPaymentPending } from "@/app/actions/payments";
@@ -9,6 +9,10 @@ import { ClientForm } from "@/components/client-form";
 import { CONTRACT_STATUS } from "@/lib/labels";
 import { HealthBadge, HealthDot } from "@/components/health";
 import { Kpi, PageHeader } from "@/components/kpi";
+import { DocForm } from "@/components/docs/doc-form";
+import { DocList } from "@/components/docs/doc-list";
+import { UrgentTaskList } from "@/components/task-list";
+import { addDocument } from "@/app/actions/docs";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getDb, schema } from "@/lib/db";
@@ -28,12 +32,21 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ e
   const client = await db.query.clients.findFirst({ where: and(eq(schema.clients.id, id), eq(schema.clients.companyId, company.id)) });
   if (!client) notFound();
 
-  const [payments, health] = await Promise.all([
+  const showDocs = brand.slug !== "fecha-mais-solar";
+  const [payments, health, docs, openTasks] = await Promise.all([
     db.query.contractsPayments.findMany({
       where: eq(schema.contractsPayments.clientId, id),
       orderBy: [desc(schema.contractsPayments.dueDate), desc(schema.contractsPayments.createdAt)],
     }),
     getClientsHealth(company.id).then((l) => l.find((h) => h.clientId === id)),
+    showDocs
+      ? db.query.clientDocuments.findMany({ where: eq(schema.clientDocuments.clientId, id), orderBy: [desc(schema.clientDocuments.createdAt)] })
+      : Promise.resolve([]),
+    db.query.tasks.findMany({
+      where: and(eq(schema.tasks.clientId, id), ne(schema.tasks.status, "concluido")),
+      orderBy: [asc(schema.tasks.dueDate)],
+      limit: 8,
+    }),
   ]);
   const today = todayISO();
   const paid = payments.filter((p) => p.status === "pago").reduce((a, p) => a + p.amount, 0);
@@ -209,6 +222,56 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ e
             )}
           </CardContent>
         </Card>
+      </section>
+
+      <section className={`mt-6 grid gap-4 ${showDocs ? "xl:grid-cols-2" : ""}`}>
+        <Card>
+          <CardHeader>
+            <div>
+              <CardTitle>Tarefas em aberto</CardTitle>
+              <CardDescription>Demandas deste cliente no gestor de projetos</CardDescription>
+            </div>
+            <Link href={`/${empresa}/projetos?cliente=${id}`} className="text-xs font-medium text-brand hover:underline">
+              Ver no quadro
+            </Link>
+          </CardHeader>
+          <CardContent>
+            <UrgentTaskList
+              tasks={openTasks.map((t) => ({
+                id: t.id,
+                title: t.title,
+                dueDate: t.dueDate,
+                priority: t.priority,
+                status: t.status,
+                assignee: t.assignee,
+                companySlug: empresa,
+                companyName: company.name,
+                clientName: null,
+                late: !!t.dueDate && t.dueDate < today,
+              }))}
+              emptyText="Nenhuma tarefa em aberto para este cliente."
+            />
+          </CardContent>
+        </Card>
+        {showDocs && (
+          <Card>
+            <CardHeader>
+              <div>
+                <CardTitle>Documentos</CardTitle>
+                <CardDescription>Contratos, briefings, acessos e links do Drive</CardDescription>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <DocList slug={empresa} docs={docs} />
+              <details className="rounded-md border border-border">
+                <summary className="cursor-pointer px-3 py-2 text-xs font-semibold">+ Adicionar documento</summary>
+                <div className="border-t border-border p-3">
+                  <DocForm action={addDocument.bind(null, empresa)} clients={[]} defaultClient={id} lockClient />
+                </div>
+              </details>
+            </CardContent>
+          </Card>
+        )}
       </section>
 
       <Card className="mt-6">

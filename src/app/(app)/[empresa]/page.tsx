@@ -131,7 +131,7 @@ export default async function CompanyDashboard({ params }: { params: Promise<{ e
           <CardHeader>
             <div>
               <CardTitle>Demandas urgentes e atrasadas</CardTitle>
-              <CardDescription>O gestor de projetos completo chega na Etapa 2</CardDescription>
+              <CardDescription>Clique para abrir a tarefa no gestor de projetos</CardDescription>
             </div>
           </CardHeader>
           <CardContent>

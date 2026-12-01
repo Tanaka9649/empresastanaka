@@ -262,8 +262,65 @@ export async function seedDemoData() {
   for (const c of chunks(orders, 200)) await db.insert(schema.blingOrders).values(c);
   for (const c of chunks(metaRows, 200)) await db.insert(schema.metaCampaignsDaily).values(c);
   for (const c of chunks(sales, 200)) await db.insert(schema.caktoSales).values(c);
-  await db.insert(schema.tasks).values(tasks);
+  const insertedTasks = await db.insert(schema.tasks).values(tasks).returning({ id: schema.tasks.id, title: schema.tasks.title });
   await db.insert(schema.communityUpdates).values(community);
+
+  // Subtarefas, comentários e links em algumas tarefas
+  const byTitle = (t: string) => insertedTasks.find((x) => x.title.startsWith(t))?.id;
+  const sub: (typeof schema.taskSubtasks.$inferInsert)[] = [];
+  const cpl = byTitle("Investigar alta do CPL");
+  if (cpl) {
+    ["Comparar CPL por conjunto de anúncios", "Checar frequência dos criativos", "Testar novo público de interesse"].forEach((title, i) =>
+      sub.push({ taskId: cpl, title, position: i + 1, done: i === 0 }),
+    );
+    await db
+      .update(schema.tasks)
+      .set({
+        comments: [{ at: new Date().toISOString(), author: "tanaka", text: "CPL subiu na última semana, ver se é saturação de criativo." }],
+        links: [{ label: "Relatório no Drive (exemplo)", url: "https://drive.google.com/" }],
+      })
+      .where(eq(schema.tasks.id, cpl));
+  }
+  const cat = byTitle("Cadastrar catálogo");
+  if (cat) ["Fotos dos produtos", "Títulos e descrições", "Ficha técnica"].forEach((title, i) => sub.push({ taskId: cat, title, position: i + 1 }));
+  if (sub.length) await db.insert(schema.taskSubtasks).values(sub);
+
+  // CRM: leads nas etapas padrão (Rasant, Tangent e REALCE)
+  const stages = await db.query.crmStages.findMany();
+  const stageOf = (companyId: number, name: string) => stages.find((s) => s.companyId === companyId && s.name === name)?.id ?? null;
+  const ago = (d: number) => new Date(Date.now() - d * 86400000);
+  const leadRows: (typeof schema.crmLeads.$inferInsert)[] = [
+    { companyId: rasant.id, name: "Marcos Lima", companyName: "Loja Casa & Cia", phone: "(34) 99811-2233", city: "Frutal/MG", source: "meta_ads", estimatedValue: 1800, stageId: stageOf(rasant.id, "Novo Lead") },
+    { companyId: rasant.id, name: "Patrícia Souza", companyName: "Moda Bela", phone: "(17) 99654-1122", city: "Barretos/SP", source: "zapdata", estimatedValue: 2200, stageId: stageOf(rasant.id, "Contato") },
+    { companyId: rasant.id, name: "Rogério Alves", companyName: "AutoPeças RA", city: "Uberaba/MG", source: "indicacao", estimatedValue: 2500, stageId: stageOf(rasant.id, "Diagnóstico") },
+    { companyId: rasant.id, name: "Juliana Prado", companyName: "Doce Arte Confeitaria", source: "formulario", estimatedValue: 1500, stageId: stageOf(rasant.id, "Negociando") },
+    { companyId: rasant.id, name: "Carlos Mendes", companyName: "Eletro CM", source: "meta_ads", estimatedValue: 2000, stageId: stageOf(rasant.id, "Perdido"), lostReason: "Preço / sem orçamento" },
+    { companyId: tangent.id, name: "Fernanda Rocha", companyName: "Imobiliária Rocha", source: "indicacao", estimatedValue: 3500, stageId: stageOf(tangent.id, "Diagnóstico") },
+    { companyId: tangent.id, name: "Diego Martins", companyName: "Contabilidade DM", source: "manual", estimatedValue: 2800, stageId: stageOf(tangent.id, "Novo Lead") },
+    { companyId: realce.id, name: "Dr. André Faria", companyName: "Clínica Faria", phone: "(16) 99700-4455", city: "Ribeirão Preto/SP", source: "meta_ads", estimatedValue: 3800, stageId: stageOf(realce.id, "Contato") },
+    { companyId: realce.id, name: "Dra. Luana Reis", companyName: "Reis Otorrino", city: "Uberlândia/MG", source: "indicacao", estimatedValue: 4200, stageId: stageOf(realce.id, "Negociando") },
+    { companyId: realce.id, name: "Dr. Paulo Nery", source: "formulario", estimatedValue: 3000, stageId: stageOf(realce.id, "Perdido"), lostReason: "Momento errado" },
+  ].map((l, i) => ({
+    ...l,
+    position: i,
+    isDemo: true,
+    createdAt: ago(20 - i),
+    updatedAt: ago(10 - (i % 5)),
+    interactions: [
+      { at: ago(20 - i).toISOString(), text: "Lead de demonstração criado" },
+      { at: ago(10 - (i % 5)).toISOString(), text: "Primeira conversa pelo WhatsApp" },
+    ],
+  }));
+  await db.insert(schema.crmLeads).values(leadRows);
+
+  // Documentos
+  await db.insert(schema.clientDocuments).values([
+    { companyId: rasant.id, clientId: rasantClients[0].id, category: "contrato", title: "Contrato de assessoria 2026", url: "https://drive.google.com/", isDemo: true },
+    { companyId: rasant.id, clientId: rasantClients[0].id, category: "acesso", title: "Acessos Shopee e Mercado Livre", notes: "Senhas no gerenciador de senhas, pasta Bella Casa.", isDemo: true },
+    { companyId: rasant.id, clientId: rasantClients[1].id, category: "briefing", title: "Briefing de onboarding", url: "https://docs.google.com/", isDemo: true },
+    { companyId: realce.id, clientId: realceClients[0].id, category: "drive", title: "Pasta de criativos antes/depois", url: "https://drive.google.com/", isDemo: true },
+    { companyId: realce.id, clientId: realceClients[1].id, category: "contrato", title: "Contrato de captação", url: "https://drive.google.com/", isDemo: true },
+  ]);
 
   return {
     clientes: rasantClients.length + realceClients.length,
@@ -272,6 +329,7 @@ export async function seedDemoData() {
     metricasMeta: metaRows.length,
     vendasCakto: sales.length,
     tarefas: tasks.length,
+    leads: leadRows.length,
   };
 }
 
