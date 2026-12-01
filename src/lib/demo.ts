@@ -1,0 +1,277 @@
+import "server-only";
+import { eq } from "drizzle-orm";
+import { getDb, schema } from "@/lib/db";
+import { addDays, addMonths, currentMonth, monthBounds, todayISO } from "@/lib/format";
+
+/**
+ * Dados de demonstração — todos marcados com is_demo = true.
+ * Nunca alteram dados reais: os 3 clientes fixos da Fecha Mais Solar recebem apenas
+ * lançamentos e métricas de demonstração (marcados), sem mudar o cadastro deles.
+ */
+
+let seed = 7;
+function rand() {
+  seed = (seed * 16807) % 2147483647;
+  return (seed - 1) / 2147483646;
+}
+const between = (a: number, b: number) => a + rand() * (b - a);
+const int = (a: number, b: number) => Math.round(between(a, b));
+const round2 = (v: number) => Math.round(v * 100) / 100;
+
+export async function hasDemoData() {
+  const r = await getDb().query.clients.findFirst({ where: eq(schema.clients.isDemo, true) });
+  const p = await getDb().query.contractsPayments.findFirst({ where: eq(schema.contractsPayments.isDemo, true) });
+  return !!(r || p);
+}
+
+export async function clearDemoData() {
+  const db = getDb();
+  // Filhos primeiro (alguns ficam ligados a clientes reais, como os fixos da FMS)
+  await db.delete(schema.metaCampaignsDaily).where(eq(schema.metaCampaignsDaily.isDemo, true));
+  await db.delete(schema.metaFormLeads).where(eq(schema.metaFormLeads.isDemo, true));
+  await db.delete(schema.blingOrders).where(eq(schema.blingOrders.isDemo, true));
+  await db.delete(schema.caktoSales).where(eq(schema.caktoSales.isDemo, true));
+  await db.delete(schema.communityUpdates).where(eq(schema.communityUpdates.isDemo, true));
+  await db.delete(schema.tasks).where(eq(schema.tasks.isDemo, true));
+  await db.delete(schema.projects).where(eq(schema.projects.isDemo, true));
+  await db.delete(schema.crmLeads).where(eq(schema.crmLeads.isDemo, true));
+  await db.delete(schema.clientDocuments).where(eq(schema.clientDocuments.isDemo, true));
+  await db.delete(schema.contractsPayments).where(eq(schema.contractsPayments.isDemo, true));
+  await db.delete(schema.clients).where(eq(schema.clients.isDemo, true)); // cascata no restante
+}
+
+type DemoClient = { name: string; fee: number; dueDay: number; monthsAgo: number; city: string; segment: string; status?: string };
+
+export async function seedDemoData() {
+  seed = 7;
+  const db = getDb();
+  const today = todayISO();
+  const month = currentMonth();
+  const companies = await db.query.companies.findMany();
+  const bySlug = Object.fromEntries(companies.map((c) => [c.slug, c]));
+  const rasant = bySlug["rasant"];
+  const fms = bySlug["fecha-mais-solar"];
+  const tangent = bySlug["tangent"];
+  const realce = bySlug["realce"];
+  if (!rasant || !fms || !tangent || !realce) throw new Error("Empresas base não encontradas. Rode o seed base primeiro.");
+
+  async function createClients(companyId: number, list: DemoClient[]) {
+    const rows = await db
+      .insert(schema.clients)
+      .values(
+        list.map((c) => ({
+          companyId,
+          name: c.name,
+          city: c.city,
+          segment: c.segment,
+          monthlyFee: c.fee,
+          dueDay: c.dueDay,
+          contractStart: `${addMonths(month, -c.monthsAgo)}-${String(Math.min(c.dueDay, 28)).padStart(2, "0")}`,
+          contractRenewal: `${addMonths(month, 12 - c.monthsAgo)}-01`,
+          contractStatus: c.status ?? "ativo",
+          isDemo: true,
+        })),
+      )
+      .returning();
+    return rows;
+  }
+
+  const payments: (typeof schema.contractsPayments.$inferInsert)[] = [];
+  function monthlyHistory(companyId: number, clientId: string, fee: number, dueDay: number, monthsAgo: number, opts: { lateLastMonth?: boolean; endMonthsAgo?: number } = {}) {
+    for (let i = monthsAgo; i >= (opts.endMonthsAgo ?? 0); i--) {
+      const m = addMonths(month, -i);
+      const lastDay = Number(monthBounds(m).end.slice(8, 10));
+      const due = `${m}-${String(Math.min(dueDay, lastDay)).padStart(2, "0")}`;
+      const isCurrent = i === 0;
+      const late = opts.lateLastMonth && i === 1;
+      const paid = !isCurrent && !late;
+      payments.push({
+        companyId,
+        clientId,
+        kind: "mensalidade",
+        description: `Mensalidade ${m.slice(5, 7)}/${m.slice(0, 4)}`,
+        amount: fee,
+        referenceMonth: m,
+        dueDate: due,
+        status: paid ? "pago" : "pendente",
+        paidAt: paid ? addDays(due, int(0, 3)) : null,
+        isDemo: true,
+      });
+    }
+  }
+
+  /* ---------------- Rasant ---------------- */
+  const rasantClients = await createClients(rasant.id, [
+    { name: "Bella Casa Decor (demo)", fee: 1800, dueDay: 5, monthsAgo: 9, city: "Frutal/MG", segment: "Casa e decoração" },
+    { name: "Ateliê Sul Moda (demo)", fee: 2200, dueDay: 10, monthsAgo: 7, city: "Uberaba/MG", segment: "Moda feminina" },
+    { name: "TechParts Brasil (demo)", fee: 1500, dueDay: 15, monthsAgo: 5, city: "São José do Rio Preto/SP", segment: "Eletrônicos" },
+    { name: "Pet Feliz Store (demo)", fee: 2500, dueDay: 20, monthsAgo: 0, city: "Barretos/SP", segment: "Pet shop" },
+    { name: "Boutique Aurora (demo)", fee: 0, dueDay: 5, monthsAgo: 4, city: "Frutal/MG", segment: "Moda", status: "finalizado" },
+  ]);
+  rasantClients.forEach((c, idx) => {
+    if (c.contractStatus === "finalizado") {
+      payments.push({ companyId: rasant.id, clientId: c.id, kind: "avulso", description: "Setup de contas nos marketplaces", amount: 3200, status: "pago", paidAt: addDays(today, -95), dueDate: addDays(today, -95), isDemo: true });
+      return;
+    }
+    const monthsAgo = [9, 7, 5, 0][idx];
+    monthlyHistory(rasant.id, c.id, c.monthlyFee, c.dueDay ?? 10, monthsAgo, { lateLastMonth: idx === 2 });
+  });
+  payments.push({ companyId: rasant.id, clientId: rasantClients[3].id, kind: "setup", description: "Setup Shopee + Mercado Livre", amount: 1200, status: "pago", paidAt: addDays(today, -3), dueDate: addDays(today, -3), isDemo: true });
+
+  // Pedidos do Bling (TechParts com queda forte na última semana)
+  const marketplaces = ["shopee", "mercado_livre", "magalu", "amazon", "tiktok_shop"];
+  const orders: (typeof schema.blingOrders.$inferInsert)[] = [];
+  rasantClients.slice(0, 3).forEach((c, ci) => {
+    for (let d = 20; d >= 0; d--) {
+      const date = addDays(today, -d);
+      const base = [6, 4, 7][ci];
+      const factor = ci === 2 && d < 7 ? 0.25 : 1;
+      const count = Math.max(0, Math.round(base * factor * between(0.6, 1.4)));
+      for (let k = 0; k < count; k++) {
+        const gross = round2(between(60, 420));
+        const fees = round2(gross * between(0.12, 0.2));
+        orders.push({
+          companyId: rasant.id,
+          clientId: c.id,
+          blingOrderId: `demo-${ci}-${d}-${k}`,
+          orderNumber: String(10000 + ci * 1000 + d * 10 + k),
+          marketplace: marketplaces[int(0, 4)],
+          orderDate: date,
+          status: "atendido",
+          grossTotal: gross,
+          feesTotal: fees,
+          netTotal: round2(gross - fees),
+          items: [{ name: "Produto demonstração", qty: int(1, 3), price: gross }],
+          isDemo: true,
+        });
+      }
+    }
+  });
+
+  /* ---------------- Fecha Mais Solar (clientes fixos reais + lançamentos demo) ---------------- */
+  const fixed = await db.query.clients.findMany({ where: eq(schema.clients.companyId, fms.id) });
+  const fmsFees: Record<string, number> = { "Free Energy": 3000, "CK Energia Solar": 2500, "E-Sol": 2200 };
+  fixed.forEach((c, i) => {
+    monthlyHistory(fms.id, c.id, fmsFees[c.name] ?? 2500, [5, 10, 15][i % 3], 6);
+  });
+
+  /* ---------------- REALCE ---------------- */
+  const realceClients = await createClients(realce.id, [
+    { name: "Dr. Rafael Moura (demo)", fee: 3500, dueDay: 5, monthsAgo: 4, city: "Ribeirão Preto/SP", segment: "Cirurgião plástico" },
+    { name: "Clínica Perfil Ideal (demo)", fee: 4200, dueDay: 12, monthsAgo: 3, city: "Uberlândia/MG", segment: "Clínica de rinoplastia" },
+    { name: "Dra. Camila Torres (demo)", fee: 3000, dueDay: 20, monthsAgo: 1, city: "Franca/SP", segment: "Otorrinolaringologista" },
+  ]);
+  realceClients.forEach((c, i) => monthlyHistory(realce.id, c.id, c.monthlyFee, c.dueDay ?? 10, [4, 3, 1][i]));
+
+  // Meta Ads diário: FMS (fixos) + REALCE. Um cliente com CPL subindo, outro com campanha parada.
+  const metaRows: (typeof schema.metaCampaignsDaily.$inferInsert)[] = [];
+  const metaClients = [
+    ...fixed.map((c, i) => ({ c, companyId: fms.id, mode: i === 1 ? "cpl" : "ok" })),
+    ...realceClients.map((c, i) => ({ c, companyId: realce.id, mode: i === 2 ? "stopped" : "ok" })),
+  ];
+  metaClients.forEach(({ c, companyId, mode }, ci) => {
+    for (const camp of [1, 2]) {
+      for (let d = 20; d >= 0; d--) {
+        const stopped = mode === "stopped" && d <= 3;
+        const spend = stopped ? 0 : round2(between(45, 90) / camp);
+        const cplBase = companyId === fms.id ? between(18, 28) : between(35, 55);
+        const cpl = mode === "cpl" && d < 7 ? cplBase * 1.6 : cplBase;
+        const leads = spend > 0 ? Math.max(0, Math.round(spend / cpl)) : 0;
+        const impressions = Math.round(spend * between(90, 140));
+        const clicks = Math.round(impressions * between(0.01, 0.025));
+        metaRows.push({
+          companyId,
+          clientId: c.id,
+          date: addDays(today, -d),
+          campaignId: `demo-${ci}-${camp}`,
+          campaignName: camp === 1 ? "[Leads] Formulário — Público aberto" : "[Leads] Remarketing 30d",
+          status: stopped ? "PAUSED" : "ACTIVE",
+          spend,
+          impressions,
+          reach: Math.round(impressions * 0.7),
+          clicks,
+          leads,
+          appointments: Math.round(leads * between(0.2, 0.35)),
+          conversions: rand() > 0.85 ? 1 : 0,
+          revenue: 0,
+          isDemo: true,
+        });
+      }
+    }
+  });
+
+  /* ---------------- Tangent (vendas Cakto + comunidade; B2B começa vazio) ---------------- */
+  const products = [
+    { name: "Formação IA para Negócios", price: 497 },
+    { name: "Comunidade Tangent (mensal)", price: 47 },
+    { name: "Workshop Agentes de IA", price: 197 },
+  ];
+  const sales: (typeof schema.caktoSales.$inferInsert)[] = [];
+  for (let d = 60; d >= 0; d--) {
+    const n = int(0, 3);
+    for (let k = 0; k < n; k++) {
+      const p = products[int(0, 2)];
+      const refunded = rand() > 0.95;
+      sales.push({
+        companyId: tangent.id,
+        caktoId: `demo-${d}-${k}`,
+        productName: p.name,
+        customerName: `Aluno demo ${d}-${k}`,
+        amount: p.price,
+        netAmount: round2(p.price * 0.9),
+        status: refunded ? "reembolsada" : "aprovada",
+        saleType: p.price === 47 ? "assinatura" : "venda",
+        paymentMethod: rand() > 0.5 ? "pix" : "cartao",
+        soldAt: new Date(`${addDays(today, -d)}T${String(int(8, 21)).padStart(2, "0")}:00:00-03:00`),
+        isDemo: true,
+      });
+    }
+  }
+
+  /* ---------------- Projetos e tarefas ---------------- */
+  const projectRows = await db
+    .insert(schema.projects)
+    .values([
+      { companyId: rasant.id, name: "Onboarding de clientes", isDemo: true },
+      { companyId: fms.id, name: "Operação de tráfego — dezembro", isDemo: true },
+      { companyId: tangent.id, name: "Lançamento da comunidade", isDemo: true },
+      { companyId: realce.id, name: "Campanhas de rinoplastia", isDemo: true },
+    ])
+    .returning();
+  const proj = Object.fromEntries(projectRows.map((p) => [p.companyId, p.id]));
+  const tasks: (typeof schema.tasks.$inferInsert)[] = [
+    { companyId: rasant.id, projectId: proj[rasant.id], clientId: rasantClients[2].id, title: "Revisar precificação dos anúncios da Shopee", priority: "alta", status: "em_andamento", assignee: "sdr", dueDate: addDays(today, -2) },
+    { companyId: rasant.id, projectId: proj[rasant.id], clientId: rasantClients[3].id, title: "Cadastrar catálogo no Mercado Livre", priority: "urgente", status: "backlog", assignee: "tanaka", dueDate: today },
+    { companyId: rasant.id, projectId: proj[rasant.id], clientId: rasantClients[0].id, title: "Relatório mensal de vendas", priority: "media", status: "concluido", assignee: "tanaka", dueDate: addDays(today, -5), completedAt: new Date() },
+    { companyId: fms.id, projectId: proj[fms.id], clientId: fixed[0]?.id, title: "Subir novos criativos de economia na conta", priority: "alta", status: "revisao", assignee: "criativo", dueDate: addDays(today, 1) },
+    { companyId: fms.id, projectId: proj[fms.id], clientId: fixed[1]?.id, title: "Investigar alta do CPL", priority: "urgente", status: "em_andamento", assignee: "trafego", dueDate: addDays(today, -1) },
+    { companyId: tangent.id, projectId: proj[tangent.id], title: "Gravar aula 3 do módulo de agentes", priority: "media", status: "em_andamento", assignee: "tanaka", dueDate: addDays(today, 3) },
+    { companyId: realce.id, projectId: proj[realce.id], clientId: realceClients[2].id, title: "Reativar campanha pausada", priority: "urgente", status: "backlog", assignee: "trafego", dueDate: addDays(today, -1) },
+    { companyId: realce.id, projectId: proj[realce.id], clientId: realceClients[0].id, title: "Aprovar roteiro de vídeo antes/depois", priority: "alta", status: "revisao", assignee: "criativo", dueDate: addDays(today, 2) },
+  ].map((t) => ({ ...t, isDemo: true }));
+
+  const community: (typeof schema.communityUpdates.$inferInsert)[] = [
+    { companyId: tangent.id, kind: "aula", title: "Aula: Agente de atendimento no WhatsApp", status: "publicado", publishedAt: addDays(today, -6), isDemo: true },
+    { companyId: tangent.id, kind: "live", title: "Live mensal de dúvidas", status: "planejado", scheduledFor: addDays(today, 8), isDemo: true },
+    { companyId: tangent.id, kind: "modulo", title: "Módulo: Automação com n8n", status: "em_producao", scheduledFor: addDays(today, 15), isDemo: true },
+  ];
+
+  // Inserções em lotes (limite de parâmetros por consulta)
+  const chunks = <T,>(arr: T[], size: number) => Array.from({ length: Math.ceil(arr.length / size) }, (_, i) => arr.slice(i * size, i * size + size));
+  for (const c of chunks(payments, 200)) await db.insert(schema.contractsPayments).values(c);
+  for (const c of chunks(orders, 200)) await db.insert(schema.blingOrders).values(c);
+  for (const c of chunks(metaRows, 200)) await db.insert(schema.metaCampaignsDaily).values(c);
+  for (const c of chunks(sales, 200)) await db.insert(schema.caktoSales).values(c);
+  await db.insert(schema.tasks).values(tasks);
+  await db.insert(schema.communityUpdates).values(community);
+
+  return {
+    clientes: rasantClients.length + realceClients.length,
+    lancamentos: payments.length,
+    pedidos: orders.length,
+    metricasMeta: metaRows.length,
+    vendasCakto: sales.length,
+    tarefas: tasks.length,
+  };
+}
+

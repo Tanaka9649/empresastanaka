@@ -1,0 +1,47 @@
+# Tanaka Metrics Control
+
+Plataforma privada de gestão das empresas **Rasant**, **Fecha Mais Solar**, **Tangent** e **REALCE**: hub consolidado, financeiro/MRR, semáforo de saúde dos clientes, CRM, projetos, áreas dos clientes e modo apresentação.
+
+**Stack:** Next.js 15 (App Router) · TypeScript · Tailwind · Recharts · Drizzle ORM · Neon PostgreSQL · Vercel.
+
+## Variáveis de ambiente (Vercel → Settings → Environment Variables)
+
+| Variável | Para quê |
+|---|---|
+| `DATABASE_URL` | Conexão do Neon (projeto `tanaka-metrics-control`) |
+| `ADMIN_EMAIL` | Seu e-mail de login |
+| `ADMIN_PASSWORD` | Sua senha de login |
+| `AUTH_SECRET` | Segredo da sessão (32+ caracteres aleatórios) |
+| `WEBHOOK_SECRET` | Segredo que o n8n envia no header `X-Webhook-Secret` |
+| `N8N_WEBHOOK_BASE_URL` | Base dos webhooks do n8n para os disparos de saída |
+
+Depois de alterar uma variável na Vercel, faça um novo deploy (Deployments → ⋯ → Redeploy).
+
+## Segurança
+
+- Só o Tanaka entra (e-mail + senha → cookie de sessão HttpOnly assinado, 7 dias).
+- Todas as páginas e APIs exigem login, exceto `/api/webhooks/*`, que exigem o header `X-Webhook-Secret`.
+- Páginas marcadas como `noindex`.
+
+## Webhooks de entrada (n8n → plataforma)
+
+`POST https://SEU-DOMINIO/api/webhooks/{tipo}` com header `X-Webhook-Secret` e corpo JSON.
+Tipos: `crm-lead`, `meta-metrics`, `meta-lead-form`, `bling`, `cakto`.
+
+Etapa 1: os dados são recebidos e registrados em `agent_actions_log` (resposta `202`). Nas Etapas 3 e 4 cada tipo passa a gravar nas tabelas finais (documentação completa dos campos na Etapa 4).
+
+## Banco
+
+- Schema: `src/lib/db/schema.ts` · documentação: [`docs/SCHEMA.md`](docs/SCHEMA.md)
+- Migrações: `drizzle/` (geradas pelo Drizzle) + dados base em `drizzle/seed/0001_base.sql` (4 empresas, etapas do CRM, 3 clientes fixos da Fecha Mais Solar).
+
+## Dados de demonstração
+
+Em **Configurações** há os botões para carregar e apagar dados de teste. Tudo fica marcado com `is_demo = true` e nunca altera dados reais.
+
+## Roteiro
+
+- [x] **Etapa 1:** setup, login, temas por marca (claro/escuro), hub central, financeiro/MRR, semáforo de saúde
+- [ ] **Etapa 2:** projetos estilo Asana, CRM Kanban, documentos
+- [ ] **Etapa 3:** calculadora de marketplaces + Bling (Rasant), Meta Ads + formulários (Fecha Mais Solar e REALCE), Cakto + comunidade (Tangent)
+- [ ] **Etapa 4:** modo apresentação dos clientes, deck comercial de cada empresa, diagnóstico com IA (Hermes/n8n), exportar PDF, documentação dos webhooks

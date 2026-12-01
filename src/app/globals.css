@@ -1,0 +1,116 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ------------------------------------------------------------------
+   Engine de temas multi-marca
+   - Neutros (fundo, texto, bordas) mudam com claro/escuro (.dark no <html>)
+   - Cores da marca mudam com data-brand no portal de cada empresa
+   - Contraste conferido (WCAG AA) para texto e botões nos dois modos
+------------------------------------------------------------------- */
+:root {
+  --background: 246 247 249;
+  --foreground: 15 23 42;
+  --card: 255 255 255;
+  --muted: 241 243 246;
+  --muted-foreground: 91 101 118;
+  --border: 226 230 236;
+  --input: 214 219 227;
+  --ring: 100 116 139;
+  --ok: 21 128 61;
+  --warn: 161 98 7;
+  --bad: 185 28 28;
+}
+.dark {
+  --background: 11 15 23;
+  --foreground: 230 233 239;
+  --card: 17 23 34;
+  --muted: 24 31 44;
+  --muted-foreground: 148 160 180;
+  --border: 35 44 60;
+  --input: 46 57 76;
+  --ring: 148 160 180;
+  --ok: 74 222 128;
+  --warn: 250 204 21;
+  --bad: 248 113 113;
+}
+
+/* Hub central (Tanaka Metrics Control) — grafite neutro */
+[data-brand],
+:root {
+  --brand: #0f172a;
+  --brand-strong: #0f172a;
+  --brand-foreground: #ffffff;
+  --brand-soft: color-mix(in srgb, #0f172a 7%, transparent);
+}
+.dark [data-brand],
+.dark {
+  --brand: #e2e8f0;
+  --brand-strong: #e2e8f0;
+  --brand-foreground: #0b0f17;
+  --brand-soft: color-mix(in srgb, #e2e8f0 10%, transparent);
+}
+
+/* Rasant — azul-marinho #001B40 */
+[data-brand="rasant"] {
+  --brand: #001b40;
+  --brand-strong: #001b40;
+  --brand-foreground: #ffffff;
+  --brand-soft: color-mix(in srgb, #001b40 8%, transparent);
+}
+.dark [data-brand="rasant"] {
+  --brand: #7aa7f0;
+  --brand-strong: #7aa7f0;
+  --brand-foreground: #0b0f17;
+  --brand-soft: color-mix(in srgb, #7aa7f0 14%, transparent);
+}
+
+/* Fecha Mais Solar — vinho #4C0B1F + azul escuro #0C2233 */
+[data-brand="fecha-mais-solar"] {
+  --brand: #4c0b1f;
+  --brand-strong: #0c2233;
+  --brand-foreground: #ffffff;
+  --brand-soft: color-mix(in srgb, #4c0b1f 8%, transparent);
+}
+.dark [data-brand="fecha-mais-solar"] {
+  --brand: #e5839b;
+  --brand-strong: #e5839b;
+  --brand-foreground: #0b0f17;
+  --brand-soft: color-mix(in srgb, #e5839b 14%, transparent);
+}
+
+/* Tangent — terracota #AD4926 */
+[data-brand="tangent"] {
+  --brand: #ad4926;
+  --brand-strong: #8c3a1d;
+  --brand-foreground: #ffffff;
+  --brand-soft: color-mix(in srgb, #ad4926 9%, transparent);
+}
+.dark [data-brand="tangent"] {
+  --brand: #e08a68;
+  --brand-strong: #e08a68;
+  --brand-foreground: #0b0f17;
+  --brand-soft: color-mix(in srgb, #e08a68 14%, transparent);
+}
+
+/* REALCE — ameixa #4C0D36 */
+[data-brand="realce"] {
+  --brand: #4c0d36;
+  --brand-strong: #4c0d36;
+  --brand-foreground: #ffffff;
+  --brand-soft: color-mix(in srgb, #4c0d36 8%, transparent);
+}
+.dark [data-brand="realce"] {
+  --brand: #d98cc2;
+  --brand-strong: #d98cc2;
+  --brand-foreground: #0b0f17;
+  --brand-soft: color-mix(in srgb, #d98cc2 14%, transparent);
+}
+
+html { color-scheme: light; }
+html.dark { color-scheme: dark; }
+body {
+  @apply bg-background text-foreground antialiased;
+  font-feature-settings: "tnum" 1, "cv11" 1;
+}
+.num { font-variant-numeric: tabular-nums; }
