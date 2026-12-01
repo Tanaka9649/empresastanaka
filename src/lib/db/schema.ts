@@ -41,6 +41,7 @@ export const companies = pgTable("companies", {
   hasCrm: boolean("has_crm").notNull().default(true), // Fecha Mais Solar = false
   openedAt: date("opened_at"), // data de abertura da empresa (base do "faturado desde a abertura")
   sortOrder: integer("sort_order").notNull().default(0),
+  isHidden: boolean("is_hidden").notNull().default(false), // oculta do Hub, dos totais gerais e do menu
   createdAt: createdAt(),
 });
 

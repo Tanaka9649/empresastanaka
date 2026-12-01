@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
   Banknote,
-  FileText,
+  EyeOff,
   FolderKanban,
   LayoutDashboard,
   LogOut,
@@ -33,8 +33,7 @@ function companyNav(b: Brand): SubItem[] {
   ];
   if (b.hasCrm) items.push({ href: `${base}/crm`, label: "CRM", icon: Workflow });
   items.push({ href: `${base}/projetos`, label: "Projetos", icon: FolderKanban });
-  if (b.slug !== "fecha-mais-solar") items.push({ href: `${base}/docs`, label: "Documentos", icon: FileText });
-  items.push({ href: `${base}/apresentacao`, label: "Apresentação comercial", icon: Presentation, soon: "Etapa 4" });
+  items.push({ href: `${base}/apresentacao`, label: "Apresentação comercial", icon: Presentation });
   return items;
 }
 
@@ -45,7 +44,7 @@ const DOT: Record<string, string> = {
   realce: "bg-[#4C0D36] dark:bg-[#D98CC2]",
 };
 
-export function AppSidebar() {
+export function AppSidebar({ hidden = [] }: { hidden?: string[] }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const activeSlug = BRAND_LIST.find((b) => pathname === `/${b.slug}` || pathname.startsWith(`/${b.slug}/`))?.slug;
@@ -70,13 +69,19 @@ export function AppSidebar() {
 
       <div className="space-y-1">
         <p className="px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Empresas</p>
-        {BRAND_LIST.map((b) => {
+        {hidden.length > 0 && (
+          <Link href="/configuracoes" className="block px-2.5 pb-1 text-[11px] text-muted-foreground hover:text-foreground">
+            {hidden.length === 1 ? "1 empresa oculta" : `${hidden.length} empresas ocultas`} · mostrar
+          </Link>
+        )}
+        {BRAND_LIST.filter((b) => !hidden.includes(b.slug) || activeSlug === b.slug).map((b) => {
           const isActive = activeSlug === b.slug;
           return (
             <div key={b.slug}>
               <Link href={`/${b.slug}`} onClick={() => setOpen(false)} className={link(isActive && pathname === `/${b.slug}`)}>
                 <span className={cn("h-2.5 w-2.5 rounded-full", DOT[b.slug])} />
-                {b.name}
+                <span className="flex-1">{b.name}</span>
+                {hidden.includes(b.slug) && <EyeOff className="h-3.5 w-3.5 text-muted-foreground" aria-label="Oculta" />}
               </Link>
               {isActive && (
                 <div className="ml-4 mt-1 space-y-0.5 border-l border-border pl-2">

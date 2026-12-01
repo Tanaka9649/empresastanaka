@@ -9,7 +9,7 @@ import { DOC_CATEGORIES } from "@/lib/labels";
 import type { ActionState } from "./clients";
 
 async function companyFor(slug: string) {
-  if (!isBrandSlug(slug) || slug === "fecha-mais-solar") throw new Error("Empresa inválida");
+  if (!isBrandSlug(slug)) throw new Error("Empresa inválida");
   const c = await getDb().query.companies.findFirst({ where: eq(schema.companies.slug, slug) });
   if (!c) throw new Error("Empresa não encontrada");
   return c;

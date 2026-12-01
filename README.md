@@ -45,4 +45,6 @@ Em **Configurações** há os botões para carregar e apagar dados de teste. Tud
 - [x] **Etapa 1:** setup, login, temas por marca (claro/escuro), hub central, financeiro/MRR, semáforo de saúde
 - [x] **Etapa 2:** projetos estilo Asana (Kanban, lista, calendário, subtarefas, comentários, links, delegar ao Hermes), CRM Kanban (funil personalizável, motivos de perda, conversão em cliente, entrada via n8n), documentos dos clientes
 - [ ] **Etapa 3:** calculadora de marketplaces + Bling (Rasant), Meta Ads + formulários (Fecha Mais Solar e REALCE), Cakto + comunidade (Tangent)
-- [ ] **Etapa 4:** modo apresentação dos clientes, deck comercial de cada empresa, diagnóstico com IA (Hermes/n8n), exportar PDF, documentação dos webhooks
+- [x] **Deck comercial de cada empresa** (antecipado da Etapa 4): editor do texto base, apresentação em tela cheia, proposta ajustável na reunião e PDF 16:9
+- [x] Ocultar empresas do Hub e dos totais gerais (Configurações ou ícone no card)
+- [ ] **Etapa 4:** modo apresentação de resultados dos clientes, diagnóstico com IA (Hermes/n8n), PDF do cliente

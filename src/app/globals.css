@@ -95,10 +95,10 @@
 
 /* REALCE — ameixa #4C0D36 */
 [data-brand="realce"] {
-  --brand: #4c0d36;
-  --brand-strong: #4c0d36;
+  --brand: #4c0d34;
+  --brand-strong: #4c0d34;
   --brand-foreground: #ffffff;
-  --brand-soft: color-mix(in srgb, #4c0d36 8%, transparent);
+  --brand-soft: color-mix(in srgb, #4c0d34 8%, transparent);
 }
 .dark [data-brand="realce"] {
   --brand: #d98cc2;
@@ -114,3 +114,17 @@ body {
   font-feature-settings: "tnum" 1, "cv11" 1;
 }
 .num { font-variant-numeric: tabular-nums; }
+
+/* ------------------------------------------------------------------
+   Deck / Modo apresentação — PDF em 16:9, um slide por página
+------------------------------------------------------------------- */
+.deck-print { display: none; }
+@media print {
+  @page { size: 1280px 720px; margin: 0; }
+  html, body { background: transparent !important; }
+  * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  .deck-screen { display: none !important; }
+  .deck-print { display: block !important; }
+  .deck-page { width: 1280px; height: 720px; overflow: hidden; break-after: page; page-break-after: always; }
+  .deck-page:last-child { break-after: auto; page-break-after: auto; }
+}

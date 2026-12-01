@@ -2,6 +2,12 @@ import { CheckCircle2, CircleAlert } from "lucide-react";
 import { PageHeader } from "@/components/kpi";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { hasDemoData } from "@/lib/demo";
+import { getHiddenSlugs } from "@/lib/data/companies";
+import { setCompanyHidden } from "@/app/actions/companies";
+import { SubmitButton } from "@/components/action-forms";
+import { BrandLogo } from "@/components/brand-logo";
+import { BRAND_LIST, logoHeight } from "@/lib/brands";
+import { Eye, EyeOff } from "lucide-react";
 import { DemoControls } from "./demo-controls";
 
 export const dynamic = "force-dynamic";
@@ -28,10 +34,42 @@ const WEBHOOKS = [
 ];
 
 export default async function SettingsPage() {
-  const demo = await hasDemoData();
+  const [demo, hidden] = await Promise.all([hasDemoData(), getHiddenSlugs()]);
   return (
     <>
       <PageHeader title="Configurações" description="Dados de demonstração, conexões e integrações" />
+
+      <Card className="mb-4">
+        <CardHeader>
+          <div>
+            <CardTitle>Empresas exibidas nos resultados</CardTitle>
+            <CardDescription>
+              Empresa oculta sai do Hub, dos totais gerais, do gráfico, do semáforo, das demandas e do menu. Os dados continuam salvos e você pode
+              mostrar de novo quando quiser.
+            </CardDescription>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <ul className="grid gap-2 md:grid-cols-2">
+            {BRAND_LIST.map((b) => {
+              const isHidden = hidden.includes(b.slug);
+              return (
+                <li key={b.slug} data-brand={b.slug} className="flex items-center justify-between gap-3 rounded-md border border-border px-4 py-3">
+                  <span className={isHidden ? "opacity-40" : ""}>
+                    <BrandLogo slug={b.slug} height={logoHeight(b.slug, 22)} />
+                  </span>
+                  <form action={setCompanyHidden.bind(null, b.slug, !isHidden)}>
+                    <SubmitButton variant={isHidden ? "outline" : "ghost"} size="sm">
+                      {isHidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+                      {isHidden ? "Mostrar" : "Ocultar"}
+                    </SubmitButton>
+                  </form>
+                </li>
+              );
+            })}
+          </ul>
+        </CardContent>
+      </Card>
 
       <div className="grid gap-4 xl:grid-cols-2">
         <Card>

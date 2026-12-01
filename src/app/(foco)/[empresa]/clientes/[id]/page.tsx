@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, asc, desc, eq, ne } from "drizzle-orm";
-import { ArrowLeft, Check, RotateCcw, Trash2, X } from "lucide-react";
+import { Check, RotateCcw, Trash2, X } from "lucide-react";
 import { clearManualHealth, deleteClient, setManualHealth, updateClient } from "@/app/actions/clients";
 import { addPayment, cancelPayment, deletePayment, markPaymentPaid, markPaymentPending } from "@/app/actions/payments";
 import { ConfirmSubmit, HealthOverrideForm, PaymentForm, SubmitButton } from "@/components/action-forms";
@@ -21,6 +21,7 @@ import { getClientsHealth } from "@/lib/data/health";
 import { formatBRL, formatDate, todayISO } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Cliente" };
 
 const KIND: Record<string, string> = { mensalidade: "Mensalidade", avulso: "Serviço avulso", setup: "Setup", outro: "Outro" };
 
@@ -32,7 +33,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ e
   const client = await db.query.clients.findFirst({ where: and(eq(schema.clients.id, id), eq(schema.clients.companyId, company.id)) });
   if (!client) notFound();
 
-  const showDocs = brand.slug !== "fecha-mais-solar";
+  const showDocs = true;
   const [payments, health, docs, openTasks] = await Promise.all([
     db.query.contractsPayments.findMany({
       where: eq(schema.contractsPayments.clientId, id),
@@ -56,11 +57,6 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ e
   return (
     <>
       <PageHeader
-        eyebrow={
-          <Link href={`/${empresa}/clientes`} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
-            <ArrowLeft className="h-3.5 w-3.5" /> Clientes
-          </Link>
-        }
         title={
           <span className="flex flex-wrap items-center gap-3">
             {client.name}

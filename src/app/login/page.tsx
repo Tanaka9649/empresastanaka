@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { BrandLogo, TmcMark } from "@/components/brand-logo";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { BRAND_LIST } from "@/lib/brands";
+import { BRAND_LIST, logoHeight } from "@/lib/brands";
 import { LoginForm } from "./login-form";
 
 export const metadata: Metadata = { title: "Entrar" };
@@ -22,7 +22,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         </div>
         <div className="mt-8 flex items-center justify-center gap-5 opacity-70">
           {BRAND_LIST.map((b) => (
-            <BrandLogo key={b.slug} slug={b.slug} height={b.logoAspect > 3 ? 12 : 22} />
+            <BrandLogo key={b.slug} slug={b.slug} height={logoHeight(b.slug, 15)} />
           ))}
         </div>
       </div>

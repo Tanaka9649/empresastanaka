@@ -22,7 +22,7 @@ export const BRANDS: Record<BrandSlug, Brand> = {
     tagline: "Gestão de Marketplaces",
     logo: "/logos/rasant.png",
     logoWhite: "/logos/rasant-white.png",
-    logoAspect: 1095 / 773,
+    logoAspect: 1200 / 207,
     color: "#001B40",
     colorDark: "#7AA7F0",
     chart: ["#001B40", "#7AA7F0"],
@@ -59,10 +59,10 @@ export const BRANDS: Record<BrandSlug, Brand> = {
     slug: "realce",
     name: "REALCE",
     tagline: "Captação de Pacientes para Rino",
-    logo: "/logos/realce.png",
-    logoWhite: "/logos/realce-white.png",
-    logoAspect: 1373 / 795,
-    color: "#4C0D36",
+    logo: "/logos/realce.svg",
+    logoWhite: "/logos/realce-white.svg",
+    logoAspect: 1847.749 / 331.2306,
+    color: "#4C0D34",
     colorDark: "#D98CC2",
     chart: ["#9C4A86", "#C9A2E8"],
     hasCrm: true,
@@ -86,3 +86,8 @@ export const AGENTS = [
   { id: "agenda", label: "Agente Agenda" },
   { id: "dev", label: "Agente Dev" },
 ] as const;
+
+/** Altura "óptica" para as logos deitadas ficarem com o mesmo peso visual lado a lado */
+export function logoHeight(slug: BrandSlug, base: number) {
+  return Math.round(base * Math.sqrt(5.5 / BRANDS[slug].logoAspect));
+}

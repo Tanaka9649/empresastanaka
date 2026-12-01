@@ -12,3 +12,13 @@ export const getCompanyOr404 = cache(async (slug: string) => {
   if (!company) notFound();
   return { company, brand: BRANDS[slug] };
 });
+
+/** Slugs das empresas ocultas (somem do Hub, dos totais gerais e do menu). Nunca derruba a tela. */
+export async function getHiddenSlugs(): Promise<string[]> {
+  try {
+    const rows = await getDb().query.companies.findMany({ columns: { slug: true, isHidden: true } });
+    return rows.filter((r) => r.isHidden).map((r) => r.slug);
+  } catch {
+    return [];
+  }
+}
