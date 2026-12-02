@@ -8,7 +8,9 @@ export async function getFees(): Promise<ChannelFee[]> {
   const map = new Map(rows.map((r) => [r.channel, r]));
   return DEFAULT_FEES.map((d) => {
     const r = map.get(d.channel);
-    return r ? { channel: r.channel, label: r.label, tiers: r.tiers, minFee: r.minFee, notes: r.notes } : d;
+    return r
+      ? { channel: r.channel, label: r.label, tiers: r.tiers, minFee: r.minFee, fixedCapPct: r.fixedCapPct, notes: r.notes, verifiedAt: r.verifiedAt ? r.verifiedAt.toISOString() : null }
+      : d;
   }).sort((a, b) => CHANNEL_ORDER.indexOf(a.channel) - CHANNEL_ORDER.indexOf(b.channel));
 }
 

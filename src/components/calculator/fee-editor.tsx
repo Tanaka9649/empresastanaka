@@ -27,14 +27,25 @@ export function FeeEditor({ fees }: { fees: ChannelFee[] }) {
               className="font-mono text-xs"
               defaultValue={f.tiers.map((t) => `${t.upTo == null ? "acima" : num(t.upTo)} | ${num(t.pct)} | ${num(t.fixed)}`).join("\n")}
             />
-            <div className="grid grid-cols-[110px_1fr] gap-2">
+            <div className="grid grid-cols-2 gap-2">
               <Field label="Comissão mín. R$">
                 <Input name={`min_${f.channel}`} defaultValue={num(f.minFee)} inputMode="decimal" />
               </Field>
-              <Field label="Observação">
-                <Input name={`notes_${f.channel}`} defaultValue={f.notes ?? ""} />
+              <Field label="Fixa até % do preço">
+                <Input name={`cap_${f.channel}`} defaultValue={f.fixedCapPct ? num(f.fixedCapPct) : ""} inputMode="decimal" placeholder="Sem limite" />
               </Field>
             </div>
+            <Field label="Fonte / observação">
+              <Textarea name={`notes_${f.channel}`} rows={2} className="text-xs" defaultValue={f.notes ?? ""} />
+            </Field>
+            <label className="flex items-center gap-2 text-xs">
+              <input type="checkbox" name={`verified_${f.channel}`} defaultChecked={!!f.verifiedAt} className="accent-[var(--brand)]" />
+              {f.verifiedAt ? (
+                <span className="text-ok">Conferida no painel do canal em {new Date(f.verifiedAt).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}</span>
+              ) : (
+                <span className="text-warn">Ainda não conferida no painel do canal</span>
+              )}
+            </label>
           </div>
         ))}
       </div>

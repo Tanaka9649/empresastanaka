@@ -339,7 +339,9 @@ export const marketplaceFees = pgTable("marketplace_fees", {
   // Faixas por preço: [{ upTo: 79.99 | null, pct: 20, fixed: 4.5 }] — upTo null = sem limite
   tiers: jsonb("tiers").$type<{ upTo: number | null; pct: number; fixed: number }[]>().notNull(),
   minFee: numeric("min_fee", { precision: 10, scale: 2, mode: "number" }).notNull().default(0),
+  fixedCapPct: numeric("fixed_cap_pct", { precision: 5, scale: 2, mode: "number" }), // tarifa fixa limitada a X% do preço (Shopee: 50)
   notes: text("notes"),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }), // conferida no painel do canal (null = só referência pública)
   updatedAt: updatedAt(),
 });
 

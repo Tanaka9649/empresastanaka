@@ -3,7 +3,7 @@
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getDb, schema } from "@/lib/db";
-import { DEFAULT_FEES, bestChannel, calculate, type CalcInput, type FeeTier } from "@/lib/marketplaces";
+import { DEFAULT_FEES, bestChannel, calculate, normalizeInput, type CalcInput, type FeeTier } from "@/lib/marketplaces";
 import { parseMoney } from "@/lib/parse";
 import type { ActionState } from "./clients";
 
@@ -35,11 +35,18 @@ function parseTiers(text: string): FeeTier[] {
 export async function saveFees(_p: ActionState, fd: FormData): Promise<ActionState> {
   try {
     const db = getDb();
+    const current = new Map((await db.query.marketplaceFees.findMany()).map((r) => [r.channel, r]));
     for (const d of DEFAULT_FEES) {
       const tiers = parseTiers(String(fd.get(`tiers_${d.channel}`) ?? ""));
       const minFee = parseMoney(String(fd.get(`min_${d.channel}`) || "0"));
+      const capRaw = String(fd.get(`cap_${d.channel}`) ?? "").trim();
+      const cap = capRaw ? parseMoney(capRaw) : null;
+      if (cap != null && (!Number.isFinite(cap) || cap <= 0 || cap > 100)) throw new Error(`${d.label}: limite da tarifa fixa precisa ficar entre 1 e 100%`);
       const notes = String(fd.get(`notes_${d.channel}`) ?? "").trim().slice(0, 300) || null;
-      const values = { channel: d.channel, label: d.label, tiers, minFee: Number.isFinite(minFee) ? minFee : 0, notes };
+      // "Conferida": mantém a data original enquanto continuar marcada; desmarcar apaga
+      const checked = fd.get(`verified_${d.channel}`) === "on";
+      const verifiedAt = checked ? (current.get(d.channel)?.verifiedAt ?? new Date()) : null;
+      const values = { channel: d.channel, label: d.label, tiers, minFee: Number.isFinite(minFee) ? minFee : 0, fixedCapPct: cap, notes, verifiedAt };
       await db
         .insert(schema.marketplaceFees)
         .values(values)
@@ -55,7 +62,7 @@ export async function saveFees(_p: ActionState, fd: FormData): Promise<ActionSta
 export async function restoreDefaultFees() {
   const db = getDb();
   for (const d of DEFAULT_FEES) {
-    const values = { channel: d.channel, label: d.label, tiers: d.tiers, minFee: d.minFee, notes: d.notes ?? null };
+    const values = { channel: d.channel, label: d.label, tiers: d.tiers, minFee: d.minFee, fixedCapPct: d.fixedCapPct ?? null, notes: d.notes ?? null, verifiedAt: null };
     await db.insert(schema.marketplaceFees).values(values).onConflictDoUpdate({ target: schema.marketplaceFees.channel, set: { ...values, updatedAt: new Date() } });
   }
   revalidatePath("/rasant", "layout");
@@ -64,7 +71,7 @@ export async function restoreDefaultFees() {
 export async function saveSimulation(input: { productName: string; sku?: string; clientId: string | null; calc: CalcInput }): Promise<ActionState> {
   const name = input.productName.trim().slice(0, 160);
   if (name.length < 2) return { error: "Dê um nome ao produto para salvar" };
-  const inp = input.calc;
+  const inp = normalizeInput(input.calc);
   if (!(inp.cost >= 0) || !(inp.price != null || inp.targetMarginPct != null)) return { error: "Informe o custo e o preço de venda ou a margem desejada" };
   const c = await rasant();
   const db = getDb();

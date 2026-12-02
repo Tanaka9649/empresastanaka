@@ -33,7 +33,8 @@ export default async function CalculatorPage({ params }: { params: Promise<{ emp
         <summary className="cursor-pointer list-none px-5 py-4 text-sm font-semibold">Taxas dos marketplaces (editáveis)</summary>
         <div className="space-y-4 border-t border-border p-5">
           <p className="text-xs text-muted-foreground">
-            Valores de referência de out/2026. As comissões variam por categoria e tipo de conta: confira na central do vendedor de cada canal e ajuste aqui.
+            Valores de referência pesquisados em 02/12/2026 em fontes públicas. A comissão varia por categoria e tipo de conta: abra o painel de cada canal com o
+            primeiro cliente, compare, ajuste aqui e marque como conferida. Comece pelo Mercado Livre (% da categoria exata) e pelo Magalu (% e tarifa do contrato).
           </p>
           <FeeEditor fees={fees} />
           <form action={restoreDefaultFees}>
