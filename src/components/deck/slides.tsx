@@ -15,7 +15,7 @@ type Props = {
   dateLabel: string;
 };
 
-function Logo({ slug, white, height }: { slug: BrandSlug; white?: boolean; height: number }) {
+export function Logo({ slug, white, height }: { slug: BrandSlug; white?: boolean; height: number }) {
   const b = BRANDS[slug];
   const w = Math.round(height * b.logoAspect);
   if (white) {

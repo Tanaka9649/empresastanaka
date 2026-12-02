@@ -13,6 +13,7 @@ import { ClientTabsNav, clientTabs } from "@/components/client-tabs/tabs-nav";
 import { MetaTab } from "@/components/client-tabs/meta-tab";
 import { FormsTab } from "@/components/client-tabs/forms-tab";
 import { BlingTab } from "@/components/client-tabs/bling-tab";
+import { ResultsTab } from "@/components/client-tabs/results-tab";
 import { CalculatorSection } from "@/components/calculator/section";
 import { PeriodFilter } from "@/components/reports/period-filter";
 import { parsePeriod } from "@/lib/period";
@@ -32,7 +33,7 @@ export const metadata = { title: "Cliente" };
 
 const KIND: Record<string, string> = { mensalidade: "Mensalidade", avulso: "Serviço avulso", setup: "Setup", outro: "Outro" };
 
-type SP = { aba?: string; periodo?: string; de?: string; ate?: string };
+type SP = { aba?: string; periodo?: string; de?: string; ate?: string; deck?: string };
 
 export default async function ClientDetailPage({ params, searchParams }: { params: Promise<{ empresa: string; id: string }>; searchParams: Promise<SP> }) {
   const { empresa, id } = await params;
@@ -77,6 +78,7 @@ export default async function ClientDetailPage({ params, searchParams }: { param
         {aba === "formularios" && <FormsTab slug={brand.slug} clientId={id} clientName={client.name} period={period} />}
         {aba === "vendas" && <BlingTab slug={brand.slug} clientId={id} clientName={client.name} period={period} hasRef={!!client.blingAccountRef} />}
         {aba === "calculadora" && <CalculatorSection companyId={company.id} clientId={id} slug={brand.slug} />}
+        {aba === "apresentacao" && <ResultsTab slug={brand.slug} companyId={company.id} client={client} deckId={sp.deck} />}
       </>
     );
   }

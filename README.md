@@ -46,4 +46,5 @@ Em **Configurações** há os botões para carregar e apagar dados de teste. Tud
 - [x] **Etapa 3:** calculadora de marketplaces + Bling (Rasant), Meta Ads + formulários (Fecha Mais Solar e REALCE), Cakto + comunidade (Tangent)
 - [x] **Deck comercial de cada empresa** (antecipado da Etapa 4): editor do texto base, apresentação em tela cheia, proposta ajustável na reunião e PDF 16:9
 - [x] Ocultar empresas do Hub e dos totais gerais (Configurações ou ícone no card)
-- [ ] **Etapa 4:** modo apresentação de resultados dos clientes, diagnóstico com IA (Hermes/n8n), PDF do cliente
+- [x] **Etapa 4:** apresentação de resultados de cada cliente (período, slides automáticos por marca, tela cheia e PDF 16:9), diagnóstico com IA via n8n/Hermes (resposta na hora ou por `/api/webhooks/diagnostico`)
+- [x] **Velocidade:** funções na Vercel em São Paulo (`gru1`, mesma região do Neon), cache das empresas, consultas em paralelo e telas de carregamento

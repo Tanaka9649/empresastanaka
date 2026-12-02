@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BarChart3, Calculator, ClipboardList, LayoutDashboard, ShoppingBag } from "lucide-react";
+import { BarChart3, Calculator, ClipboardList, LayoutDashboard, MonitorPlay, ShoppingBag } from "lucide-react";
 import type { BrandSlug } from "@/lib/brands";
 import { cn } from "@/lib/utils";
 
@@ -7,11 +7,12 @@ export type ClientTab = { id: string; label: string; icon: React.ComponentType<{
 
 export function clientTabs(slug: BrandSlug): ClientTab[] {
   const geral: ClientTab = { id: "geral", label: "Visão geral", icon: LayoutDashboard };
+  const apresentacao: ClientTab = { id: "apresentacao", label: "Apresentação de resultados", icon: MonitorPlay };
   if (slug === "rasant")
-    return [geral, { id: "vendas", label: "Vendas (Bling)", icon: ShoppingBag, period: true }, { id: "calculadora", label: "Calculadora de margem", icon: Calculator }];
+    return [geral, { id: "vendas", label: "Vendas (Bling)", icon: ShoppingBag, period: true }, { id: "calculadora", label: "Calculadora de margem", icon: Calculator }, apresentacao];
   if (slug === "fecha-mais-solar" || slug === "realce")
-    return [geral, { id: "trafego", label: "Tráfego (Meta Ads)", icon: BarChart3, period: true }, { id: "formularios", label: "Formulários e cidades", icon: ClipboardList, period: true }];
-  return [geral];
+    return [geral, { id: "trafego", label: "Tráfego (Meta Ads)", icon: BarChart3, period: true }, { id: "formularios", label: "Formulários e cidades", icon: ClipboardList, period: true }, apresentacao];
+  return [geral, apresentacao];
 }
 
 export function ClientTabsNav({ tabs, active, base, keep }: { tabs: ClientTab[]; active: string; base: string; keep: Record<string, string | undefined> }) {

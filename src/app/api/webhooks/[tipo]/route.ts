@@ -4,14 +4,15 @@ import { getDb, schema } from "@/lib/db";
 import { BRANDS, isBrandSlug } from "@/lib/brands";
 import { firstOpenStageId } from "@/lib/data/crm";
 import { ASSIGNEES, LEAD_SOURCES, TASK_STATUS } from "@/lib/labels";
+import { applyDiagnosis, parseDiagnosis } from "@/lib/diagnosis";
 import { IngestError, ingestBling, ingestCakto, ingestMetaLeadForm, ingestMetaMetrics } from "@/lib/ingest";
 
 /**
  * Entrada de dados do n8n. A autenticação (header X-Webhook-Secret) é feita no middleware.
- * Todos gravam nas tabelas finais: crm-lead, task-update, meta-metrics, meta-lead-form, bling, cakto
+ * Todos gravam nas tabelas finais: crm-lead, task-update, meta-metrics, meta-lead-form, bling, cakto, diagnostico
  * Documentação dos campos: docs/WEBHOOKS.md
  */
-const TIPOS = ["crm-lead", "task-update", "meta-metrics", "meta-lead-form", "bling", "cakto"] as const;
+const TIPOS = ["crm-lead", "task-update", "meta-metrics", "meta-lead-form", "bling", "cakto", "diagnostico"] as const;
 type Tipo = (typeof TIPOS)[number];
 type Json = Record<string, unknown>;
 
@@ -32,6 +33,17 @@ const num = (o: Json, ...keys: string[]) => {
   const n = s.includes(",") ? Number(s.replace(/\./g, "").replace(",", ".")) : Number(s.replace(/[^\d.-]/g, ""));
   return Number.isFinite(n) ? n : null;
 };
+
+/** Retorno do agente do Hermes com o diagnóstico de uma apresentação de resultados */
+async function processDiagnostico(p: Json) {
+  const deckId = str(p, "deck_id", "deckId", "apresentacao_id");
+  if (!deckId || !/^[0-9a-f-]{36}$/i.test(deckId)) throw new BadRequest("Campo 'deck_id' é obrigatório (veio no disparo tmc-diagnostico-ia)");
+  const d = parseDiagnosis(p);
+  if (!d) throw new BadRequest("Envie ao menos 'resumo', 'destaques', 'atencao' ou 'proximos_passos'");
+  const deck = await applyDiagnosis(deckId, d, str(p, "agente", "agent"));
+  if (!deck) throw new BadRequest("Apresentação não encontrada");
+  return { status: 200, companyId: deck.companyId, agent: str(p, "agente", "agent") ?? undefined, body: { ok: true, deck_id: deckId } };
+}
 
 async function processCrmLead(p: Json) {
   const slug = str(p, "empresa", "company", "empresa_slug");
@@ -157,7 +169,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ tipo: s
       .insert(schema.agentActionsLog)
       .values({
         direction: "entrada",
-        source: tipo === "task-update" ? "hermes" : "n8n",
+        source: tipo === "task-update" || tipo === "diagnostico" ? "hermes" : "n8n",
         action: tipo,
         endpoint: `/api/webhooks/${tipo}`,
         payload,
@@ -172,6 +184,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ tipo: s
 
   try {
     const t = tipo as Tipo;
+    if (t === "diagnostico") {
+      const r = await processDiagnostico(payload);
+      await log("ok", { response: r.body, companyId: r.companyId, agent: r.agent });
+      return NextResponse.json(r.body, { status: r.status });
+    }
     if (t === "crm-lead" || t === "task-update") {
       const r = t === "crm-lead" ? await processCrmLead(payload) : await processTaskUpdate(payload);
       await log("ok", { response: r.body, companyId: r.companyId, taskId: "taskId" in r ? r.taskId : undefined, agent: "agent" in r ? r.agent : undefined });

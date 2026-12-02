@@ -1,4 +1,5 @@
 import "server-only";
+import { getAllCompanies } from "@/lib/data/companies";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { addMonths, currentMonth, monthBounds, todayISO } from "@/lib/format";
@@ -39,7 +40,8 @@ export async function getFinanceSummary(companyId?: number): Promise<FinanceSumm
   const cf = companyId ? sql`AND company_id = ${companyId}` : sql``;
   const ccf = companyId ? sql`AND c.company_id = ${companyId}` : sql``;
 
-  const res = await db.execute(sql`
+  // Totais e assinaturas da Cakto em paralelo (uma ida ao banco em vez de duas em sequência)
+  const [res, subs] = await Promise.all([db.execute(sql`
     SELECT
       (SELECT COALESCE(SUM(amount),0)::float8 FROM contracts_payments WHERE status='pago' ${cf}) AS faturado_total,
       (SELECT COALESCE(SUM(amount),0)::float8 FROM contracts_payments WHERE status='pago' AND paid_at BETWEEN ${start} AND ${end} ${cf}) AS faturado_mes,
@@ -61,13 +63,12 @@ export async function getFinanceSummary(companyId?: number): Promise<FinanceSumm
       (SELECT COALESCE(SUM(amount),0)::float8 FROM cakto_sales WHERE status='aprovada' ${cf}) AS cakto_total,
       (SELECT COALESCE(SUM(amount),0)::float8 FROM cakto_sales WHERE status='aprovada'
          AND (sold_at AT TIME ZONE 'America/Sao_Paulo')::date BETWEEN ${start} AND ${end} ${cf}) AS cakto_mes
-  `);
+  `), companyId ? getCaktoSubscriptions(companyId) : getCaktoSubscriptionsAll()]);
   const r = (res.rows[0] ?? {}) as Row;
   const mrr = n(r.mrr);
   const pagantes = n(r.clientes_pagantes);
   const ativosPagantes = n(r.ativos_pagantes);
   // Vendas da Cakto (Tangent) entram no faturado; assinaturas ativas entram no MRR
-  const subs = companyId ? await getCaktoSubscriptions(companyId) : await getCaktoSubscriptionsAll();
   return {
     faturadoTotal: n(r.faturado_total) + n(r.cakto_total),
     faturadoMes: n(r.faturado_mes) + n(r.cakto_mes),
@@ -83,7 +84,7 @@ export async function getFinanceSummary(companyId?: number): Promise<FinanceSumm
 }
 
 async function getCaktoSubscriptionsAll() {
-  const companies = await getDb().query.companies.findMany({ columns: { id: true } });
+  const companies = await getAllCompanies();
   const all = await Promise.all(companies.map((c) => getCaktoSubscriptions(c.id)));
   return all.reduce((a, b) => ({ subs: a.subs + b.subs, mrr: a.mrr + b.mrr }), { subs: 0, mrr: 0 });
 }
@@ -117,8 +118,7 @@ export async function getMonthlyRevenue(months = 12, companyId?: number) {
 
 /** Resumo financeiro de todas as empresas em uma chamada (para o hub) */
 export async function getCompaniesWithSummary() {
-  const db = getDb();
-  const companies = await db.query.companies.findMany({ orderBy: (c, { asc }) => [asc(c.sortOrder)] });
+  const companies = await getAllCompanies();
   const summaries = await Promise.all(companies.map((c) => getFinanceSummary(c.id)));
   return companies.map((c, i) => ({ company: c, summary: summaries[i] }));
 }

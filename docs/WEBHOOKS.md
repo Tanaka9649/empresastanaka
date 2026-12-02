@@ -121,4 +121,59 @@ Crie no n8n um nó **Webhook** (POST) com o caminho `tmc-delegar-tarefa`, que en
 
 Se o n8n responder com erro (ou estiver fora do ar), a tarefa **não** muda de responsável e o erro aparece no painel da tarefa e em `agent_actions_log`.
 
-### `tmc-diagnostico-ia` — "Gerar Diagnóstico com IA" (Etapa 4)
+### `tmc-diagnostico-ia` — botão "Gerar Diagnóstico com IA" ✅
+
+Fica na aba **Apresentação de resultados** de cada cliente. A plataforma calcula os números do período e envia ao n8n,
+que repassa ao agente do Hermes indicado em `agente` (Rasant → `sdr`, Fecha Mais Solar e REALCE → `trafego`, Tangent → `ceo`).
+
+```json
+{
+  "evento": "diagnostico_ia",
+  "deck_id": "…",
+  "agente": "trafego",
+  "empresa": { "slug": "fecha-mais-solar", "nome": "Fecha Mais Solar", "segmento": "…" },
+  "cliente": { "id": "…", "nome": "CK Energia Solar", "segmento": "Energia Solar", "cidade": "Frutal", "mensalidade": 1500 },
+  "periodo_label": "01/11/2026 a 30/11/2026",
+  "resumo_automatico": "De 01/11/2026 a 30/11/2026, investimos R$ 3.044,09 …",
+  "numeros": {
+    "tipo": "meta",                       // meta | bling | geral
+    "periodo": { "de": "2026-11-01", "ate": "2026-11-30", "anterior_de": "…", "anterior_ate": "…", "dias": 30 },
+    "meta_ads": { "atual": { "spend": 0, "leads": 0, "cpl": 0, "ctr": 0, "…": 0 }, "anterior": { }, "campanhas": [ ], "serie_diaria": [ ] },
+    "formularios": { "total_leads": 0, "cidades": [ ], "solar": { }, "rinoplastia": { }, "campos": [ ] },
+    "marketplaces": null,                 // Rasant: atual, anterior, por_canal, curva_abc, ultimos_meses
+    "entregas": [ { "title": "…", "at": "…" } ],
+    "em_andamento": [ { "title": "…", "status": "em_andamento", "dueDate": "…" } ]
+  },
+  "instrucoes": "Escreva em português do Brasil … Responda em JSON com resumo, destaques, atencao e proximos_passos.",
+  "retorno": { "endpoint": "/api/webhooks/diagnostico", "deck_id": "…" }
+}
+```
+
+Não vão dados pessoais de leads (nome, telefone, e-mail) para o agente.
+
+**Duas formas de devolver o diagnóstico (use a que for mais fácil no n8n):**
+
+1. **Na hora:** termine o fluxo com **Respond to Webhook** devolvendo o JSON abaixo. O texto entra na apresentação assim que o botão termina.
+   Funciona se o agente responder em até ~10 segundos.
+2. **Depois (recomendado para o Hermes):** responda `200` logo de cara e, quando o agente terminar, faça
+   `POST /api/webhooks/diagnostico` (com o header `X-Webhook-Secret`). Enquanto isso a apresentação mostra "aguardando o agente".
+
+## Entrada do diagnóstico
+
+### `POST /api/webhooks/diagnostico` — retorno do agente ✅
+
+```json
+{
+  "deck_id": "…",
+  "agente": "trafego",
+  "resumo": "Em novembro o custo por lead caiu 12% …",
+  "destaques": ["CPL abaixo da meta", "Frutal concentrou 30% dos leads"],
+  "atencao": ["Frequência alta nos criativos antigos"],
+  "proximos_passos": ["Renovar criativos", "Testar público semelhante 1%"]
+}
+```
+
+- As listas podem vir como array ou como texto com um item por linha (marcadores `-`, `•` ou `1.` são removidos).
+- Também são aceitos `resumo_executivo`/`summary`, `pontos_de_atencao`, `next_steps`, e o JSON embrulhado em `output` (padrão do nó AI Agent).
+- Só os campos enviados são substituídos. Tudo continua editável na plataforma antes de apresentar.
+- Respostas: `200 { ok, deck_id }`, `400` se faltar `deck_id` ou conteúdo, `401` sem o segredo.
