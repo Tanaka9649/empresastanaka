@@ -9,7 +9,7 @@ export async function loadDemo(_prev: ActionState): Promise<ActionState> {
     if (await hasDemoData()) return { error: "Os dados de demonstração já estão carregados. Apague antes de carregar de novo." };
     const r = await seedDemoData();
     revalidatePath("/", "layout");
-    return { ok: `Demonstração carregada: ${r.clientes} clientes, ${r.lancamentos} lançamentos, ${r.pedidos} pedidos, ${r.metricasMeta} linhas de Meta Ads, ${r.vendasCakto} vendas, ${r.tarefas} tarefas e ${r.leads} leads no CRM.` };
+    return { ok: `Demonstração carregada: ${r.clientes} clientes, ${r.lancamentos} lançamentos, ${r.pedidos} pedidos, ${r.metricasMeta} linhas de Meta Ads, ${r.vendasCakto} vendas, ${r.tarefas} tarefas, ${r.leads} leads no CRM e ${r.formularios} leads de formulário.` };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Falha ao carregar a demonstração." };
   }

@@ -42,9 +42,55 @@ Usado pelo agente depois de receber uma tarefa delegada. Atualiza status, adicio
 | `comentario` | não | resultado / resumo do que o agente fez |
 | `links` | não | `[{"label":"Relatório","url":"https://docs.google.com/…"}]` |
 
-### Recebidos e registrados (processamento na Etapa 3)
+### Como identificar o cliente (Meta, formulários e Bling)
 
-`meta-metrics`, `meta-lead-form`, `bling`, `cakto` — respondem `202` e guardam o JSON em `agent_actions_log` até a Etapa 3 gravar nas tabelas finais.
+Envie **um** destes campos (no corpo ou em cada item): `client_id` (id do cliente na plataforma) · `ad_account_id` (conta de anúncios do Meta, com ou sem `act_`, cadastrada no cliente) · `bling_ref` (referência da conta Bling cadastrada no cliente) · ou `empresa` + `cliente` (slug + nome exato).
+
+### `POST /api/webhooks/meta-metrics` — métricas diárias do Meta Ads ✅
+
+Uma linha por campanha por dia; reenviar o mesmo dia **atualiza** (não duplica). Aceita o formato do Insights do Meta (`date_start`, `spend`, `actions[]`).
+
+```json
+{ "ad_account_id": "act_123456789", "rows": [
+  { "date": "2026-12-01", "campaign_id": "120210", "campaign_name": "[Leads] Solar Frutal", "status": "ACTIVE",
+    "spend": 85.4, "impressions": 9120, "reach": 6100, "clicks": 142, "leads": 4,
+    "consultas": 1, "cirurgias": 0, "receita": 0 } ] }
+```
+`leads` pode vir em `actions` (`lead`, `onsite_conversion.lead_grouped`). Na REALCE: `consultas` (agendadas), `cirurgias` (fechadas) e `receita` (R$) alimentam custo por consulta, CPA e ROI/ROAS.
+
+### `POST /api/webhooks/meta-lead-form` — leads do Meta Lead Ads ✅
+
+Guarda **todos os campos** do formulário e extrai cidade, bairro, consumo (kWh), conta de luz, procedimento, primeira cirurgia e previsão pelo nome da pergunta. Mesmo `id` do lead → atualiza.
+
+```json
+{ "ad_account_id": "act_123456789", "leads": [
+  { "id": "1876543210", "created_time": "2026-12-01T14:32:00-0300", "form_name": "Simulação solar",
+    "campaign_id": "120210", "campaign_name": "[Leads] Solar Frutal",
+    "field_data": [ { "name": "full_name", "values": ["Maria Souza"] }, { "name": "phone_number", "values": ["+5534999998888"] },
+                    { "name": "cidade", "values": ["Frutal"] }, { "name": "valor_da_conta_de_luz", "values": ["480"] },
+                    { "name": "tipo_de_telhado", "values": ["Cerâmica"] } ] } ] }
+```
+Também aceita `fields: { "pergunta": "resposta" }` no lugar de `field_data`. O `campaign_id` permite calcular o CPL por cidade.
+
+### `POST /api/webhooks/bling` — pedidos do Bling (Rasant) ✅
+
+```json
+{ "bling_ref": "loja-bella-casa", "pedidos": [
+  { "id": "987654", "numero": "1532", "data": "2026-12-01", "loja": { "nome": "Shopee" }, "situacao": { "nome": "Atendido" },
+    "total": 259.8, "taxas": 41.5, "frete": 0,
+    "itens": [ { "codigo": "CAS-001", "descricao": "Jogo de toalhas 5 peças", "quantidade": 2, "valor": 129.9 } ] } ] }
+```
+O marketplace é reconhecido pelo nome da loja (Shopee, Mercado Livre, Magalu, Amazon, TikTok). Pedidos com situação “cancelado” ficam fora do faturamento.
+
+### `POST /api/webhooks/cakto` — vendas da Tangent ✅
+
+Aceita o webhook nativo da Cakto (`event` + `data`) ou campos simples. Eventos de reembolso/chargeback atualizam a venda original.
+
+```json
+{ "event": "purchase_approved", "data": { "id": "ck_8812", "amount": 497, "paymentMethod": "pix", "createdAt": "2026-12-01T10:00:00-03:00",
+  "product": { "id": "p1", "name": "Formação IA para Negócios" }, "customer": { "name": "João", "email": "joao@email.com" } } }
+```
+Assinaturas: `subscription_*`/`renewed` → tipo assinatura/renovação (entram no MRR da Tangent).
 
 ## Saída (plataforma → n8n)
 

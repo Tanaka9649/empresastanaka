@@ -4,11 +4,11 @@ import { getDb, schema } from "@/lib/db";
 import { BRANDS, isBrandSlug } from "@/lib/brands";
 import { firstOpenStageId } from "@/lib/data/crm";
 import { ASSIGNEES, LEAD_SOURCES, TASK_STATUS } from "@/lib/labels";
+import { IngestError, ingestBling, ingestCakto, ingestMetaLeadForm, ingestMetaMetrics } from "@/lib/ingest";
 
 /**
  * Entrada de dados do n8n. A autenticação (header X-Webhook-Secret) é feita no middleware.
- * Processados:  crm-lead (Etapa 2), task-update (Etapa 2)
- * Recebidos e registrados (processamento na Etapa 3): meta-metrics, meta-lead-form, bling, cakto
+ * Todos gravam nas tabelas finais: crm-lead, task-update, meta-metrics, meta-lead-form, bling, cakto
  * Documentação dos campos: docs/WEBHOOKS.md
  */
 const TIPOS = ["crm-lead", "task-update", "meta-metrics", "meta-lead-form", "bling", "cakto"] as const;
@@ -177,12 +177,15 @@ export async function POST(req: Request, { params }: { params: Promise<{ tipo: s
       await log("ok", { response: r.body, companyId: r.companyId, taskId: "taskId" in r ? r.taskId : undefined, agent: "agent" in r ? r.agent : undefined });
       return NextResponse.json(r.body, { status: r.status });
     }
-    const [row] = await log("pendente");
-    return NextResponse.json({ ok: true, received: tipo, logId: row.id, note: "Registrado; processamento nas tabelas finais chega na Etapa 3" }, { status: 202 });
+    const handler = { "meta-metrics": ingestMetaMetrics, "meta-lead-form": ingestMetaLeadForm, bling: ingestBling, cakto: ingestCakto }[t];
+    const r = await handler(payload);
+    await log("ok", { response: r.body, companyId: r.companyId ?? undefined });
+    return NextResponse.json(r.body, { status: 200 });
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Erro ao processar";
+    const bad = e instanceof BadRequest || e instanceof IngestError;
     await log("erro", { error: msg }).catch(() => {});
-    return NextResponse.json({ ok: false, error: e instanceof BadRequest ? msg : "Erro interno ao processar o webhook" }, { status: e instanceof BadRequest ? 400 : 500 });
+    return NextResponse.json({ ok: false, error: bad ? msg : "Erro interno ao processar o webhook" }, { status: bad ? 400 : 500 });
   }
 }
 

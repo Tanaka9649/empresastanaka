@@ -5,6 +5,8 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
   Banknote,
+  Calculator,
+  GraduationCap,
   EyeOff,
   FolderKanban,
   LayoutDashboard,
@@ -31,6 +33,8 @@ function companyNav(b: Brand): SubItem[] {
     { href: `${base}/clientes`, label: "Clientes", icon: Users },
     { href: `${base}/financeiro`, label: "Financeiro", icon: Banknote },
   ];
+  if (b.slug === "rasant") items.push({ href: `${base}/calculadora`, label: "Calculadora", icon: Calculator });
+  if (b.slug === "tangent") items.push({ href: `${base}/comunidade`, label: "Comunidade", icon: GraduationCap });
   if (b.hasCrm) items.push({ href: `${base}/crm`, label: "CRM", icon: Workflow });
   items.push({ href: `${base}/projetos`, label: "Projetos", icon: FolderKanban });
   items.push({ href: `${base}/apresentacao`, label: "Apresentação comercial", icon: Presentation });

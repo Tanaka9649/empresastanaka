@@ -66,3 +66,11 @@ export const DOC_CATEGORIES = [
   { id: "outro", label: "Outro" },
 ] as const;
 export const DOC_CATEGORY_LABEL: Record<string, string> = Object.fromEntries(DOC_CATEGORIES.map((s) => [s.id, s.label]));
+
+export const COMMUNITY_KINDS = [
+  { id: "aula", label: "Nova aula" },
+  { id: "modulo", label: "Novo módulo" },
+  { id: "live", label: "Live" },
+  { id: "comunicado", label: "Comunicado" },
+  { id: "outro", label: "Outro" },
+];

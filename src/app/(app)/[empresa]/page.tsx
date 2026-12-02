@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { HealthList, HealthSummary } from "@/components/health";
 import { Kpi, PageHeader } from "@/components/kpi";
+import { CaktoSection } from "@/components/client-tabs/cakto-section";
+import { parsePeriod } from "@/lib/period";
 import { RevenueChart } from "@/components/revenue-chart";
 import { UrgentTaskList } from "@/components/task-list";
 import { buttonClass } from "@/components/ui/button";
@@ -14,8 +16,15 @@ import { currentMonth, formatBRL, formatDate, formatNumber, monthLongLabel } fro
 
 export const dynamic = "force-dynamic";
 
-export default async function CompanyDashboard({ params }: { params: Promise<{ empresa: string }> }) {
+export default async function CompanyDashboard({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ empresa: string }>;
+  searchParams: Promise<{ periodo?: string; de?: string; ate?: string }>;
+}) {
   const { empresa } = await params;
+  const sp = await searchParams;
   const { company, brand } = await getCompanyOr404(empresa);
   const [s, revenue, health, receivables, tasks] = await Promise.all([
     getFinanceSummary(company.id),
@@ -53,9 +62,15 @@ export default async function CompanyDashboard({ params }: { params: Promise<{ e
         <Kpi label="Clientes ativos" value={formatNumber(s.ativos)} />
         <Kpi label="Serviços finalizados" value={formatNumber(s.finalizados)} />
         {showNewClients && <Kpi label="Clientes novos no mês" value={formatNumber(s.novosMes)} />}
-        <Kpi label="Ticket médio" value={formatBRL(s.ticketMedio)} hint="MRR ÷ clientes ativos" />
+        <Kpi label="Ticket médio" value={formatBRL(s.ticketMedio)} hint={brand.slug === "tangent" ? "Contratos B2B (cursos: veja abaixo)" : "MRR ÷ clientes ativos"} />
         <Kpi label="LTV médio por cliente" value={formatBRL(s.ltvMedio)} hint="Total pago ÷ clientes pagantes" />
       </section>
+
+      {brand.slug === "tangent" && (
+        <div className="mt-8">
+          <CaktoSection companyId={company.id} period={parsePeriod(sp)} />
+        </div>
+      )}
 
       <section className="mt-6 grid gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">

@@ -332,6 +332,17 @@ export const marketplaceSimulations = pgTable("marketplace_simulations", {
   createdAt: createdAt(),
 });
 
+/** Taxas editáveis dos marketplaces usadas pela calculadora da Rasant (uma linha por canal) */
+export const marketplaceFees = pgTable("marketplace_fees", {
+  channel: text("channel").primaryKey(), // shopee | ml_classico | ml_premium | magalu | amazon | tiktok_shop
+  label: text("label").notNull(),
+  // Faixas por preço: [{ upTo: 79.99 | null, pct: 20, fixed: 4.5 }] — upTo null = sem limite
+  tiers: jsonb("tiers").$type<{ upTo: number | null; pct: number; fixed: number }[]>().notNull(),
+  minFee: numeric("min_fee", { precision: 10, scale: 2, mode: "number" }).notNull().default(0),
+  notes: text("notes"),
+  updatedAt: updatedAt(),
+});
+
 export const caktoSales = pgTable(
   "cakto_sales",
   {

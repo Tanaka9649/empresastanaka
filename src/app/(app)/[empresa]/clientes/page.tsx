@@ -41,8 +41,12 @@ export default async function ClientsPage({ params }: { params: Promise<{ empres
         title="Clientes"
         description={
           isFms
-            ? "Clientes fixos da Fecha Mais Solar: Free Energy, CK Energia Solar e E-Sol."
-            : "Cadastro, contrato e valores de cada cliente. A área completa do cliente chega na Etapa 3."
+            ? "Clientes fixos da Fecha Mais Solar: Free Energy, CK Energia Solar e E-Sol. Abra o cliente para ver Meta Ads e formulários."
+            : brand.slug === "tangent"
+              ? "Clientes B2B de automação. As vendas de cursos ficam no Dashboard e a comunidade no menu Comunidade."
+              : brand.slug === "rasant"
+                ? "Abra o cliente para ver vendas do Bling, calculadora de margem, documentos e pagamentos."
+                : "Abra o cliente para ver Meta Ads, formulários, documentos e pagamentos."
         }
       />
 
@@ -50,7 +54,14 @@ export default async function ClientsPage({ params }: { params: Promise<{ empres
         <CardContent className="p-0">
           {clients.length === 0 ? (
             <div className="p-5">
-              <EmptyState title="Nenhum cliente cadastrado" description="Cadastre o primeiro cliente abaixo para começar a acompanhar MRR, pagamentos e saúde." />
+              {brand.slug === "tangent" ? (
+                <EmptyState
+                  title="Automação B2B: nenhuma empresa cadastrada ainda"
+                  description="Esta área fica pronta para quando você começar a vender automação para outras empresas. Cadastre a primeira abaixo para acompanhar contrato, pagamentos, tarefas e documentos."
+                />
+              ) : (
+                <EmptyState title="Nenhum cliente cadastrado" description="Cadastre o primeiro cliente abaixo para começar a acompanhar MRR, pagamentos e saúde." />
+              )}
             </div>
           ) : (
             <div className="overflow-x-auto">

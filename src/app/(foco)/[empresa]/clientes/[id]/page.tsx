@@ -9,6 +9,13 @@ import { ClientForm } from "@/components/client-form";
 import { CONTRACT_STATUS } from "@/lib/labels";
 import { HealthBadge, HealthDot } from "@/components/health";
 import { Kpi, PageHeader } from "@/components/kpi";
+import { ClientTabsNav, clientTabs } from "@/components/client-tabs/tabs-nav";
+import { MetaTab } from "@/components/client-tabs/meta-tab";
+import { FormsTab } from "@/components/client-tabs/forms-tab";
+import { BlingTab } from "@/components/client-tabs/bling-tab";
+import { CalculatorSection } from "@/components/calculator/section";
+import { PeriodFilter } from "@/components/reports/period-filter";
+import { parsePeriod } from "@/lib/period";
 import { DocForm } from "@/components/docs/doc-form";
 import { DocList } from "@/components/docs/doc-list";
 import { UrgentTaskList } from "@/components/task-list";
@@ -25,13 +32,54 @@ export const metadata = { title: "Cliente" };
 
 const KIND: Record<string, string> = { mensalidade: "Mensalidade", avulso: "Serviço avulso", setup: "Setup", outro: "Outro" };
 
-export default async function ClientDetailPage({ params }: { params: Promise<{ empresa: string; id: string }> }) {
+type SP = { aba?: string; periodo?: string; de?: string; ate?: string };
+
+export default async function ClientDetailPage({ params, searchParams }: { params: Promise<{ empresa: string; id: string }>; searchParams: Promise<SP> }) {
   const { empresa, id } = await params;
+  const sp = await searchParams;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const { company, brand } = await getCompanyOr404(empresa);
   const db = getDb();
   const client = await db.query.clients.findFirst({ where: and(eq(schema.clients.id, id), eq(schema.clients.companyId, company.id)) });
   if (!client) notFound();
+
+  const tabs = clientTabs(brand.slug);
+  const aba = tabs.some((t) => t.id === sp.aba) ? sp.aba! : "geral";
+  const base = `/${empresa}/clientes/${id}`;
+  const keep = { periodo: sp.periodo, de: sp.de, ate: sp.ate };
+  const headerEl = (
+      <PageHeader
+      title={
+        <span className="flex flex-wrap items-center gap-3">
+          {client.name}
+          <Badge tone={client.contractStatus === "ativo" ? "ok" : "neutral"}>{CONTRACT_STATUS[client.contractStatus] ?? client.contractStatus}</Badge>
+          {client.isFixed && <Badge tone="brand">Cliente fixo</Badge>}
+          {client.isDemo && <Badge>Demonstração</Badge>}
+        </span>
+      }
+      description={[client.segment, client.city, client.contactName].filter(Boolean).join(" · ") || undefined}
+    />
+  );
+
+  if (aba !== "geral") {
+    const tab = tabs.find((t) => t.id === aba)!;
+    const period = parsePeriod(sp);
+    return (
+      <>
+        {headerEl}
+        <ClientTabsNav tabs={tabs} active={aba} base={base} keep={keep} />
+        {tab.period && (
+          <div className="mb-5">
+            <PeriodFilter preset={period.preset} from={period.from} to={period.to} label={`${formatDate(period.from)} a ${formatDate(period.to)}`} />
+          </div>
+        )}
+        {aba === "trafego" && <MetaTab slug={brand.slug} clientId={id} period={period} hasAccount={!!client.metaAdAccountId} />}
+        {aba === "formularios" && <FormsTab slug={brand.slug} clientId={id} clientName={client.name} period={period} />}
+        {aba === "vendas" && <BlingTab slug={brand.slug} clientId={id} clientName={client.name} period={period} hasRef={!!client.blingAccountRef} />}
+        {aba === "calculadora" && <CalculatorSection companyId={company.id} clientId={id} slug={brand.slug} />}
+      </>
+    );
+  }
 
   const showDocs = true;
   const [payments, health, docs, openTasks] = await Promise.all([
@@ -56,17 +104,8 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ e
 
   return (
     <>
-      <PageHeader
-        title={
-          <span className="flex flex-wrap items-center gap-3">
-            {client.name}
-            <Badge tone={client.contractStatus === "ativo" ? "ok" : "neutral"}>{CONTRACT_STATUS[client.contractStatus] ?? client.contractStatus}</Badge>
-            {client.isFixed && <Badge tone="brand">Cliente fixo</Badge>}
-            {client.isDemo && <Badge>Demonstração</Badge>}
-          </span>
-        }
-        description={[client.segment, client.city, client.contactName].filter(Boolean).join(" · ") || undefined}
-      />
+      {headerEl}
+      <ClientTabsNav tabs={tabs} active="geral" base={base} keep={keep} />
 
       <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Kpi label="Valor mensal (MRR)" value={formatBRL(client.monthlyFee)} tone="brand" hint={client.dueDay ? `Vence todo dia ${client.dueDay}` : undefined} />

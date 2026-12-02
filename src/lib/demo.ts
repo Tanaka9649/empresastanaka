@@ -121,14 +121,23 @@ export async function seedDemoData() {
   // Pedidos do Bling (TechParts com queda forte na última semana)
   const marketplaces = ["shopee", "mercado_livre", "magalu", "amazon", "tiktok_shop"];
   const orders: (typeof schema.blingOrders.$inferInsert)[] = [];
+  const catalogs = [
+    [["CAS-001", "Jogo de toalhas 5 peças", 129.9], ["CAS-014", "Organizador de gavetas", 49.9], ["CAS-022", "Kit potes herméticos", 89.9], ["CAS-031", "Tapete de banheiro", 39.9], ["CAS-040", "Cortina blackout", 159.9]],
+    [["MOD-101", "Vestido midi canelado", 149.9], ["MOD-115", "Blusa básica algodão", 59.9], ["MOD-120", "Calça pantalona", 129.9], ["MOD-133", "Cropped tricô", 79.9]],
+    [["TEC-201", "Fone bluetooth TWS", 119.9], ["TEC-208", "Carregador turbo 25W", 69.9], ["TEC-215", "Cabo USB-C 2m", 29.9], ["TEC-230", "Suporte celular veicular", 49.9], ["TEC-241", "Smartwatch fitness", 249.9]],
+  ] as const;
   rasantClients.slice(0, 3).forEach((c, ci) => {
-    for (let d = 20; d >= 0; d--) {
+    for (let d = 60; d >= 0; d--) {
       const date = addDays(today, -d);
       const base = [6, 4, 7][ci];
-      const factor = ci === 2 && d < 7 ? 0.25 : 1;
+      const factor = ci === 2 && d < 7 ? 0.25 : d > 30 ? 0.8 : 1;
       const count = Math.max(0, Math.round(base * factor * between(0.6, 1.4)));
       for (let k = 0; k < count; k++) {
-        const gross = round2(between(60, 420));
+        const cat = catalogs[ci];
+        // produtos do topo do catálogo vendem mais (gera uma curva ABC realista)
+        const pick = cat[Math.min(cat.length - 1, Math.floor(Math.pow(rand(), 1.8) * cat.length))];
+        const qty = rand() > 0.8 ? 2 : 1;
+        const gross = round2(Number(pick[2]) * qty);
         const fees = round2(gross * between(0.12, 0.2));
         orders.push({
           companyId: rasant.id,
@@ -137,11 +146,11 @@ export async function seedDemoData() {
           orderNumber: String(10000 + ci * 1000 + d * 10 + k),
           marketplace: marketplaces[int(0, 4)],
           orderDate: date,
-          status: "atendido",
+          status: rand() > 0.96 ? "cancelado" : rand() > 0.9 ? "em aberto" : "atendido",
           grossTotal: gross,
           feesTotal: fees,
           netTotal: round2(gross - fees),
-          items: [{ name: "Produto demonstração", qty: int(1, 3), price: gross }],
+          items: [{ sku: String(pick[0]), name: String(pick[1]), qty, price: Number(pick[2]) }],
           isDemo: true,
         });
       }
@@ -171,7 +180,7 @@ export async function seedDemoData() {
   ];
   metaClients.forEach(({ c, companyId, mode }, ci) => {
     for (const camp of [1, 2]) {
-      for (let d = 20; d >= 0; d--) {
+      for (let d = 45; d >= 0; d--) {
         const stopped = mode === "stopped" && d <= 3;
         const spend = stopped ? 0 : round2(between(45, 90) / camp);
         const cplBase = companyId === fms.id ? between(18, 28) : between(35, 55);
@@ -192,11 +201,74 @@ export async function seedDemoData() {
           clicks,
           leads,
           appointments: Math.round(leads * between(0.2, 0.35)),
-          conversions: rand() > 0.85 ? 1 : 0,
+          conversions: companyId === realce.id ? (rand() > 0.88 ? 1 : 0) : rand() > 0.85 ? 1 : 0,
           revenue: 0,
           isDemo: true,
         });
       }
+    }
+  });
+
+  // Receita das cirurgias da REALCE (para ROI/ROAS)
+  for (const m of metaRows) if (m.companyId === realce.id && m.conversions) m.revenue = (m.conversions ?? 0) * 9000;
+
+  /* ---------------- Formulários do Meta (FMS e REALCE) ---------------- */
+  const solarCities = [["Frutal", 30], ["Uberaba", 22], ["Barretos", 14], ["São José do Rio Preto", 12], ["Uberlândia", 9], ["Itapagipe", 5], ["Planura", 4], ["Colômbia", 4]] as const;
+  const rinoCities = [["Ribeirão Preto", 26], ["Franca", 14], ["Uberlândia", 13], ["São Carlos", 9], ["Araraquara", 8], ["Sertãozinho", 5], ["Batatais", 4]] as const;
+  const pickW = <T extends readonly [string, number]>(list: readonly T[]) => {
+    const tot = list.reduce((a, x) => a + x[1], 0);
+    let r = rand() * tot;
+    for (const x of list) if ((r -= x[1]) <= 0) return x[0];
+    return list[0][0];
+  };
+  const pickOne = <T,>(arr: readonly T[]) => arr[Math.floor(rand() * arr.length)];
+  const formLeads: (typeof schema.metaFormLeads.$inferInsert)[] = [];
+  metaRows.forEach((m) => {
+    const solar = m.companyId === fms.id;
+    for (let k = 0; k < (m.leads ?? 0); k++) {
+      const city = solar ? pickW(solarCities) : pickW(rinoCities);
+      const kwh = solar ? Math.round(between(180, 2600) * (rand() > 0.85 ? 2 : 1)) : null;
+      const bill = kwh ? round2(kwh * between(0.85, 1.05)) : null;
+      const first = rand() > 0.22;
+      const fields: Record<string, string> = solar
+        ? {
+            full_name: `Lead ${k + 1}`,
+            cidade: city,
+            "consumo_medio_kwh": String(kwh),
+            "valor_da_conta_de_luz": String(bill).replace(".", ","),
+            "tipo_de_imovel": pickOne(["Residencial", "Residencial", "Comercial", "Rural"]),
+            "tipo_de_telhado": pickOne(["Cerâmica", "Metálico", "Fibrocimento", "Laje"]),
+            "pretende_financiar?": pickOne(["Sim", "Sim", "Não", "Ainda não sei"]),
+          }
+        : {
+            full_name: `Paciente ${k + 1}`,
+            cidade: city,
+            "queixa_principal": pickOne(["Giba / dorso", "Ponta do nariz", "Nariz largo", "Respiração", "Desvio de septo"]),
+            "primeira_rinoplastia?": first ? "Sim" : "Não, já operei",
+            "previsao_para_cirurgia": pickOne(["Próximos 30 dias", "Em até 3 meses", "Em até 6 meses", "Só pesquisando"]),
+            "como_conheceu": pickOne(["Instagram", "Instagram", "Indicação", "Google"]),
+          };
+      formLeads.push({
+        companyId: m.companyId,
+        clientId: m.clientId,
+        metaLeadId: `demo-${m.clientId}-${m.campaignId}-${m.date}-${k}`,
+        formId: "demo-form",
+        formName: solar ? "Simulação de economia solar" : "Avaliação de rinoplastia",
+        campaignId: m.campaignId,
+        campaignName: m.campaignName,
+        leadCreatedAt: new Date(`${m.date}T${String(int(8, 22)).padStart(2, "0")}:${String(int(0, 59)).padStart(2, "0")}:00-03:00`),
+        fullName: fields.full_name,
+        phone: `(${solar ? "34" : "16"}) 9${int(8000, 9999)}-${int(1000, 9999)}`,
+        email: null,
+        city,
+        energyKwh: kwh,
+        billValue: bill,
+        procedure: solar ? null : fields.queixa_principal,
+        isFirstSurgery: solar ? null : first,
+        surgeryForecast: solar ? null : fields.previsao_para_cirurgia,
+        rawFields: fields,
+        isDemo: true,
+      });
     }
   });
 
@@ -207,7 +279,7 @@ export async function seedDemoData() {
     { name: "Workshop Agentes de IA", price: 197 },
   ];
   const sales: (typeof schema.caktoSales.$inferInsert)[] = [];
-  for (let d = 60; d >= 0; d--) {
+  for (let d = 150; d >= 0; d--) {
     const n = int(0, 3);
     for (let k = 0; k < n; k++) {
       const p = products[int(0, 2)];
@@ -217,10 +289,11 @@ export async function seedDemoData() {
         caktoId: `demo-${d}-${k}`,
         productName: p.name,
         customerName: `Aluno demo ${d}-${k}`,
+        customerEmail: p.price === 47 ? `assinante${int(1, 14)}@demo.dev` : `aluno${d}${k}@demo.dev`,
         amount: p.price,
         netAmount: round2(p.price * 0.9),
         status: refunded ? "reembolsada" : "aprovada",
-        saleType: p.price === 47 ? "assinatura" : "venda",
+        saleType: p.price === 47 ? (d < 30 ? "renovacao" : "assinatura") : "venda",
         paymentMethod: rand() > 0.5 ? "pix" : "cartao",
         soldAt: new Date(`${addDays(today, -d)}T${String(int(8, 21)).padStart(2, "0")}:00:00-03:00`),
         isDemo: true,
@@ -262,6 +335,7 @@ export async function seedDemoData() {
   for (const c of chunks(orders, 200)) await db.insert(schema.blingOrders).values(c);
   for (const c of chunks(metaRows, 200)) await db.insert(schema.metaCampaignsDaily).values(c);
   for (const c of chunks(sales, 200)) await db.insert(schema.caktoSales).values(c);
+  for (const c of chunks(formLeads, 150)) await db.insert(schema.metaFormLeads).values(c);
   const insertedTasks = await db.insert(schema.tasks).values(tasks).returning({ id: schema.tasks.id, title: schema.tasks.title });
   await db.insert(schema.communityUpdates).values(community);
 
@@ -330,6 +404,7 @@ export async function seedDemoData() {
     vendasCakto: sales.length,
     tarefas: tasks.length,
     leads: leadRows.length,
+    formularios: formLeads.length,
   };
 }
 

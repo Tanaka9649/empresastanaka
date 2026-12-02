@@ -2,6 +2,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { addMonths, currentMonth, monthBounds, todayISO } from "@/lib/format";
+import { getCaktoSubscriptions } from "@/lib/data/cakto";
 
 /**
  * Regras financeiras (documentadas também em docs/SCHEMA.md):
@@ -56,24 +57,35 @@ export async function getFinanceSummary(companyId?: number): Promise<FinanceSumm
       (SELECT COUNT(*)::int FROM clients WHERE contract_status='finalizado' ${cf})
         + (SELECT COUNT(*)::int FROM contracts_payments WHERE kind='avulso' AND status='pago' ${cf}) AS finalizados,
       (SELECT COUNT(*)::int FROM clients WHERE contract_start BETWEEN ${start} AND ${end} ${cf}) AS novos_mes,
-      (SELECT COUNT(DISTINCT client_id)::int FROM contracts_payments WHERE status='pago' AND client_id IS NOT NULL ${cf}) AS clientes_pagantes
+      (SELECT COUNT(DISTINCT client_id)::int FROM contracts_payments WHERE status='pago' AND client_id IS NOT NULL ${cf}) AS clientes_pagantes,
+      (SELECT COALESCE(SUM(amount),0)::float8 FROM cakto_sales WHERE status='aprovada' ${cf}) AS cakto_total,
+      (SELECT COALESCE(SUM(amount),0)::float8 FROM cakto_sales WHERE status='aprovada'
+         AND (sold_at AT TIME ZONE 'America/Sao_Paulo')::date BETWEEN ${start} AND ${end} ${cf}) AS cakto_mes
   `);
   const r = (res.rows[0] ?? {}) as Row;
   const mrr = n(r.mrr);
   const pagantes = n(r.clientes_pagantes);
   const ativosPagantes = n(r.ativos_pagantes);
+  // Vendas da Cakto (Tangent) entram no faturado; assinaturas ativas entram no MRR
+  const subs = companyId ? await getCaktoSubscriptions(companyId) : await getCaktoSubscriptionsAll();
   return {
-    faturadoTotal: n(r.faturado_total),
-    faturadoMes: n(r.faturado_mes),
+    faturadoTotal: n(r.faturado_total) + n(r.cakto_total),
+    faturadoMes: n(r.faturado_mes) + n(r.cakto_mes),
     aReceberMes: n(r.pendente_mes) + n(r.mensalidades_sem_lancamento),
     emAtraso: n(r.em_atraso),
-    mrr,
+    mrr: mrr + subs.mrr,
     ativos: n(r.ativos),
     finalizados: n(r.finalizados),
     novosMes: n(r.novos_mes),
     ticketMedio: ativosPagantes ? mrr / ativosPagantes : 0,
     ltvMedio: pagantes ? n(r.faturado_total) / pagantes : 0,
   };
+}
+
+async function getCaktoSubscriptionsAll() {
+  const companies = await getDb().query.companies.findMany({ columns: { id: true } });
+  const all = await Promise.all(companies.map((c) => getCaktoSubscriptions(c.id)));
+  return all.reduce((a, b) => ({ subs: a.subs + b.subs, mrr: a.mrr + b.mrr }), { subs: 0, mrr: 0 });
 }
 
 /** Faturamento pago por mês (últimos N meses), separado por empresa */
@@ -83,9 +95,15 @@ export async function getMonthlyRevenue(months = 12, companyId?: number) {
   const first = addMonths(last, -(months - 1));
   const cf = companyId ? sql`AND p.company_id = ${companyId}` : sql``;
   const res = await db.execute(sql`
-    SELECT to_char(p.paid_at, 'YYYY-MM') AS month, c.slug, SUM(p.amount)::float8 AS total
-    FROM contracts_payments p JOIN companies c ON c.id = p.company_id
-    WHERE p.status='pago' AND p.paid_at >= ${first + "-01"} ${cf}
+    SELECT month, slug, SUM(total)::float8 AS total FROM (
+      SELECT to_char(p.paid_at, 'YYYY-MM') AS month, c.slug, p.amount AS total
+      FROM contracts_payments p JOIN companies c ON c.id = p.company_id
+      WHERE p.status='pago' AND p.paid_at >= ${first + "-01"} ${cf}
+      UNION ALL
+      SELECT to_char((p.sold_at AT TIME ZONE 'America/Sao_Paulo')::date, 'YYYY-MM'), c.slug, p.amount
+      FROM cakto_sales p JOIN companies c ON c.id = p.company_id
+      WHERE p.status='aprovada' AND p.sold_at >= ${first + "-01"}::date ${cf}
+    ) x
     GROUP BY 1, 2
   `);
   const out: { month: string; [slug: string]: number | string }[] = [];
