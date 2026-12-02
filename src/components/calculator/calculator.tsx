@@ -59,7 +59,8 @@ export function MarketplaceCalculator({
   const [cat, setCat] = useState<Record<string, string>>({});
   const [shopeeCpf, setShopeeCpf] = useState(false);
   const [amazonInd, setAmazonInd] = useState(false);
-  const [tiktokShip, setTiktokShip] = useState(false);
+  const [tiktokShip, setTiktokShip] = useState(true);
+  const [tiktokAff, setTiktokAff] = useState("");
   const [msg, setMsg] = useState<{ ok?: string; error?: string }>({});
   const [pending, start] = useTransition();
 
@@ -91,8 +92,9 @@ export function MarketplaceCalculator({
       shopeeCpf,
       amazonIndividual: amazonInd,
       tiktokShippingProgram: tiktokShip,
+      tiktokAffiliatePct: parse(tiktokAff) ?? 0,
     };
-  }, [cost, tax, acos, price, margin, ship, mlLog, mlRef, cat, shopeeCpf, amazonInd, tiktokShip]);
+  }, [cost, tax, acos, price, margin, ship, mlLog, mlRef, cat, shopeeCpf, amazonInd, tiktokShip, tiktokAff]);
 
   const rows = useMemo(() => (inp && (inp.price != null || inp.targetMarginPct != null) ? calculate(fees, inp) : []), [fees, inp]);
   const byPrice = inp?.price != null;
@@ -207,8 +209,11 @@ export function MarketplaceCalculator({
             <Field label="Frete pago pelo vendedor (R$)">
               <Input value={ship.tiktok_shop ?? ""} onChange={setS("tiktok_shop")} inputMode="decimal" placeholder="0,00" />
             </Field>
+            <Field label="Comissão de afiliado/criador (%)">
+              <Input value={tiktokAff} onChange={(e) => setTiktokAff(e.target.value)} inputMode="decimal" placeholder="0 — sem afiliado" />
+            </Field>
             <Check checked={tiktokShip} onChange={setTiktokShip}>
-              Programa de Taxas de Envio (+ 6% do preço, até R$ 50)
+              Programa de Taxas de Envio (+ 6% do preço, até R$ 50). Vem marcado porque a maioria dos vendedores participa.
             </Check>
           </ChannelBox>
         </div>

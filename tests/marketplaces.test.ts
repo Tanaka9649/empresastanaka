@@ -6,7 +6,7 @@ const fee = (ch: string) => DEFAULT_FEES.find((f) => f.channel === ch)!;
 const base = (over: Partial<CalcInput> = {}): CalcInput => ({ ...DEFAULT_INPUT_OPTIONS, cost: 100, taxPct: 6, acosPct: 0, price: 199.9, targetMarginPct: 20, ...over });
 
 test("caso de referência: custo 100, preço 199,90, imposto 6%, sem frete", () => {
-  const inp = base({ mlShippingRef: false });
+  const inp = base({ mlShippingRef: false, tiktokShippingProgram: false });
   const got = Object.fromEntries(calculate(DEFAULT_FEES, inp).map((r) => [r.channel, r]));
   assert.equal(+(got.shopee.commission + got.shopee.fixed).toFixed(2), 47.99);
   assert.equal(got.shopee.profit, 39.92);
@@ -47,6 +47,13 @@ test("Amazon: comissão mínima e plano Individual; TikTok: programa de frete co
   assert.equal(breakdown(fee("tiktok_shop"), 2000, base({ tiktokShippingProgram: true })).extras, 50);
 });
 
+test("TikTok: programa de frete ligado por padrão e comissão de afiliado", () => {
+  assert.equal(DEFAULT_INPUT_OPTIONS.tiktokShippingProgram, true);
+  const r = breakdown(fee("tiktok_shop"), 199.9, base({ tiktokAffiliatePct: 10 }));
+  assert.equal(r.extras, 31.98); // 6% programa (11,99) + 10% afiliado (19,99)
+  assert.equal(r.profit, 37.94);
+});
+
 test("% da categoria substitui a média", () => {
   assert.equal(breakdown(fee("ml_classico"), 100, base({ categoryPct: { ml_classico: 11 } })).commission, 11);
 });
@@ -59,7 +66,7 @@ test("dica de faixa avisa nos dois sentidos", () => {
 });
 
 test("preço para a meta = menor preço achado centavo a centavo", () => {
-  const variants: Partial<CalcInput>[] = [{ mlShippingRef: false }, { mlShippingRef: true, shopeeCpf: true, tiktokShippingProgram: true, amazonIndividual: true }, { mlLogistics: "flex", acosPct: 5 }];
+  const variants: Partial<CalcInput>[] = [{ mlShippingRef: false }, { mlShippingRef: true, shopeeCpf: true, tiktokShippingProgram: true, amazonIndividual: true, tiktokAffiliatePct: 12 }, { mlLogistics: "flex", acosPct: 5, tiktokShippingProgram: false }];
   let checked = 0;
   for (const v of variants)
     for (const f of DEFAULT_FEES)

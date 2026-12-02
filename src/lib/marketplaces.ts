@@ -122,6 +122,7 @@ export type CalcInput = {
   shopeeCpf: boolean; // CPF com mais de 450 pedidos em 90 dias: + R$ 3 por item
   amazonIndividual: boolean; // plano Individual: + R$ 2 por item
   tiktokShippingProgram: boolean; // Programa de Taxas de Envio: + 6%, teto R$ 50
+  tiktokAffiliatePct: number; // comissão paga ao criador/afiliado no TikTok Shop (% do preço)
 };
 
 export const DEFAULT_INPUT_OPTIONS: Omit<CalcInput, "cost" | "taxPct" | "acosPct" | "price" | "targetMarginPct"> = {
@@ -131,7 +132,8 @@ export const DEFAULT_INPUT_OPTIONS: Omit<CalcInput, "cost" | "taxPct" | "acosPct
   categoryPct: {},
   shopeeCpf: false,
   amazonIndividual: false,
-  tiktokShippingProgram: false,
+  tiktokShippingProgram: true, // a maioria dos vendedores participa; desmarque na tela se não for o caso
+  tiktokAffiliatePct: 0,
 };
 
 /** Aceita entradas antigas (frete único) e completa as opções que faltarem */
@@ -148,6 +150,7 @@ export function normalizeInput(v: Partial<CalcInput> & { shipping?: number | Rec
     shipping: ship,
     mlShippingRef: typeof v.shipping === "number" ? false : (v.mlShippingRef ?? DEFAULT_INPUT_OPTIONS.mlShippingRef),
     categoryPct: v.categoryPct ?? {},
+    tiktokAffiliatePct: Math.max(0, Number(v.tiktokAffiliatePct ?? 0)) || 0,
   };
 }
 
@@ -221,6 +224,10 @@ export function breakdown(fee: ChannelFee, price: number, inp: CalcInput): Break
   if (fee.channel === "tiktok_shop" && inp.tiktokShippingProgram) {
     extras += r2(Math.min(price * 0.06, 50));
     extrasLabel.push("programa de frete 6%");
+  }
+  if (fee.channel === "tiktok_shop" && inp.tiktokAffiliatePct > 0) {
+    extras += r2((price * inp.tiktokAffiliatePct) / 100);
+    extrasLabel.push(`afiliado ${inp.tiktokAffiliatePct.toLocaleString("pt-BR")}%`);
   }
   extras = r2(extras);
 
