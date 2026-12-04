@@ -36,6 +36,13 @@
       "when": 1796215493691,
       "tag": "0004_marketplace_fees_verified",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796406218709,
+      "tag": "0005_patient_crm",
+      "breakpoints": true
     }
   ]
 }

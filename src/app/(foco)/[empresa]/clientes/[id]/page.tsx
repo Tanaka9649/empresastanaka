@@ -12,6 +12,7 @@ import { Kpi, PageHeader } from "@/components/kpi";
 import { ClientTabsNav, clientTabs } from "@/components/client-tabs/tabs-nav";
 import { MetaTab } from "@/components/client-tabs/meta-tab";
 import { FormsTab } from "@/components/client-tabs/forms-tab";
+import { PatientsTab } from "@/components/client-tabs/patients-tab";
 import { BlingTab } from "@/components/client-tabs/bling-tab";
 import { ResultsTab } from "@/components/client-tabs/results-tab";
 import { CalculatorSection } from "@/components/calculator/section";
@@ -74,6 +75,7 @@ export default async function ClientDetailPage({ params, searchParams }: { param
             <PeriodFilter preset={period.preset} from={period.from} to={period.to} label={`${formatDate(period.from)} a ${formatDate(period.to)}`} />
           </div>
         )}
+        {aba === "leads" && <PatientsTab client={client} />}
         {aba === "trafego" && <MetaTab slug={brand.slug} clientId={id} period={period} hasAccount={!!client.metaAdAccountId} />}
         {aba === "formularios" && <FormsTab slug={brand.slug} clientId={id} clientName={client.name} period={period} />}
         {aba === "vendas" && <BlingTab slug={brand.slug} clientId={id} clientName={client.name} period={period} hasRef={!!client.blingAccountRef} />}

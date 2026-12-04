@@ -69,6 +69,7 @@ export const clients = pgTable(
     healthManualAt: timestamp("health_manual_at", { withTimezone: true }),
     // Integrações (ids externos por cliente)
     metaAdAccountId: text("meta_ad_account_id"),
+    metaCrmDatasetId: text("meta_crm_dataset_id"), // conjunto de dados CRM do Meta (Leads de conversão)
     blingAccountRef: text("bling_account_ref"),
     notes: text("notes"),
     isDemo: isDemo(),
@@ -281,7 +282,16 @@ export const metaFormLeads = pgTable(
     isFirstSurgery: boolean("is_first_surgery"),
     surgeryForecast: text("surgery_forecast"),
     rawFields: jsonb("raw_fields_json").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
-    status: text("status").notNull().default("novo"), // novo | contatado | agendado | fechado | perdido
+    status: text("status").notNull().default("novo"), // novo | em_contato | pre_orcamento | avaliacao_agendada | fechou | perdido
+    position: integer("position").notNull().default(0),
+    lostReason: text("lost_reason"),
+    notes: text("notes"),
+    stageChangedAt: timestamp("stage_changed_at", { withTimezone: true }),
+    // Histórico de etapas e do envio ao Meta (API de Conversões)
+    stageHistory: jsonb("stage_history")
+      .$type<{ stage: string; at: string; by: string; meta?: "enviado" | "erro" | "sem_conjunto" | "sem_token"; error?: string }[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
     isDemo: isDemo(),
     createdAt: createdAt(),
   },
@@ -444,3 +454,20 @@ export type Company = typeof companies.$inferSelect;
 export type Client = typeof clients.$inferSelect;
 export type Payment = typeof contractsPayments.$inferSelect;
 export type Task = typeof tasks.$inferSelect;
+
+/* ------------------------------------------------------------------ */
+/* Acessos de clientes (só o CRM de leads do próprio cliente)          */
+/* ------------------------------------------------------------------ */
+
+export const clientUsers = pgTable(
+  "client_users",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "cascade" }),
+    username: text("username").notNull(),
+    passwordHash: text("password_hash").notNull(),
+    lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("client_users_username_unique").on(t.username)],
+);

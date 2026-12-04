@@ -1,0 +1,46 @@
+import { redirect } from "next/navigation";
+import { LogOut } from "lucide-react";
+import { PatientBoard } from "@/components/patients/patient-board";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { getDb, schema } from "@/lib/db";
+import { currentViewer, getPatientLeads } from "@/lib/data/patients";
+import { PATIENT_STAGES } from "@/lib/patient-crm";
+import { eq } from "drizzle-orm";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Leads" };
+
+/** Área do cliente: só o quadro de leads dele */
+export default async function PortalPage() {
+  const viewer = await currentViewer();
+  if (!viewer || viewer.kind !== "client") redirect("/login");
+  const client = await getDb().query.clients.findFirst({ where: eq(schema.clients.id, viewer.clientId) });
+  if (!client) redirect("/login");
+  const leads = await getPatientLeads(client.id, client.name);
+  const stages = PATIENT_STAGES.map((s) => ({ id: s.id, label: s.label, color: s.color, sendsToMeta: !!s.metaEvent }));
+  const open = leads.filter((l) => l.stage !== "fechou" && l.stage !== "perdido").length;
+
+  return (
+    <div data-brand="realce" className="min-h-screen bg-background">
+      <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3 md:px-6">
+        <div>
+          <h1 className="text-base font-semibold">{client.name}</h1>
+          <p className="text-xs text-muted-foreground">
+            {leads.length} lead(s) · {open} em aberto · arraste os cards para mudar a etapa
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
+          <form action="/api/pacientes/logout" method="post">
+            <button type="submit" className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-muted">
+              <LogOut className="h-3.5 w-3.5" /> Sair
+            </button>
+          </form>
+        </div>
+      </header>
+      <main className="p-4 md:p-6">
+        <PatientBoard stages={stages} leads={leads} />
+      </main>
+    </div>
+  );
+}

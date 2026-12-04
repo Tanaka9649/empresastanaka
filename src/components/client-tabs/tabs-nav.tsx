@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BarChart3, Calculator, ClipboardList, LayoutDashboard, MonitorPlay, ShoppingBag } from "lucide-react";
+import { BarChart3, Calculator, ClipboardList, KanbanSquare, LayoutDashboard, MonitorPlay, ShoppingBag } from "lucide-react";
 import type { BrandSlug } from "@/lib/brands";
 import { cn } from "@/lib/utils";
 
@@ -10,7 +10,9 @@ export function clientTabs(slug: BrandSlug): ClientTab[] {
   const apresentacao: ClientTab = { id: "apresentacao", label: "Apresentação de resultados", icon: MonitorPlay };
   if (slug === "rasant")
     return [geral, { id: "vendas", label: "Vendas (Bling)", icon: ShoppingBag, period: true }, { id: "calculadora", label: "Calculadora de margem", icon: Calculator }, apresentacao];
-  if (slug === "fecha-mais-solar" || slug === "realce")
+  if (slug === "realce")
+    return [geral, { id: "leads", label: "Leads (CRM)", icon: KanbanSquare }, { id: "trafego", label: "Tráfego (Meta Ads)", icon: BarChart3, period: true }, { id: "formularios", label: "Formulários e cidades", icon: ClipboardList, period: true }, apresentacao];
+  if (slug === "fecha-mais-solar")
     return [geral, { id: "trafego", label: "Tráfego (Meta Ads)", icon: BarChart3, period: true }, { id: "formularios", label: "Formulários e cidades", icon: ClipboardList, period: true }, apresentacao];
   return [geral, apresentacao];
 }

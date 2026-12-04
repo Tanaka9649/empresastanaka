@@ -1,6 +1,7 @@
 import { SignJWT, jwtVerify } from "jose";
 
 export const SESSION_COOKIE = "tmc_session";
+export const CLIENT_COOKIE = "tmc_client";
 export const SESSION_DAYS = 7;
 
 function secret() {
@@ -24,6 +25,29 @@ export async function verifySessionToken(token: string | undefined): Promise<boo
     return payload.role === "owner" && payload.sub === process.env.ADMIN_EMAIL?.trim().toLowerCase();
   } catch {
     return false;
+  }
+}
+
+/* ---------- Sessão de cliente (só o CRM de leads do próprio cliente) ---------- */
+
+export type ClientSession = { username: string; clientId: string };
+
+export async function createClientSessionToken(username: string, clientId: string) {
+  return new SignJWT({ sub: username, role: "client", cid: clientId })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime(`${SESSION_DAYS}d`)
+    .sign(secret());
+}
+
+export async function verifyClientSessionToken(token: string | undefined): Promise<ClientSession | null> {
+  if (!token) return null;
+  try {
+    const { payload } = await jwtVerify(token, secret(), { algorithms: ["HS256"] });
+    if (payload.role !== "client" || typeof payload.sub !== "string" || typeof payload.cid !== "string") return null;
+    return { username: payload.sub, clientId: payload.cid };
+  } catch {
+    return null;
   }
 }
 

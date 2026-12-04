@@ -2,6 +2,7 @@ import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { isBrandSlug } from "@/lib/brands";
+import { sendStageToMeta } from "@/lib/patient-crm";
 
 /**
  * Gravação dos dados que chegam do n8n (Meta Ads, formulários do Meta, Bling e Cakto).
@@ -213,10 +214,21 @@ export async function ingestMetaLeadForm(p: Json) {
       surgeryForecast: pick(fields, (k) => k.includes("previs") || k.includes("quando")),
       rawFields: fields,
     };
+    const existing = metaLeadId
+      ? await db.query.metaFormLeads.findFirst({ where: eq(schema.metaFormLeads.metaLeadId, metaLeadId), columns: { id: true } })
+      : null;
     if (metaLeadId) {
       await db.insert(schema.metaFormLeads).values(values).onConflictDoUpdate({ target: schema.metaFormLeads.metaLeadId, set: values });
     } else {
       await db.insert(schema.metaFormLeads).values(values);
+    }
+    // Lead novo de cliente com conjunto de dados CRM: avisa o Meta (evento "Lead", etapa Novo)
+    if (!existing && metaLeadId && client.metaCrmDatasetId) {
+      const r = await sendStageToMeta(client.metaCrmDatasetId, "novo", { metaLeadId, phone: values.phone, email: values.email });
+      await db
+        .update(schema.metaFormLeads)
+        .set({ stageHistory: [{ stage: "novo", at: new Date().toISOString(), by: "automação", ...r }] })
+        .where(eq(schema.metaFormLeads.metaLeadId, metaLeadId));
     }
     saved++;
   }

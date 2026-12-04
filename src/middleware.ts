@@ -1,7 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { SESSION_COOKIE, safeEqual, verifySessionToken } from "@/lib/auth";
+import { CLIENT_COOKIE, SESSION_COOKIE, safeEqual, verifyClientSessionToken, verifySessionToken } from "@/lib/auth";
 
-const PUBLIC_PATHS = ["/login"];
+const PUBLIC_PATHS = ["/login", "/api/auth/login"];
+
+/** Área permitida para o login de cliente: só o CRM de leads dele */
+const isClientArea = (p: string) => p === "/portal" || p.startsWith("/portal/") || p.startsWith("/api/pacientes/");
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
@@ -16,24 +19,36 @@ export async function middleware(req: NextRequest) {
     return NextResponse.next();
   }
 
-  const isPublic = PUBLIC_PATHS.includes(pathname);
-  const authed = await verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value);
-
-  if (isPublic) {
-    if (authed) return NextResponse.redirect(new URL("/", req.url));
+  const isOwner = await verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value);
+  if (isOwner) {
+    if (pathname === "/login" || pathname.startsWith("/portal")) return NextResponse.redirect(new URL("/", req.url));
     return NextResponse.next();
   }
 
-  if (!authed) {
-    if (pathname.startsWith("/api/")) {
-      return NextResponse.json({ ok: false, error: "Não autorizado" }, { status: 401 });
-    }
-    const url = new URL("/login", req.url);
-    if (pathname !== "/") url.searchParams.set("next", pathname);
-    return NextResponse.redirect(url);
+  // Daqui para baixo: quem não é o dono. Server actions (header next-action) são só do dono.
+  if (req.headers.has("next-action")) {
+    return NextResponse.json({ ok: false, error: "Não autorizado" }, { status: 401 });
   }
 
-  return NextResponse.next();
+  const client = await verifyClientSessionToken(req.cookies.get(CLIENT_COOKIE)?.value);
+
+  if (PUBLIC_PATHS.includes(pathname)) {
+    if (client && pathname === "/login") return NextResponse.redirect(new URL("/portal", req.url));
+    return NextResponse.next();
+  }
+
+  if (client) {
+    if (isClientArea(pathname)) return NextResponse.next();
+    if (pathname.startsWith("/api/")) return NextResponse.json({ ok: false, error: "Não autorizado" }, { status: 401 });
+    return NextResponse.redirect(new URL("/portal", req.url));
+  }
+
+  if (pathname.startsWith("/api/")) {
+    return NextResponse.json({ ok: false, error: "Não autorizado" }, { status: 401 });
+  }
+  const url = new URL("/login", req.url);
+  if (pathname !== "/") url.searchParams.set("next", pathname);
+  return NextResponse.redirect(url);
 }
 
 export const config = {
