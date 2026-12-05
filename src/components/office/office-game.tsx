@@ -23,6 +23,7 @@ import {
   type Look,
 } from "./office-data";
 import { drawBubble, drawChar, drawLabel, drawMap, type Dir } from "./office-draw";
+import { VoicePanel } from "./voice-panel";
 
 const VIEW_W = 1440; // resolução interna do canvas
 const VIEW_H = 900;
@@ -525,6 +526,29 @@ export function OfficeGame() {
           aria-label="Escritório 2D dos agentes"
         />
       </div>
+
+      <VoicePanel
+        say={say}
+        meetingContext={() =>
+          meetingRef.current === "em_reuniao"
+            ? "Estamos na reunião diária, na sala de reunião, com o time todo."
+            : "Tanaka está no escritório virtual."
+        }
+        onMeetingCommand={(t) => {
+          const n = t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+          if (/(encerr|termin|finaliz).{0,12}reuniao/.test(n)) {
+            if (meetingRef.current === "livre") return "Não estamos em reunião agora, senhor.";
+            endMeeting();
+            return "Reunião encerrada. Todo mundo de volta ao trabalho!";
+          }
+          if (/(reune|reunir|reuna|chama|chame|junta|junte|bora).{0,30}(todo mundo|pessoal|time|equipe|sala de reuniao|reuniao)/.test(n)) {
+            if (meetingRef.current === "reunindo" || meetingRef.current === "em_reuniao") return "O time já está na sala de reunião, senhor.";
+            callMeeting(false);
+            return "Tudo bem, senhor! Vou reunir o pessoal na sala de reunião.";
+          }
+          return null;
+        }}
+      />
 
       <div className="flex items-center justify-between gap-4">
         <p className="text-xs text-muted-foreground">

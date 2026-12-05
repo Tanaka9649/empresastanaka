@@ -1,0 +1,31 @@
+import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
+import { isAgentId, VOICES } from "@/lib/agents";
+
+export const runtime = "nodejs";
+export const maxDuration = 30;
+
+/** Texto → fala (MP3) com a voz neural de cada agente */
+export async function POST(req: Request) {
+  const b = (await req.json().catch(() => ({}))) as { text?: string; agent?: string };
+  const text = String(b.text ?? "").trim().slice(0, 1200);
+  if (!text || !isAgentId(b.agent)) return new Response("Requisição inválida", { status: 400 });
+  const v = VOICES[b.agent];
+  const tts = new MsEdgeTTS({ synthesisTimeoutMs: 20_000 });
+  try {
+    await tts.setMetadata(v.voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+    const { audioStream } = tts.toStream(text.replace(/[<>&]/g, " "), { pitch: v.pitch, rate: v.rate });
+    const chunks: Buffer[] = [];
+    await new Promise<void>((resolve, reject) => {
+      audioStream.on("data", (c: Buffer) => chunks.push(c));
+      audioStream.on("end", () => resolve());
+      audioStream.on("error", reject);
+    });
+    const audio = Buffer.concat(chunks);
+    if (audio.length === 0) return new Response("Sem áudio", { status: 502 });
+    return new Response(new Uint8Array(audio), { headers: { "Content-Type": "audio/mpeg", "Cache-Control": "no-store" } });
+  } catch {
+    return new Response("Falha na voz", { status: 502 });
+  } finally {
+    tts.close();
+  }
+}
