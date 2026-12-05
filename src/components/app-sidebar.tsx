@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
   Banknote,
+  Building2,
   Calculator,
   GraduationCap,
   EyeOff,
@@ -68,6 +69,9 @@ export function AppSidebar({ hidden = [] }: { hidden?: string[] }) {
       <div className="space-y-1">
         <Link href="/" onClick={() => setOpen(false)} className={link(pathname === "/")}>
           <LayoutDashboard className="h-4 w-4" /> Hub Central
+        </Link>
+        <Link href="/escritorio" onClick={() => setOpen(false)} className={link(pathname.startsWith("/escritorio"))}>
+          <Building2 className="h-4 w-4" /> Escritório dos agentes
         </Link>
       </div>
 
