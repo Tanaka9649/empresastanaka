@@ -1,11 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, Mic, MicOff, Send, Volume2 } from "lucide-react";
+import { Loader2, Mic, MicOff, Send, Square, Volume2 } from "lucide-react";
 
-/* Conversa por voz com os agentes: reconhecimento de fala do Chrome + voz neural no servidor,
-   com interrupção (se você falar enquanto o agente fala, ele para na hora). */
+/* Conversa por voz com os agentes.
+   - Fora da reunião: toque no microfone, fale, o agente escolhido responde.
+   - Na reunião (você dentro da sala): microfone aberto o tempo todo; diga o NOME do agente e só ele responde.
+   - Interrupção: se você falar enquanto o agente fala, ele para. O eco da própria voz do agente é ignorado. */
 
+type SRResult = { isFinal: boolean; 0: { transcript: string } };
 type SR = {
   lang: string;
   continuous: boolean;
@@ -13,7 +16,7 @@ type SR = {
   start: () => void;
   stop: () => void;
   abort: () => void;
-  onresult: ((e: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
+  onresult: ((e: { resultIndex: number; results: ArrayLike<SRResult> }) => void) | null;
   onend: (() => void) | null;
   onerror: ((e: { error: string }) => void) | null;
 };
@@ -24,26 +27,59 @@ const getSR = (): (new () => SR) | null => {
 };
 
 export const VOICE_AGENTS = [
-  { id: "ceo", name: "Bruno", role: "CEO" },
-  { id: "trafego", name: "Eric", role: "Tráfego" },
-  { id: "criativo", name: "Luiz", role: "Criativo" },
-  { id: "social", name: "Anderson", role: "Social" },
-  { id: "sdr", name: "Isabela", role: "SDR" },
-  { id: "agenda", name: "Letícia", role: "Agenda" },
+  { id: "ceo", name: "Bruno", role: "CEO", alias: ["bruno"] },
+  { id: "trafego", name: "Eric", role: "Tráfego", alias: ["eric", "erik", "erick", "eriko"] },
+  { id: "criativo", name: "Luiz", role: "Criativo", alias: ["luiz", "luis"] },
+  { id: "social", name: "Anderson", role: "Social", alias: ["anderson", "andersom"] },
+  { id: "sdr", name: "Isabela", role: "SDR", alias: ["isabela", "isabella", "isabel"] },
+  { id: "agenda", name: "Letícia", role: "Agenda", alias: ["leticia"] },
 ] as const;
+
+const norm = (t: string) =>
+  t
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9 ]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** Agente citado pelo nome na frase (o primeiro que aparecer) */
+function agentInText(text: string): string | null {
+  const words = ` ${norm(text)} `;
+  let best: { id: string; pos: number } | null = null;
+  for (const a of VOICE_AGENTS)
+    for (const al of a.alias) {
+      const pos = words.indexOf(` ${al} `);
+      if (pos >= 0 && (!best || pos < best.pos)) best = { id: a.id, pos };
+    }
+  return best?.id ?? null;
+}
+
+/** É eco da fala do agente? (a maior parte das palavras ouvidas está no texto que ele está falando) */
+function isEcho(heard: string, spoken: string) {
+  const h = norm(heard).split(" ").filter((w) => w.length > 2);
+  if (h.length === 0) return true;
+  const s = new Set(norm(spoken).split(" "));
+  const hit = h.filter((w) => s.has(w)).length;
+  return hit / h.length >= 0.5;
+}
 
 type Phase = "parado" | "ouvindo" | "pensando" | "falando";
 type Msg = { who: string; text: string };
 
 export function VoicePanel({
   say,
-  onMeetingCommand,
-  meetingContext,
+  handsFree,
+  onCommand,
+  context,
 }: {
   say: (id: string, text: string, ms?: number) => void;
-  /** Retorna true se tratou o comando (ex.: reunir/encerrar reunião) */
-  onMeetingCommand: (text: string) => string | null;
-  meetingContext: () => string;
+  /** Reunião: microfone aberto e escolha do agente pelo nome */
+  handsFree: boolean;
+  /** Comandos do escritório (reunir / encerrar). Retorna a fala do Bruno ou null */
+  onCommand: (text: string) => string | null;
+  context: () => string;
 }) {
   const [target, setTarget] = useState<string>("ceo");
   const [phase, setPhase] = useState<Phase>("parado");
@@ -51,43 +87,41 @@ export function VoicePanel({
   const [typed, setTyped] = useState("");
   const [interim, setInterim] = useState("");
   const [err, setErr] = useState<string | null>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const recRef = useRef<SR | null>(null);
-  const bargeRef = useRef<SR | null>(null);
-  const speakingRef = useRef(false);
-  const targetRef = useRef(target);
-  targetRef.current = target;
 
-  const supported = !!getSR();
-  const push = (m: Msg) => setLog((l) => [...l.slice(-7), m]);
+  const recRef = useRef<SR | null>(null);
+  const listeningRef = useRef(false); // queremos o microfone aberto?
+  const handsFreeRef = useRef(handsFree);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const spokenRef = useRef<{ text: string; until: number }>({ text: "", until: 0 });
+  const phaseRef = useRef<Phase>("parado");
+  const targetRef = useRef(target);
+  const busyRef = useRef(false);
+  const handleRef = useRef<(t: string) => void>(() => {});
+
+  targetRef.current = target;
+  const setP = (p: Phase) => {
+    phaseRef.current = p;
+    setPhase(p);
+  };
+  const supported = typeof window !== "undefined" && !!getSR();
+  const push = (m: Msg) => setLog((l) => [...l.slice(-9), m]);
 
   const stopAudio = useCallback(() => {
-    speakingRef.current = false;
     if (audioRef.current) {
+      audioRef.current.onended = null;
       audioRef.current.pause();
-      audioRef.current.src = "";
       audioRef.current = null;
     }
-    try {
-      bargeRef.current?.abort();
-    } catch {
-      /* ignora */
-    }
-    bargeRef.current = null;
   }, []);
 
-  // eslint-disable-next-line prefer-const
-  let handleUtterance: (text: string) => Promise<void>;
-
-  /** Ouve enquanto o agente fala: na primeira palavra sua, corta o áudio e passa a te ouvir */
-  const startBargeIn = useCallback(() => {
+  /** Liga o reconhecimento (um único, reaproveitado) */
+  const startRec = useCallback(() => {
     const SRc = getSR();
-    if (!SRc) return;
+    if (!SRc || recRef.current) return;
     const r = new SRc();
     r.lang = "pt-BR";
-    r.continuous = false;
+    r.continuous = true;
     r.interimResults = true;
-    let cut = false;
     r.onresult = (e) => {
       let txt = "";
       let final = false;
@@ -95,192 +129,248 @@ export function VoicePanel({
         txt += e.results[i][0].transcript;
         if (e.results[i].isFinal) final = true;
       }
-      if (!cut && txt.trim().length >= 3) {
-        cut = true;
-        speakingRef.current = false;
-        if (audioRef.current) audioRef.current.pause();
-        setPhase("ouvindo");
+      txt = txt.trim();
+      if (!txt) return;
+      const speaking = phaseRef.current === "falando" || Date.now() < spokenRef.current.until;
+      // ignora o eco da voz do agente
+      if (speaking && isEcho(txt, spokenRef.current.text)) return;
+      // interrupção: você falou por cima → o agente para
+      if (phaseRef.current === "falando" && norm(txt).split(" ").length >= 2) {
+        stopAudio();
+        setP("ouvindo");
       }
-      if (cut) setInterim(txt);
-      if (final && cut) {
+      setInterim(txt);
+      if (final) {
         setInterim("");
-        void handleUtterance(txt.trim());
+        handleRef.current(txt);
+      }
+    };
+    r.onerror = (ev) => {
+      if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
+        setErr("Libere o microfone para este site no Chrome (ícone do cadeado → Microfone → Permitir).");
+        listeningRef.current = false;
       }
     };
     r.onend = () => {
-      // se ainda está falando e ninguém interrompeu, continua escutando
-      if (speakingRef.current && !cut) {
-        try {
-          r.start();
-        } catch {
-          /* ignora */
-        }
-      }
+      recRef.current = null;
+      // reabre sozinho enquanto quisermos o microfone aberto
+      if (listeningRef.current) setTimeout(() => startRec(), 250);
+      else if (phaseRef.current === "ouvindo") setP("parado");
     };
-    r.onerror = () => {};
-    bargeRef.current = r;
+    recRef.current = r;
     try {
       r.start();
     } catch {
+      recRef.current = null;
+    }
+  }, [stopAudio]);
+
+  const stopRec = useCallback(() => {
+    listeningRef.current = false;
+    try {
+      recRef.current?.abort();
+    } catch {
       /* ignora */
     }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    recRef.current = null;
+  }, []);
 
   const speak = useCallback(
     async (agent: string, text: string) => {
       stopAudio();
-      setPhase("falando");
+      spokenRef.current = { text, until: Date.now() + 60_000 };
+      setP("falando");
       try {
         const res = await fetch("/api/voz", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ agent, text }) });
         if (!res.ok) throw new Error();
         const url = URL.createObjectURL(await res.blob());
         const a = new Audio(url);
         audioRef.current = a;
-        speakingRef.current = true;
-        a.onended = () => {
+        const done = () => {
           URL.revokeObjectURL(url);
-          if (audioRef.current === a) {
-            speakingRef.current = false;
-            try {
-              bargeRef.current?.abort();
-            } catch {
-              /* ignora */
-            }
-            setPhase("parado");
-          }
+          if (audioRef.current === a) audioRef.current = null;
+          spokenRef.current.until = Date.now() + 1200; // eco que ainda chega
+          if (!handsFreeRef.current) {
+            // fora da reunião: terminou de falar, fecha o microfone
+            stopRec();
+            if (phaseRef.current !== "pensando") setP("parado");
+          } else if (phaseRef.current === "falando") setP("ouvindo");
         };
+        a.onended = done;
+        a.onerror = done;
+        // durante a fala o microfone fica aberto para permitir interrupção
+        if (!recRef.current) {
+          listeningRef.current = true;
+          startRec();
+        }
         await a.play();
-        startBargeIn();
       } catch {
         setErr("Não consegui gerar a voz agora; a resposta ficou no balão.");
-        setPhase("parado");
+        if (phaseRef.current === "falando") setP(listeningRef.current ? "ouvindo" : "parado");
       }
     },
-    [startBargeIn, stopAudio],
+    [startRec, stopAudio, stopRec],
   );
 
-  handleUtterance = async (text: string) => {
-    if (!text) return;
-    stopAudio();
-    setErr(null);
-    push({ who: "Você", text });
-    // Comandos do escritório (reunir / encerrar)
-    const local = onMeetingCommand(text);
-    if (local) {
-      push({ who: "Bruno", text: local });
-      void speak("ceo", local);
+  const handle = useCallback(
+    async (raw: string) => {
+      const text = raw.trim();
+      if (!text) return;
+      if (busyRef.current) return; // um pedido por vez
+      setErr(null);
+      push({ who: "Você", text });
+
+      const cmd = onCommand(text);
+      if (cmd) {
+        push({ who: "Bruno", text: cmd });
+        say("ceo", cmd, 5000);
+        await speak("ceo", cmd);
+        return;
+      }
+
+      // Na reunião: quem foi chamado pelo nome responde; sem nome, quem falou por último
+      const named = agentInText(text);
+      const agent = named ?? targetRef.current;
+      if (named) setTarget(named);
+      const name = VOICE_AGENTS.find((a) => a.id === agent)?.name ?? "Agente";
+
+      busyRef.current = true;
+      // fora da reunião o microfone fecha enquanto o agente pensa
+      if (!handsFreeRef.current) stopRec();
+      setP("pensando");
+      say(agent, "…", 60000);
+      try {
+        const res = await fetch(`/api/agente/${agent}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text, context: context() }),
+        });
+        const j = (await res.json()) as { reply?: string; error?: string };
+        if (!res.ok || !j.reply) throw new Error(j.error ?? "Sem resposta");
+        push({ who: name, text: j.reply });
+        say(agent, j.reply, Math.min(30000, 4000 + j.reply.length * 70));
+        busyRef.current = false;
+        await speak(agent, j.reply);
+      } catch (e) {
+        busyRef.current = false;
+        say(agent, "Não consegui responder agora.", 4000);
+        setErr(e instanceof Error ? e.message : "Falha ao falar com o agente.");
+        setP(listeningRef.current ? "ouvindo" : "parado");
+      }
+    },
+    [context, onCommand, say, speak, stopRec],
+  );
+  handleRef.current = (t) => void handle(t);
+
+  // Entrou/saiu da reunião: abre ou fecha o microfone automaticamente
+  useEffect(() => {
+    handsFreeRef.current = handsFree;
+    if (handsFree) {
+      listeningRef.current = true;
+      if (phaseRef.current === "parado") setP("ouvindo");
+      startRec();
+    } else {
+      stopRec();
+      if (phaseRef.current === "ouvindo") setP("parado");
+    }
+  }, [handsFree, startRec, stopRec]);
+
+  useEffect(
+    () => () => {
+      stopRec();
+      stopAudio();
+    },
+    [stopAudio, stopRec],
+  );
+
+  /** Botão do microfone (fora da reunião) ou parar tudo */
+  const onMic = () => {
+    if (phaseRef.current === "falando") {
+      stopAudio();
+      setP(listeningRef.current ? "ouvindo" : "parado");
       return;
     }
-    const agent = targetRef.current;
-    const name = VOICE_AGENTS.find((a) => a.id === agent)?.name ?? "Agente";
-    setPhase("pensando");
-    say(agent, "…", 60000);
-    try {
-      const res = await fetch(`/api/agente/${agent}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, context: meetingContext() }),
-      });
-      const j = (await res.json()) as { ok?: boolean; reply?: string; error?: string };
-      if (!res.ok || !j.reply) throw new Error(j.error ?? "Sem resposta");
-      push({ who: name, text: j.reply });
-      say(agent, j.reply, Math.min(30000, 4000 + j.reply.length * 70));
-      await speak(agent, j.reply);
-    } catch (e) {
-      say(agent, "Não consegui responder agora.", 4000);
-      setErr(e instanceof Error ? e.message : "Falha ao falar com o agente.");
-      setPhase("parado");
-    }
-  };
-
-  const listen = () => {
-    const SRc = getSR();
-    if (!SRc) return;
-    if (phase === "ouvindo") {
-      recRef.current?.stop();
+    if (handsFree) return;
+    if (listeningRef.current) {
+      stopRec();
+      setP("parado");
       return;
     }
-    stopAudio();
     setErr(null);
-    const r = new SRc();
-    r.lang = "pt-BR";
-    r.continuous = false;
-    r.interimResults = true;
-    r.onresult = (e) => {
-      let txt = "";
-      let final = false;
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        txt += e.results[i][0].transcript;
-        if (e.results[i].isFinal) final = true;
-      }
-      setInterim(txt);
-      if (final) {
-        setInterim("");
-        void handleUtterance(txt.trim());
-      }
-    };
-    r.onend = () => setPhase((p) => (p === "ouvindo" ? "parado" : p));
-    r.onerror = (e) => {
-      if (e.error === "not-allowed") setErr("Libere o microfone para este site no Chrome.");
-      setPhase("parado");
-    };
-    recRef.current = r;
-    setPhase("ouvindo");
-    r.start();
+    listeningRef.current = true;
+    setP("ouvindo");
+    startRec();
   };
 
-  useEffect(() => () => stopAudio(), [stopAudio]);
-
-  const label: Record<Phase, string> = { parado: "Toque para falar", ouvindo: "Ouvindo… (toque para parar)", pensando: "Pensando…", falando: "Falando… (fale para interromper)" };
+  const status: Record<Phase, string> = handsFree
+    ? {
+        parado: "Reunião: microfone aberto",
+        ouvindo: "Reunião: microfone aberto · diga o nome de quem deve responder",
+        pensando: "Pensando…",
+        falando: "Falando… (fale para interromper)",
+      }
+    : { parado: "Toque para falar", ouvindo: "Ouvindo… (toque para parar)", pensando: "Pensando…", falando: "Falando… (toque ou fale para interromper)" };
 
   return (
-    <div className="rounded-xl border border-border bg-card p-3 shadow-sm">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs font-semibold text-muted-foreground">Falar com:</span>
-        {VOICE_AGENTS.map((a) => (
-          <button
-            key={a.id}
-            type="button"
-            onClick={() => setTarget(a.id)}
-            className={`rounded-full px-3 py-1 text-xs font-medium transition ${target === a.id ? "bg-[#4c0d36] text-white" : "bg-muted text-muted-foreground hover:text-foreground"}`}
-          >
-            {a.name} · {a.role}
-          </button>
-        ))}
-      </div>
+    <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
+      {!handsFree ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold text-muted-foreground">Falar com:</span>
+          {VOICE_AGENTS.map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              onClick={() => setTarget(a.id)}
+              className={`rounded-full px-3 py-1 text-xs font-medium transition ${target === a.id ? "bg-[#4c0d36] text-white" : "bg-muted text-muted-foreground hover:text-foreground"}`}
+            >
+              {a.name} · {a.role}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="rounded-lg bg-[#4c0d36]/10 px-3 py-2 text-xs font-medium text-[#4c0d36] dark:text-pink-200">
+          🎙️ Você está na reunião: o microfone fica aberto. Comece a frase com o nome (ex.: “Eric, como foi o tráfego ontem?”) e só ele responde.
+        </p>
+      )}
 
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <button
           type="button"
-          onClick={listen}
+          onClick={onMic}
           disabled={!supported || phase === "pensando"}
-          className={`relative flex h-14 w-14 items-center justify-center rounded-full text-white shadow-lg transition active:scale-95 disabled:opacity-50 ${
-            phase === "ouvindo" ? "bg-rose-600" : "bg-gradient-to-b from-[#6b1450] to-[#4c0d36]"
+          className={`relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-white shadow-lg transition active:scale-95 disabled:opacity-50 ${
+            phase === "ouvindo" ? "bg-rose-600" : phase === "falando" ? "bg-emerald-600" : "bg-gradient-to-b from-[#6b1450] to-[#4c0d36]"
           }`}
-          aria-label="Falar com o agente"
+          aria-label={phase === "falando" ? "Parar a fala" : "Falar"}
         >
-          {phase === "ouvindo" && <span className="absolute inset-0 animate-ping rounded-full bg-rose-500/40" />}
-          {phase === "pensando" ? <Loader2 className="h-6 w-6 animate-spin" /> : phase === "falando" ? <Volume2 className="h-6 w-6" /> : supported ? <Mic className="h-6 w-6" /> : <MicOff className="h-6 w-6" />}
+          {phase === "ouvindo" && <span className="absolute inset-0 animate-ping rounded-full bg-rose-500/30" />}
+          {phase === "pensando" ? (
+            <Loader2 className="h-6 w-6 animate-spin" />
+          ) : phase === "falando" ? (
+            <Square className="h-5 w-5" />
+          ) : supported ? (
+            <Mic className="h-6 w-6" />
+          ) : (
+            <MicOff className="h-6 w-6" />
+          )}
         </button>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold">{supported ? label[phase] : "Reconhecimento de voz indisponível (use o Google Chrome)"}</p>
-          <p className="truncate text-xs text-muted-foreground">{interim || "Ex.: “Bruno, reúne todo mundo na sala de reunião”"}</p>
+          <p className="flex items-center gap-1.5 text-sm font-semibold">
+            {phase === "falando" && <Volume2 className="h-4 w-4 text-emerald-600" />}
+            {supported ? status[phase] : "Reconhecimento de voz indisponível (use o Google Chrome)"}
+          </p>
+          <p className="truncate text-xs text-muted-foreground">{interim || (handsFree ? "Ex.: “Isabela, quantos leads entraram hoje?”" : "Ex.: “Bruno, reúne todo mundo na sala de reunião”")}</p>
         </div>
         <form
           onSubmit={(e) => {
             e.preventDefault();
             const t = typed.trim();
             setTyped("");
-            if (t) void handleUtterance(t);
+            if (t) void handle(t);
           }}
           className="flex w-full items-center gap-2 sm:w-auto"
         >
-          <input
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-            placeholder="ou digite aqui…"
-            className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm sm:w-64"
-          />
+          <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="ou digite aqui…" className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm sm:w-64" />
           <button type="submit" className="flex h-10 w-10 items-center justify-center rounded-lg bg-muted hover:bg-muted/70" aria-label="Enviar">
             <Send className="h-4 w-4" />
           </button>
@@ -289,7 +379,7 @@ export function VoicePanel({
 
       {err && <p className="mt-2 rounded-md bg-rose-500/10 px-3 py-1.5 text-xs text-rose-600">{err}</p>}
       {log.length > 0 && (
-        <ul className="mt-3 max-h-48 space-y-1.5 overflow-y-auto border-t border-border pt-3 text-sm">
+        <ul className="mt-3 max-h-52 space-y-1.5 overflow-y-auto border-t border-border pt-3 text-sm">
           {log.map((m, i) => (
             <li key={i}>
               <span className={`font-semibold ${m.who === "Você" ? "text-[#4c0d36] dark:text-pink-300" : ""}`}>{m.who}:</span> {m.text}
@@ -297,7 +387,7 @@ export function VoicePanel({
           ))}
         </ul>
       )}
-      <p className="mt-2 text-[11px] text-muted-foreground">Dica: com fone de ouvido a interrupção funciona melhor (o microfone não escuta a voz do agente).</p>
+      <p className="mt-2 text-[11px] text-muted-foreground">Com fone de ouvido a conversa flui melhor: o microfone não escuta a voz dos agentes.</p>
     </div>
   );
 }

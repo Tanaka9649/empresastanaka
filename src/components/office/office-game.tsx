@@ -22,7 +22,7 @@ import {
   inRect,
   type Look,
 } from "./office-data";
-import { drawBubble, drawChar, drawLabel, drawMap, type Dir } from "./office-draw";
+import { drawBubbleS, drawChar, drawMap, drawTag, type Dir } from "./office-draw";
 import { VoicePanel } from "./voice-panel";
 
 const VIEW_W = 1440; // resolução interna do canvas
@@ -81,6 +81,8 @@ function bfs(from: P, to: P): P[] {
 }
 
 const isWanderer = (id: string) => !!CHARACTERS.find((c) => c.id === id)?.wanderer;
+const isFixed = (id: string) => !!CHARACTERS.find((c) => c.id === id)?.fixed;
+const isNpc = (id: string) => isWanderer(id) || isFixed(id);
 function randomWanderTarget(): P {
   for (let i = 0; i < 50; i++) {
     const a = WANDER_AREAS[Math.floor(Math.random() * WANDER_AREAS.length)];
@@ -126,6 +128,8 @@ export function OfficeGame() {
 
   const [control, setControl] = useState(false);
   const [meeting, setMeeting] = useState<MeetingState>("livre");
+  const [handsFree, setHandsFree] = useState(false);
+  const handsFreeRef = useRef(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [zoomIdx, setZoomIdx] = useState(0);
   const changeZoom = useCallback((d: number) => {
@@ -153,7 +157,7 @@ export function OfficeGame() {
       setMeet("reunindo");
       for (const e of entsRef.current) {
         const def = CHARACTERS.find((c) => c.id === e.id)!;
-        if (e.id === PLAYER_ID || def.wanderer) continue;
+        if (e.id === PLAYER_ID || def.wanderer || def.fixed) continue;
         e.lazer = null;
         e.path = bfs(e.tile, def.seat);
       }
@@ -166,7 +170,7 @@ export function OfficeGame() {
     setMeet("voltando");
     for (const e of entsRef.current) {
       const def = CHARACTERS.find((c) => c.id === e.id)!;
-      if (e.id === PLAYER_ID || def.wanderer) continue;
+      if (e.id === PLAYER_ID || def.wanderer || def.fixed) continue;
       e.path = bfs(e.tile, def.desk);
     }
   }, [say, setMeet]);
@@ -296,7 +300,7 @@ export function OfficeGame() {
 
       // Rotina sem reunião: a maior parte do tempo nas mesas, às vezes uma pausa na sala de descanso
       if (meetingRef.current === "livre") {
-        const agentsNow = entsRef.current.filter((e) => e.id !== PLAYER_ID && !isWanderer(e.id));
+        const agentsNow = entsRef.current.filter((e) => e.id !== PLAYER_ID && !isNpc(e.id));
         // quem terminou a pausa volta para a mesa
         for (const a of agentsNow) {
           if (a.lazer && now > a.lazer.until && a.path.length === 0) {
@@ -352,12 +356,17 @@ export function OfficeGame() {
       const inRoom = !!player && inRect(player.tile, MEETING_ROOM);
       if (inRoom && !wasInRoomRef.current && meetingRef.current === "livre") callMeeting(false);
       wasInRoomRef.current = inRoom;
-      const agents = entsRef.current.filter((e) => e.id !== PLAYER_ID && !isWanderer(e.id));
+      // Microfone aberto enquanto você estiver na sala com a reunião acontecendo
+      const hf = inRoom && (meetingRef.current === "em_reuniao" || meetingRef.current === "reunindo");
+      if (hf !== handsFreeRef.current) {
+        handsFreeRef.current = hf;
+        setHandsFree(hf);
+      }
+      const agents = entsRef.current.filter((e) => e.id !== PLAYER_ID && !isNpc(e.id));
       if (meetingRef.current === "reunindo" && agents.every((a) => a.path.length === 0)) {
         for (const a of agents) a.dir = a.pos.x < 34 ? "right" : a.pos.x > 39 ? "left" : a.pos.y < 14 ? "down" : "up";
         setMeet("em_reuniao");
-        say("ceo", "Todos aqui. Vamos começar a reunião diária! Eric, os números do tráfego.", 7000);
-        setTimeout(() => say("trafego", "Pode deixar, Bruno! Já trago gasto, leads e CPL de cada cliente.", 6000), 2500);
+        say("ceo", "Estamos todos aqui, Tanaka. Pode conduzir quando quiser.", 6000);
       }
       if (meetingRef.current === "voltando" && agents.every((a) => a.path.length === 0)) {
         for (const a of agents) a.dir = "up";
@@ -403,7 +412,7 @@ export function OfficeGame() {
         const moving = e.path.length > 0;
         const frame = moving ? Math.floor(e.walkT * 8) : 0;
         const bob = moving ? 0 : Math.sin(now / 500 + e.pos.x) > 0.95 ? -1 : 0;
-        drawChar(ctx, looksRef.current[e.id], e.pos.x * TILE, e.pos.y * TILE, e.dir, frame, bob);
+        drawChar(ctx, looksRef.current[e.id], e.pos.x * TILE, e.pos.y * TILE, isFixed(e.id) ? "down" : e.dir, frame, isFixed(e.id) ? 0 : bob, isFixed(e.id));
       }
       // bolinha de ping-pong quando os dois estão na mesa
       const players = entsRef.current.filter((e) => e.lazer && LOUNGE_SPOTS[e.lazer.spot].act === "ping" && e.path.length === 0);
@@ -414,24 +423,43 @@ export function OfficeGame() {
         ctx.fillStyle = "#fb923c";
         ctx.fillRect(Math.round(bx), Math.round(by - Math.abs(Math.sin(now / 130)) * 4), 2, 2);
       }
+      // Textos em coordenadas de tela: nítidos e legíveis em qualquer zoom
+      const toScreen = (wx: number, wy: number) => ({ x: (wx - cx) * scale + VIEW_W / 2, y: (wy - cy) * scale + VIEW_H / 2 });
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      const tagSize = zoomRef.current >= 2 ? 22 : 18;
+      for (const r of ROOMS) {
+        const p = toScreen(((r.x1 + r.x2 + 1) / 2) * TILE, r.y2 * TILE + 4);
+        drawTag(ctx, r.label, p.x, p.y, { tone: "room", size: tagSize - 2 });
+      }
+      for (const [label, wx, wy] of [
+        ["Sala de reunião", 36.5 * TILE, 12 * TILE + 2],
+        ["Sala de descanso", 33 * TILE, 27 * TILE + 4],
+        ["Recepção PIER7", 14.5 * TILE, 25 * TILE + 4],
+        ["Copa", 5 * TILE, 21 * TILE + 2],
+      ] as const) {
+        const p = toScreen(wx, wy);
+        drawTag(ctx, label, p.x, p.y, { tone: "room", size: tagSize - 2 });
+      }
       for (const e of sorted) {
         const name = namesRef.current[e.id] ?? e.name;
-        // Na sala de reunião os lugares são próximos: mostra só o nome, alternando a altura para não sobrepor
         const crowded = inRect(e.tile, MEETING_ROOM);
         const text = e.id === PLAYER_ID ? `${name} (você)` : crowded || !e.role ? name : `${name} · ${e.role}`;
-        const dy = crowded && Math.round(e.pos.x) % 2 === 1 ? 9 : 0;
-        drawLabel(ctx, text, e.pos.x * TILE + 8, e.pos.y * TILE - 15 - dy, e.id === PLAYER_ID);
+        const p = toScreen(e.pos.x * TILE + 8, e.pos.y * TILE - 8);
+        const dy = crowded && Math.round(e.pos.x) % 2 === 1 ? tagSize + 12 : 0;
+        drawTag(ctx, text, p.x, p.y - tagSize - 14 - dy, { tone: e.id === PLAYER_ID ? "brand" : "dark", size: tagSize });
       }
       for (const e of sorted) {
         const b = bubblesRef.current[e.id];
-        if (b && b.until > now) drawBubble(ctx, b.text, e.pos.x * TILE + 8, e.pos.y * TILE - 16);
+        if (!b || b.until <= now) continue;
+        const p = toScreen(e.pos.x * TILE + 8, e.pos.y * TILE - 8);
+        drawBubbleS(ctx, b.text, p.x, p.y - tagSize - 18, VIEW_W);
       }
-      // Placas das salas
-      for (const r of ROOMS) drawLabel(ctx, r.label, ((r.x1 + r.x2 + 1) / 2) * TILE, r.y2 * TILE + 6);
-      drawLabel(ctx, "Sala de reunião", 36.5 * TILE, 12 * TILE + 2);
-      drawLabel(ctx, "Sala de descanso", 33 * TILE, 27 * TILE + 4);
-      drawLabel(ctx, "Recepção PIER7", 14.5 * TILE, 25 * TILE + 4);
-      drawLabel(ctx, "Copa", 5 * TILE, 21 * TILE + 2);
+      // vinheta suave nas bordas
+      const g = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.45, VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.95);
+      g.addColorStop(0, "rgba(0,0,0,0)");
+      g.addColorStop(1, "rgba(0,0,0,0.18)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
       raf = requestAnimationFrame(step);
     };
@@ -529,12 +557,13 @@ export function OfficeGame() {
 
       <VoicePanel
         say={say}
-        meetingContext={() =>
+        handsFree={handsFree}
+        context={() =>
           meetingRef.current === "em_reuniao"
-            ? "Estamos na reunião diária, na sala de reunião, com o time todo."
+            ? "Reunião diária na sala de reunião com o time todo. O Tanaka conduz; responda só ao que ele perguntou a você, sem chamar outros agentes."
             : "Tanaka está no escritório virtual."
         }
-        onMeetingCommand={(t) => {
+        onCommand={(t: string) => {
           const n = t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
           if (/(encerr|termin|finaliz).{0,12}reuniao/.test(n)) {
             if (meetingRef.current === "livre") return "Não estamos em reunião agora, senhor.";

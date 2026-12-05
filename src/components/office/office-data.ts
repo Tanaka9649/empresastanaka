@@ -21,8 +21,9 @@ export type Tile =
   | "tv"
   | "pingpong"
   | "reception"
-  | "coffee";
-export const SOLID: Tile[] = ["wall", "desk", "table", "plant", "sofa", "board", "tv", "pingpong", "reception", "coffee"];
+  | "coffee"
+  | "sofaseat";
+export const SOLID: Tile[] = ["wall", "desk", "table", "plant", "sofa", "board", "tv", "pingpong", "reception", "coffee", "sofaseat"];
 
 export type Look = {
   skin: string;
@@ -43,6 +44,8 @@ export type CharDef = {
   look: Look;
   /** Só anda pelo escritório (sem interação e sem reunião) */
   wanderer?: boolean;
+  /** Fica parado sempre no mesmo lugar (sentado) */
+  fixed?: boolean;
 };
 
 export const SKINS = ["#f6d5b8", "#e8b98f", "#c98e5f", "#a36a3e", "#6e4426"];
@@ -137,6 +140,16 @@ export const CHARACTERS: CharDef[] = [
     wanderer: true,
     look: { skin: SKINS[1], hair: HAIRS[0], hairStyle: "longo", shirt: CLOTHES[4], pants: CLOTHES[4], glasses: false },
   },
+  {
+    id: "sembotina",
+    name: "Sem Botina",
+    role: "",
+    voice: "m",
+    desk: { x: 25, y: 12 },
+    seat: { x: 25, y: 12 },
+    fixed: true,
+    look: { skin: SKINS[1], hair: HAIRS[5], hairStyle: "careca", shirt: "#8b6b4a", pants: "#3f3f46", glasses: true },
+  },
 ];
 
 export const MEETING_ROOM = { x1: 31, y1: 12, x2: 42, y2: 20 };
@@ -186,7 +199,7 @@ export function buildMap(): Tile[][] {
   for (const r of ROOMS) set(r.door.x, r.door.y, "door");
 
   for (const c of CHARACTERS) {
-    if (c.wanderer) continue;
+    if (c.wanderer || c.fixed) continue;
     set(c.desk.x, c.desk.y - 1, "desk");
     set(c.desk.x - 1, c.desk.y - 1, "desk");
   }
@@ -204,7 +217,10 @@ export function buildMap(): Tile[][] {
   set(2, 20, "coffee");
   set(8, 28, "plant");
 
-  // Recepção
+  // Recepção: sofá de espera (o Sem Botina fica sentado no meio)
+  set(24, 12, "sofa");
+  set(26, 12, "sofa");
+  set(25, 12, "sofaseat");
   fill(12, 24, 16, 24, "reception");
   set(10, 11, "plant");
   set(29, 11, "plant");
