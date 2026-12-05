@@ -1,15 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Gamepad2, Megaphone, Palette, Users } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Gamepad2, Megaphone, Palette, Users, ZoomIn, ZoomOut } from "lucide-react";
 import {
   CHARACTERS,
   CLOTHES,
   COLS,
   HAIRS,
   HAIR_STYLES,
+  LOGO_RUG,
   LOUNGE_SPOTS,
   MEETING_ROOM,
+  ROOMS,
+  WANDER_AREAS,
   PLAYER_ID,
   ROWS,
   SKINS,
@@ -21,7 +24,9 @@ import {
 } from "./office-data";
 import { drawBubble, drawChar, drawLabel, drawMap, type Dir } from "./office-draw";
 
-const SCALE = 3;
+const VIEW_W = 1440; // resolução interna do canvas
+const VIEW_H = 900;
+const ZOOMS = [1, 1.5, 2, 3, 4];
 const SPEED = 5.5; // tiles por segundo
 const STORE_KEY = "tmc-escritorio-v1";
 
@@ -74,6 +79,16 @@ function bfs(from: P, to: P): P[] {
   return out;
 }
 
+const isWanderer = (id: string) => !!CHARACTERS.find((c) => c.id === id)?.wanderer;
+function randomWanderTarget(): P {
+  for (let i = 0; i < 50; i++) {
+    const a = WANDER_AREAS[Math.floor(Math.random() * WANDER_AREAS.length)];
+    const p = { x: a.x1 + Math.floor(Math.random() * (a.x2 - a.x1 + 1)), y: a.y1 + Math.floor(Math.random() * (a.y2 - a.y1 + 1)) };
+    if (walkable(p.x, p.y)) return p;
+  }
+  return { x: 21, y: 9 };
+}
+
 type Looks = Record<string, Look>;
 type Names = Record<string, string>;
 
@@ -104,10 +119,19 @@ export function OfficeGame() {
   const controlRef = useRef(false);
   const wasInRoomRef = useRef(false);
   const nextBreakRef = useRef(0);
+  const zoomRef = useRef(0); // índice em ZOOMS
+  const camRef = useRef<P>({ x: (COLS * TILE) / 2, y: (ROWS * TILE) / 2 });
+  const wanderAtRef = useRef(0);
 
   const [control, setControl] = useState(false);
   const [meeting, setMeeting] = useState<MeetingState>("livre");
   const [editing, setEditing] = useState<string | null>(null);
+  const [zoomIdx, setZoomIdx] = useState(0);
+  const changeZoom = useCallback((d: number) => {
+    const n = Math.max(0, Math.min(ZOOMS.length - 1, zoomRef.current + d));
+    zoomRef.current = n;
+    setZoomIdx(n);
+  }, []);
   const [, force] = useState(0);
 
   const say = useCallback((id: string, text: string, ms = 5000) => {
@@ -127,8 +151,8 @@ export function OfficeGame() {
       else say("ceo", "Pessoal, reunião diária! Todos para a sala.");
       setMeet("reunindo");
       for (const e of entsRef.current) {
-        if (e.id === PLAYER_ID) continue;
         const def = CHARACTERS.find((c) => c.id === e.id)!;
+        if (e.id === PLAYER_ID || def.wanderer) continue;
         e.lazer = null;
         e.path = bfs(e.tile, def.seat);
       }
@@ -140,8 +164,8 @@ export function OfficeGame() {
     say("ceo", "Reunião encerrada. Bom trabalho, time!");
     setMeet("voltando");
     for (const e of entsRef.current) {
-      if (e.id === PLAYER_ID) continue;
       const def = CHARACTERS.find((c) => c.id === e.id)!;
+      if (e.id === PLAYER_ID || def.wanderer) continue;
       e.path = bfs(e.tile, def.desk);
     }
   }, [say, setMeet]);
@@ -165,6 +189,18 @@ export function OfficeGame() {
     force((n) => n + 1);
     say("ceo", "Bom dia, Tanaka! Quando quiser, é só chamar a reunião.", 6000);
   }, [say]);
+
+  // Zoom pela roda do mouse (sem rolar a página)
+  useEffect(() => {
+    const c = canvasRef.current;
+    if (!c) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      changeZoom(e.deltaY < 0 ? 1 : -1);
+    };
+    c.addEventListener("wheel", onWheel, { passive: false });
+    return () => c.removeEventListener("wheel", onWheel);
+  }, [changeZoom]);
 
   // Teclado
   useEffect(() => {
@@ -197,8 +233,10 @@ export function OfficeGame() {
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    canvas.width = COLS * TILE * SCALE;
-    canvas.height = ROWS * TILE * SCALE;
+    canvas.width = VIEW_W;
+    canvas.height = VIEW_H;
+    const logo = new Image();
+    logo.src = "/office/pier7.png";
     let raf = 0;
     let last = performance.now();
 
@@ -246,9 +284,18 @@ export function OfficeGame() {
         }
       }
 
+      // Dayane circula pelas áreas comuns (sem interação)
+      for (const e of entsRef.current) {
+        if (!isWanderer(e.id) || e.path.length > 0) continue;
+        if (now > wanderAtRef.current) {
+          wanderAtRef.current = now + 2500 + Math.random() * 5000;
+          e.path = bfs(e.tile, randomWanderTarget());
+        }
+      }
+
       // Rotina sem reunião: a maior parte do tempo nas mesas, às vezes uma pausa na sala de descanso
       if (meetingRef.current === "livre") {
-        const agentsNow = entsRef.current.filter((e) => e.id !== PLAYER_ID);
+        const agentsNow = entsRef.current.filter((e) => e.id !== PLAYER_ID && !isWanderer(e.id));
         // quem terminou a pausa volta para a mesa
         for (const a of agentsNow) {
           if (a.lazer && now > a.lazer.until && a.path.length === 0) {
@@ -304,9 +351,9 @@ export function OfficeGame() {
       const inRoom = !!player && inRect(player.tile, MEETING_ROOM);
       if (inRoom && !wasInRoomRef.current && meetingRef.current === "livre") callMeeting(false);
       wasInRoomRef.current = inRoom;
-      const agents = entsRef.current.filter((e) => e.id !== PLAYER_ID);
+      const agents = entsRef.current.filter((e) => e.id !== PLAYER_ID && !isWanderer(e.id));
       if (meetingRef.current === "reunindo" && agents.every((a) => a.path.length === 0)) {
-        for (const a of agents) a.dir = a.pos.x < 24 ? "right" : a.pos.x > 26 ? "left" : a.pos.y < 5 ? "down" : "up";
+        for (const a of agents) a.dir = a.pos.x < 34 ? "right" : a.pos.x > 39 ? "left" : a.pos.y < 14 ? "down" : "up";
         setMeet("em_reuniao");
         say("ceo", "Todos aqui. Vamos começar a reunião diária! Eric, os números do tráfego.", 7000);
         setTimeout(() => say("trafego", "Pode deixar, Bruno! Já trago gasto, leads e CPL de cada cliente.", 6000), 2500);
@@ -317,9 +364,39 @@ export function OfficeGame() {
       }
 
       // Desenho
-      ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+      // Câmera: no zoom 1 mostra o escritório inteiro; com zoom, segue você
+      const base = Math.min(VIEW_W / (COLS * TILE), VIEW_H / (ROWS * TILE));
+      const scale = base * ZOOMS[zoomRef.current];
+      const target =
+        zoomRef.current === 0 || !player
+          ? { x: (COLS * TILE) / 2, y: (ROWS * TILE) / 2 }
+          : { x: player.pos.x * TILE + 8, y: player.pos.y * TILE + 8 };
+      const cam = camRef.current;
+      cam.x += (target.x - cam.x) * Math.min(1, dt * 8);
+      cam.y += (target.y - cam.y) * Math.min(1, dt * 8);
+      const halfW = VIEW_W / scale / 2;
+      const halfH = VIEW_H / scale / 2;
+      const cx = COLS * TILE <= halfW * 2 ? (COLS * TILE) / 2 : Math.max(halfW, Math.min(COLS * TILE - halfW, cam.x));
+      const cy = ROWS * TILE <= halfH * 2 ? (ROWS * TILE) / 2 : Math.max(halfH, Math.min(ROWS * TILE - halfH, cam.y));
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = "#2a2230";
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+      ctx.setTransform(scale, 0, 0, scale, VIEW_W / 2 - cx * scale, VIEW_H / 2 - cy * scale);
       ctx.imageSmoothingEnabled = false;
       drawMap(ctx, MAP, now);
+      // Logo da PIER7 no piso da recepção
+      if (logo.complete && logo.naturalWidth > 0) {
+        const L = LOGO_RUG;
+        ctx.globalAlpha = 0.9;
+        ctx.fillStyle = "#f8f5ef";
+        ctx.beginPath();
+        ctx.arc((L.x + L.size / 2) * TILE, (L.y + L.size / 2) * TILE, (L.size / 2) * TILE + 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(logo, L.x * TILE, L.y * TILE, L.size * TILE, L.size * TILE);
+        ctx.imageSmoothingEnabled = false;
+        ctx.globalAlpha = 1;
+      }
       const sorted = [...entsRef.current].sort((a, b) => a.pos.y - b.pos.y);
       for (const e of sorted) {
         const moving = e.path.length > 0;
@@ -331,8 +408,8 @@ export function OfficeGame() {
       const players = entsRef.current.filter((e) => e.lazer && LOUNGE_SPOTS[e.lazer.spot].act === "ping" && e.path.length === 0);
       if (players.length === 2) {
         const t = (Math.sin(now / 260) + 1) / 2;
-        const by = 12 * TILE + 12 + t * (3 * TILE - 14);
-        const bx = 27 * TILE + 8 + Math.sin(now / 130) * 3;
+        const by = 23 * TILE + 12 + t * (3 * TILE - 14);
+        const bx = 41 * TILE + 8 + Math.sin(now / 130) * 3;
         ctx.fillStyle = "#fb923c";
         ctx.fillRect(Math.round(bx), Math.round(by - Math.abs(Math.sin(now / 130)) * 4), 2, 2);
       }
@@ -340,7 +417,7 @@ export function OfficeGame() {
         const name = namesRef.current[e.id] ?? e.name;
         // Na sala de reunião os lugares são próximos: mostra só o nome, alternando a altura para não sobrepor
         const crowded = inRect(e.tile, MEETING_ROOM);
-        const text = e.id === PLAYER_ID ? `${name} (você)` : crowded ? name : `${name} · ${e.role}`;
+        const text = e.id === PLAYER_ID ? `${name} (você)` : crowded || !e.role ? name : `${name} · ${e.role}`;
         const dy = crowded && Math.round(e.pos.x) % 2 === 1 ? 9 : 0;
         drawLabel(ctx, text, e.pos.x * TILE + 8, e.pos.y * TILE - 15 - dy, e.id === PLAYER_ID);
       }
@@ -349,9 +426,11 @@ export function OfficeGame() {
         if (b && b.until > now) drawBubble(ctx, b.text, e.pos.x * TILE + 8, e.pos.y * TILE - 16);
       }
       // Placas das salas
-      drawLabel(ctx, "Sala do Tanaka", 5 * TILE, 1 * TILE + 2);
-      drawLabel(ctx, "Sala de reunião", 25 * TILE, 1 * TILE + 2);
-      drawLabel(ctx, "Sala de descanso", 24 * TILE + 8, 14 * TILE - 2);
+      for (const r of ROOMS) drawLabel(ctx, r.label, ((r.x1 + r.x2 + 1) / 2) * TILE, r.y2 * TILE + 6);
+      drawLabel(ctx, "Sala de reunião", 36.5 * TILE, 12 * TILE + 2);
+      drawLabel(ctx, "Sala de descanso", 33 * TILE, 27 * TILE + 4);
+      drawLabel(ctx, "Recepção PIER7", 14.5 * TILE, 25 * TILE + 4);
+      drawLabel(ctx, "Copa", 5 * TILE, 21 * TILE + 2);
 
       raf = requestAnimationFrame(step);
     };
@@ -415,6 +494,15 @@ export function OfficeGame() {
         <ToolBtn onClick={() => setEditing(editing ? null : PLAYER_ID)} active={!!editing} tone="violet" icon={<Palette className="h-4 w-4" />}>
           Personalizar
         </ToolBtn>
+        <div className="inline-flex items-center overflow-hidden rounded-lg border border-border bg-background">
+          <button type="button" onClick={() => changeZoom(-1)} className="flex h-10 w-10 items-center justify-center hover:bg-muted" aria-label="Diminuir zoom">
+            <ZoomOut className="h-4 w-4" />
+          </button>
+          <span className="num w-12 text-center text-xs font-semibold">{ZOOMS[zoomIdx]}x</span>
+          <button type="button" onClick={() => changeZoom(1)} className="flex h-10 w-10 items-center justify-center hover:bg-muted" aria-label="Aumentar zoom">
+            <ZoomIn className="h-4 w-4" />
+          </button>
+        </div>
         <span className="ml-auto inline-flex items-center gap-2 rounded-full border border-border bg-muted/60 px-3 py-1.5 text-xs font-medium text-muted-foreground">
           <span
             className={`h-2 w-2 rounded-full ${
@@ -433,14 +521,14 @@ export function OfficeGame() {
             if (!controlRef.current) toggleControl();
           }}
           className="block w-full outline-none"
-          style={{ imageRendering: "pixelated", aspectRatio: `${COLS} / ${ROWS}` }}
+          style={{ imageRendering: "pixelated", aspectRatio: `${VIEW_W} / ${VIEW_H}` }}
           aria-label="Escritório 2D dos agentes"
         />
       </div>
 
       <div className="flex items-center justify-between gap-4">
         <p className="text-xs text-muted-foreground">
-          Setas ou WASD para andar. Entre na <strong>sala de reunião</strong> para começar a reunião diária. Clique no mapa para controlar.
+          Setas ou WASD para andar · roda do mouse ou +/− para zoom (com zoom, a câmera segue você). Entre na <strong>sala de reunião</strong> para começar a reunião diária.
         </p>
         <div className="grid grid-cols-3 gap-1 md:hidden" aria-label="Direcional">
           <span />

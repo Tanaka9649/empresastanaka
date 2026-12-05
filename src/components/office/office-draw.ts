@@ -1,5 +1,5 @@
 /* Desenho em pixel art (sem imagens externas): piso, móveis e personagens */
-import { COLS, ROWS, TILE, type Look, type Tile } from "./office-data";
+import { COLS, LOUNGE, MEETING_ROOM, ROOMS, ROWS, TILE, inRect, type Look, type Tile } from "./office-data";
 
 type Ctx = CanvasRenderingContext2D;
 const px = (ctx: Ctx, c: string, x: number, y: number, w = 1, h = 1) => {
@@ -13,10 +13,25 @@ export function drawMap(ctx: Ctx, map: Tile[][], now = 0) {
       const t = map[y][x];
       const X = x * TILE;
       const Y = y * TILE;
-      // piso de base
-      const lounge = t === "lounge" || t === "tv" || t === "pingpong" || (t === "sofa" && y >= 12 && x >= 21);
-      const floor = t === "office" ? "#d9c2a3" : t === "meet" ? "#c7d2e3" : lounge ? "#e7c9d6" : "#e9e4da";
-      const alt = t === "office" ? "#cfb593" : t === "meet" ? "#b9c6db" : lounge ? "#dcbacb" : "#e1dbcf";
+      // piso de base conforme a área
+      const p = { x, y };
+      const area = inRect(p, LOUNGE)
+        ? "lounge"
+        : inRect(p, MEETING_ROOM)
+          ? "meet"
+          : inRect(p, ROOMS[0])
+            ? "office"
+            : ROOMS.some((r) => inRect(p, r))
+              ? "room"
+              : "hall";
+      const PAL: Record<string, [string, string]> = {
+        lounge: ["#e7c9d6", "#dcbacb"],
+        meet: ["#c7d2e3", "#b9c6db"],
+        office: ["#d9c2a3", "#cfb593"],
+        room: ["#dde3ea", "#d3dae3"],
+        hall: ["#ece7dd", "#e3ddd1"],
+      };
+      const [floor, alt] = PAL[area];
       px(ctx, (x + y) % 2 === 0 ? floor : alt, X, Y, TILE, TILE);
       if (t === "office" || t === "meet" || t === "floor" || t === "door") {
         px(ctx, "rgba(0,0,0,0.04)", X, Y + TILE - 1, TILE, 1);
@@ -69,7 +84,7 @@ export function drawMap(ctx: Ctx, map: Tile[][], now = 0) {
           for (let i = 0; i < 4; i++) px(ctx, "#312e81", X + i * 4 + 1, Y + 6 - (i % 2), 3, 4 + (i % 2));
           // carro andando
           const carX = ((now / 40) % (TILE * 3)) - TILE;
-          const cx = X + carX - (x - 23) * TILE;
+          const cx = X + carX - (x - 35) * TILE;
           if (cx > X - 4 && cx < X + TILE) px(ctx, "#facc15", Math.max(X, cx), Y + 8, 4, 2);
           // console
           if (left) {
@@ -87,6 +102,17 @@ export function drawMap(ctx: Ctx, map: Tile[][], now = 0) {
           px(ctx, "#4b5563", X + TILE - 4, Y + TILE - 2, 2, 2);
           break;
         }
+        case "reception":
+          px(ctx, "#2b2b2b", X, Y + 3, TILE, 12);
+          px(ctx, "#3f3f46", X, Y + 3, TILE, 3);
+          px(ctx, "#d4af37", X, Y + 13, TILE, 1);
+          break;
+        case "coffee":
+          px(ctx, "#6b7280", X + 1, Y + 6, TILE - 2, 9);
+          px(ctx, "#111827", X + 3, Y + 1, 10, 7);
+          px(ctx, "#ef4444", X + 5, Y + 3, 2, 2);
+          px(ctx, "#f8fafc", X + 8, Y + 10, 3, 3);
+          break;
         case "board":
           px(ctx, "#5b4a5e", X, Y, TILE, TILE);
           px(ctx, "#f8fafc", X + 1, Y + 3, TILE - 2, 10);
