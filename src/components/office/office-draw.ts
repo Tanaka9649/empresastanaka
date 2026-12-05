@@ -7,15 +7,16 @@ const px = (ctx: Ctx, c: string, x: number, y: number, w = 1, h = 1) => {
   ctx.fillRect(Math.round(x), Math.round(y), w, h);
 };
 
-export function drawMap(ctx: Ctx, map: Tile[][]) {
+export function drawMap(ctx: Ctx, map: Tile[][], now = 0) {
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
       const t = map[y][x];
       const X = x * TILE;
       const Y = y * TILE;
       // piso de base
-      const floor = t === "office" ? "#d9c2a3" : t === "meet" ? "#c7d2e3" : "#e9e4da";
-      const alt = t === "office" ? "#cfb593" : t === "meet" ? "#b9c6db" : "#e1dbcf";
+      const lounge = t === "lounge" || t === "tv" || t === "pingpong" || (t === "sofa" && y >= 12 && x >= 21);
+      const floor = t === "office" ? "#d9c2a3" : t === "meet" ? "#c7d2e3" : lounge ? "#e7c9d6" : "#e9e4da";
+      const alt = t === "office" ? "#cfb593" : t === "meet" ? "#b9c6db" : lounge ? "#dcbacb" : "#e1dbcf";
       px(ctx, (x + y) % 2 === 0 ? floor : alt, X, Y, TILE, TILE);
       if (t === "office" || t === "meet" || t === "floor" || t === "door") {
         px(ctx, "rgba(0,0,0,0.04)", X, Y + TILE - 1, TILE, 1);
@@ -55,6 +56,37 @@ export function drawMap(ctx: Ctx, map: Tile[][]) {
           px(ctx, "#7c3aed", X, Y + 3, TILE, 4);
           px(ctx, "#5b21b6", X, Y + 13, TILE, 2);
           break;
+        case "tv": {
+          // TV grande na parede com um jogo de corrida pela cidade (arte própria)
+          px(ctx, "#111827", X, Y + 1, TILE, 11);
+          const left = map[y][x - 1] !== "tv";
+          const right = map[y][x + 1] !== "tv";
+          if (left) px(ctx, "#111827", X, Y + 1, 2, 11);
+          if (right) px(ctx, "#111827", X + TILE - 2, Y + 1, 2, 11);
+          px(ctx, "#1e3a8a", X + (left ? 2 : 0), Y + 3, TILE - (left ? 2 : 0) - (right ? 2 : 0), 7);
+          px(ctx, "#f472b6", X + (left ? 2 : 0), Y + 3, TILE - (left ? 2 : 0) - (right ? 2 : 0), 2);
+          // prédios
+          for (let i = 0; i < 4; i++) px(ctx, "#312e81", X + i * 4 + 1, Y + 6 - (i % 2), 3, 4 + (i % 2));
+          // carro andando
+          const carX = ((now / 40) % (TILE * 3)) - TILE;
+          const cx = X + carX - (x - 23) * TILE;
+          if (cx > X - 4 && cx < X + TILE) px(ctx, "#facc15", Math.max(X, cx), Y + 8, 4, 2);
+          // console
+          if (left) {
+            px(ctx, "#1f2937", X + 5, Y + 13, 8, 2);
+            px(ctx, "#22d3ee", X + 6, Y + 13, 1, 1);
+          }
+          break;
+        }
+        case "pingpong": {
+          const top = map[y - 1]?.[x] !== "pingpong";
+          px(ctx, "#15803d", X + 1, Y + (top ? 3 : 0), TILE - 2, TILE - (top ? 3 : 0) - (top ? 0 : 3));
+          px(ctx, "#f8fafc", X + 7, Y + (top ? 3 : 0), 1, TILE - 3);
+          if (!top) px(ctx, "#f8fafc", X, Y, TILE, 1); // rede
+          px(ctx, "#4b5563", X + 2, Y + TILE - 2, 2, 2);
+          px(ctx, "#4b5563", X + TILE - 4, Y + TILE - 2, 2, 2);
+          break;
+        }
         case "board":
           px(ctx, "#5b4a5e", X, Y, TILE, TILE);
           px(ctx, "#f8fafc", X + 1, Y + 3, TILE - 2, 10);

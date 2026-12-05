@@ -2,13 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Gamepad2, Megaphone, Palette, Users } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import {
   CHARACTERS,
   CLOTHES,
   COLS,
   HAIRS,
   HAIR_STYLES,
+  LOUNGE_SPOTS,
   MEETING_ROOM,
   PLAYER_ID,
   ROWS,
@@ -35,6 +35,8 @@ type Ent = {
   path: P[];
   dir: Dir;
   walkT: number;
+  /** Lazer: índice do lugar na sala de descanso e quando volta ao trabalho */
+  lazer: { spot: number; until: number } | null;
 };
 type MeetingState = "livre" | "reunindo" | "em_reuniao" | "voltando";
 
@@ -101,6 +103,7 @@ export function OfficeGame() {
   const meetingRef = useRef<MeetingState>("livre");
   const controlRef = useRef(false);
   const wasInRoomRef = useRef(false);
+  const nextBreakRef = useRef(0);
 
   const [control, setControl] = useState(false);
   const [meeting, setMeeting] = useState<MeetingState>("livre");
@@ -126,6 +129,7 @@ export function OfficeGame() {
       for (const e of entsRef.current) {
         if (e.id === PLAYER_ID) continue;
         const def = CHARACTERS.find((c) => c.id === e.id)!;
+        e.lazer = null;
         e.path = bfs(e.tile, def.seat);
       }
     },
@@ -156,6 +160,7 @@ export function OfficeGame() {
       path: [],
       dir: c.id === PLAYER_ID ? "down" : "up",
       walkT: 0,
+      lazer: null,
     }));
     force((n) => n + 1);
     say("ceo", "Bom dia, Tanaka! Quando quiser, é só chamar a reunião.", 6000);
@@ -241,6 +246,59 @@ export function OfficeGame() {
         }
       }
 
+      // Rotina sem reunião: a maior parte do tempo nas mesas, às vezes uma pausa na sala de descanso
+      if (meetingRef.current === "livre") {
+        const agentsNow = entsRef.current.filter((e) => e.id !== PLAYER_ID);
+        // quem terminou a pausa volta para a mesa
+        for (const a of agentsNow) {
+          if (a.lazer && now > a.lazer.until && a.path.length === 0) {
+            const def = CHARACTERS.find((c) => c.id === a.id)!;
+            const wasPing = LOUNGE_SPOTS[a.lazer.spot].act === "ping";
+            a.lazer = null;
+            a.path = bfs(a.tile, def.desk);
+            // ping-pong acaba para os dois
+            if (wasPing)
+              for (const o of agentsNow)
+                if (o.lazer && LOUNGE_SPOTS[o.lazer.spot].act === "ping") o.lazer.until = Math.min(o.lazer.until, now);
+          }
+        }
+        // no máximo 2 agentes em lazer ao mesmo tempo; uma decisão a cada ~12 s
+        if (now > nextBreakRef.current) {
+          nextBreakRef.current = now + 9000 + Math.random() * 9000;
+          const inLazer = agentsNow.filter((a) => a.lazer).length;
+          const free = agentsNow.filter((a) => !a.lazer && a.path.length === 0);
+          const taken = new Set(agentsNow.filter((a) => a.lazer).map((a) => a.lazer!.spot));
+          if (inLazer === 0 && free.length >= 2 && Math.random() < 0.4) {
+            // partida de ping-pong
+            const [p1, p2] = free.sort(() => Math.random() - 0.5);
+            const until = now + 20000 + Math.random() * 15000;
+            const pingSpots = LOUNGE_SPOTS.map((sp, i) => ({ sp, i })).filter((o) => o.sp.act === "ping");
+            [p1, p2].forEach((a, k) => {
+              a.lazer = { spot: pingSpots[k].i, until };
+              a.path = bfs(a.tile, pingSpots[k].sp);
+            });
+            say(p1.id, "Bora uma partida rápida de ping-pong?", 4000);
+            setTimeout(() => say(p2.id, "Bora! Prepara pra perder 😄", 4000), 1200);
+          } else if (inLazer < 2 && free.length > 0 && Math.random() < 0.55) {
+            const tvSpot = LOUNGE_SPOTS.map((sp, i) => ({ sp, i })).find((o) => o.sp.act === "tv" && !taken.has(o.i));
+            if (tvSpot) {
+              const a = free[Math.floor(Math.random() * free.length)];
+              a.lazer = { spot: tvSpot.i, until: now + 18000 + Math.random() * 15000 };
+              a.path = bfs(a.tile, tvSpot.sp);
+              const lines = ["Pausa de 5 min no videogame 🎮", "Só uma volta pela cidade no game!", "Já volto, vou descansar a cabeça."];
+              say(a.id, lines[Math.floor(Math.random() * lines.length)], 4000);
+            }
+          }
+        }
+        // quem chegou ao lugar olha para a TV ou para a mesa de ping-pong
+        for (const a of agentsNow) if (a.lazer && a.path.length === 0) a.dir = LOUNGE_SPOTS[a.lazer.spot].dir;
+        // quem está na mesa olha para o computador
+        for (const a of agentsNow) {
+          const def = CHARACTERS.find((c) => c.id === a.id)!;
+          if (!a.lazer && a.path.length === 0 && a.tile.x === def.desk.x && a.tile.y === def.desk.y) a.dir = "up";
+        }
+      }
+
       // Regras da reunião
       // Entrar na sala de reunião (vindo de fora) chama a reunião diária
       const inRoom = !!player && inRect(player.tile, MEETING_ROOM);
@@ -261,13 +319,22 @@ export function OfficeGame() {
       // Desenho
       ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
       ctx.imageSmoothingEnabled = false;
-      drawMap(ctx, MAP);
+      drawMap(ctx, MAP, now);
       const sorted = [...entsRef.current].sort((a, b) => a.pos.y - b.pos.y);
       for (const e of sorted) {
         const moving = e.path.length > 0;
         const frame = moving ? Math.floor(e.walkT * 8) : 0;
         const bob = moving ? 0 : Math.sin(now / 500 + e.pos.x) > 0.95 ? -1 : 0;
         drawChar(ctx, looksRef.current[e.id], e.pos.x * TILE, e.pos.y * TILE, e.dir, frame, bob);
+      }
+      // bolinha de ping-pong quando os dois estão na mesa
+      const players = entsRef.current.filter((e) => e.lazer && LOUNGE_SPOTS[e.lazer.spot].act === "ping" && e.path.length === 0);
+      if (players.length === 2) {
+        const t = (Math.sin(now / 260) + 1) / 2;
+        const by = 12 * TILE + 12 + t * (3 * TILE - 14);
+        const bx = 27 * TILE + 8 + Math.sin(now / 130) * 3;
+        ctx.fillStyle = "#fb923c";
+        ctx.fillRect(Math.round(bx), Math.round(by - Math.abs(Math.sin(now / 130)) * 4), 2, 2);
       }
       for (const e of sorted) {
         const name = namesRef.current[e.id] ?? e.name;
@@ -284,6 +351,7 @@ export function OfficeGame() {
       // Placas das salas
       drawLabel(ctx, "Sala do Tanaka", 5 * TILE, 1 * TILE + 2);
       drawLabel(ctx, "Sala de reunião", 25 * TILE, 1 * TILE + 2);
+      drawLabel(ctx, "Sala de descanso", 24 * TILE + 8, 14 * TILE - 2);
 
       raf = requestAnimationFrame(step);
     };
@@ -331,23 +399,30 @@ export function OfficeGame() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button onClick={toggleControl} variant={control ? "primary" : "outline"}>
-          <Gamepad2 className="h-4 w-4" /> {control ? "Controlando (Esc para soltar)" : "Controlar personagem"}
-        </Button>
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-2 shadow-sm">
+        <ToolBtn onClick={toggleControl} active={control} tone="brand" icon={<Gamepad2 className="h-4 w-4" />}>
+          {control ? "Controlando · Esc solta" : "Controlar personagem"}
+        </ToolBtn>
         {meeting === "em_reuniao" || meeting === "reunindo" ? (
-          <Button variant="outline" onClick={endMeeting}>
-            <Users className="h-4 w-4" /> Encerrar reunião
-          </Button>
+          <ToolBtn onClick={endMeeting} tone="danger" icon={<Users className="h-4 w-4" />}>
+            Encerrar reunião
+          </ToolBtn>
         ) : (
-          <Button variant="outline" onClick={() => callMeeting(true)}>
-            <Megaphone className="h-4 w-4" /> Bruno, reúne todo mundo
-          </Button>
+          <ToolBtn onClick={() => callMeeting(true)} tone="amber" icon={<Megaphone className="h-4 w-4" />}>
+            Bruno, reúne todo mundo
+          </ToolBtn>
         )}
-        <Button variant="outline" onClick={() => setEditing(editing ? null : PLAYER_ID)}>
-          <Palette className="h-4 w-4" /> Personalizar
-        </Button>
-        <span className="ml-auto rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground">{status[meeting]}</span>
+        <ToolBtn onClick={() => setEditing(editing ? null : PLAYER_ID)} active={!!editing} tone="violet" icon={<Palette className="h-4 w-4" />}>
+          Personalizar
+        </ToolBtn>
+        <span className="ml-auto inline-flex items-center gap-2 rounded-full border border-border bg-muted/60 px-3 py-1.5 text-xs font-medium text-muted-foreground">
+          <span
+            className={`h-2 w-2 rounded-full ${
+              meeting === "livre" ? "bg-emerald-500" : meeting === "em_reuniao" ? "animate-pulse bg-rose-500" : "animate-pulse bg-amber-500"
+            }`}
+          />
+          {status[meeting]}
+        </span>
       </div>
 
       <div className="overflow-hidden rounded-lg border border-border bg-black/5">
@@ -404,6 +479,42 @@ export function OfficeGame() {
         </div>
       )}
     </div>
+  );
+}
+
+const TONES = {
+  brand: "from-[#6b1450] to-[#4c0d36] text-white shadow-[#4c0d36]/30",
+  amber: "from-amber-400 to-orange-500 text-white shadow-orange-500/30",
+  danger: "from-rose-500 to-red-600 text-white shadow-red-600/30",
+  violet: "from-violet-500 to-indigo-600 text-white shadow-indigo-600/30",
+} as const;
+
+function ToolBtn({
+  children,
+  onClick,
+  icon,
+  tone,
+  active = true,
+}: {
+  children: React.ReactNode;
+  onClick: () => void;
+  icon: React.ReactNode;
+  tone: keyof typeof TONES;
+  active?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold transition active:scale-[0.97] ${
+        active
+          ? `bg-gradient-to-b shadow-md ${TONES[tone]} hover:brightness-110`
+          : "border border-border bg-background text-foreground hover:bg-muted"
+      }`}
+    >
+      <span className={`flex h-6 w-6 items-center justify-center rounded-md ${active ? "bg-white/20" : "bg-muted"}`}>{icon}</span>
+      {children}
+    </button>
   );
 }
 

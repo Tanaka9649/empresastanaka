@@ -4,8 +4,8 @@ export const TILE = 16;
 export const COLS = 30;
 export const ROWS = 18;
 
-export type Tile = "wall" | "floor" | "office" | "meet" | "desk" | "table" | "plant" | "sofa" | "board" | "door";
-export const SOLID: Tile[] = ["wall", "desk", "table", "plant", "sofa", "board"];
+export type Tile = "wall" | "floor" | "office" | "meet" | "desk" | "table" | "plant" | "sofa" | "board" | "door" | "lounge" | "tv" | "pingpong";
+export const SOLID: Tile[] = ["wall", "desk", "table", "plant", "sofa", "board", "tv", "pingpong"];
 
 export type Look = {
   skin: string;
@@ -99,6 +99,17 @@ export const CHARACTERS: CharDef[] = [
   },
 ];
 
+/** Sala de descanso (canto inferior direito) e os lugares de lazer */
+export const LOUNGE = { x1: 21, y1: 12, x2: 28, y2: 16 };
+export type LoungeSpot = { x: number; y: number; dir: "up" | "down" | "left" | "right"; act: "tv" | "ping" };
+export const LOUNGE_SPOTS: LoungeSpot[] = [
+  { x: 23, y: 15, dir: "up", act: "tv" },
+  { x: 24, y: 15, dir: "up", act: "tv" },
+  { x: 25, y: 15, dir: "up", act: "tv" },
+  { x: 27, y: 12, dir: "down", act: "ping" },
+  { x: 27, y: 15, dir: "up", act: "ping" },
+];
+
 /** Sala de reunião (área que dispara a reunião quando você entra) */
 export const MEETING_ROOM = { x1: 21, y1: 1, x2: 28, y2: 10 };
 /** Sua sala */
@@ -140,6 +151,15 @@ export function buildMap(): Tile[][] {
   set(28, 10, "plant");
   set(24, 0, "board");
   set(25, 0, "board");
+  // Sala de descanso: tapete, TV com videogame, sofá e mesa de ping-pong
+  for (let y = 12; y <= 16; y++) for (let x = 21; x <= 28; x++) set(x, y, "lounge");
+  set(23, 12, "tv");
+  set(24, 12, "tv");
+  set(25, 12, "tv");
+  for (let x = 22; x <= 26; x++) set(x, 16, "sofa");
+  set(27, 13, "pingpong");
+  set(27, 14, "pingpong");
+  set(21, 16, "plant");
   // Área aberta: mesas dos agentes (a cadeira fica embaixo da mesa)
   for (const c of CHARACTERS) {
     if (c.id === "tanaka") continue;
@@ -151,8 +171,6 @@ export function buildMap(): Tile[][] {
   set(19, 1, "plant");
   set(1, 8, "plant");
   set(19, 16, "plant");
-  set(17, 13, "sofa");
-  set(18, 13, "sofa");
   set(12, 0, "board");
   return m;
 }
