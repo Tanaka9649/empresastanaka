@@ -95,10 +95,10 @@ export function PatientBoard({ stages, leads }: { stages: BoardStage[]; leads: B
         headerExtra={(_, list) => <span className="num text-[11px] font-medium text-muted-foreground">{list.length}</span>}
         renderCard={(l) => (
           <>
-            <p className="text-[13px] font-medium leading-snug">{l.name}</p>
-            {l.phone && <p className="num text-[11px] text-muted-foreground">{l.phone}</p>}
+            <p className="break-words text-[13px] font-medium leading-snug">{l.name}</p>
+            {l.phone && <p className="num truncate text-[11px] text-muted-foreground">{l.phone}</p>}
             <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-              {l.city && <Badge>{l.city}</Badge>}
+              {l.city && <Badge className="max-w-full truncate">{l.city}</Badge>}
               <span className="text-[11px] text-muted-foreground">chegou há {ago(l.createdAt)}</span>
             </div>
             {l.stage === "perdido" && l.lostReason && <p className="mt-1.5 text-[11px] text-bad">{l.lostReason}</p>}

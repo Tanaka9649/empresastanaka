@@ -204,7 +204,10 @@ export async function ingestMetaLeadForm(p: Json) {
       fullName: str(it, "full_name", "nome") ?? pick(fields, (k) => k === "full_name" || k.startsWith("nome")),
       phone: str(it, "phone", "telefone") ?? pick(fields, (k) => k.includes("phone") || k.includes("telefone") || k.includes("whatsapp")),
       email: str(it, "email") ?? pick(fields, (k) => k.includes("email")),
-      city: str(it, "city", "cidade") ?? pick(fields, (k) => k === "city" || k.includes("cidade")),
+      city:
+        str(it, "city", "cidade") ??
+        pick(fields, (k) => k === "city" || k === "cidade") ??
+        pick(fields, (k) => (k.includes("cidade") || k.includes("city")) && k.length <= 25),
       neighborhood: pick(fields, (k) => k.includes("bairro") || k.includes("neighborhood")),
       state: pick(fields, (k) => k === "state" || k === "uf" || k.includes("estado")),
       energyKwh: kwh ? toNumber(kwh) : null,
