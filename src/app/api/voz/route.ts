@@ -23,7 +23,8 @@ export async function POST(req: Request) {
     const audio = Buffer.concat(chunks);
     if (audio.length === 0) return new Response("Sem áudio", { status: 502 });
     return new Response(new Uint8Array(audio), { headers: { "Content-Type": "audio/mpeg", "Cache-Control": "no-store" } });
-  } catch {
+  } catch (e) {
+    console.error("[voz] falha no TTS:", e instanceof Error ? e.message : e);
     return new Response("Falha na voz", { status: 502 });
   } finally {
     tts.close();

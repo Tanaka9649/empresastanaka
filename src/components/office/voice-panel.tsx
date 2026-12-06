@@ -66,6 +66,24 @@ function isEcho(heard: string, spoken: string) {
 }
 
 type Phase = "parado" | "ouvindo" | "pensando" | "falando";
+
+/** Voz reserva do próprio navegador (Chrome tem vozes pt-BR do Google), com tom diferente por agente */
+const BROWSER_VOICE: Record<string, { pitch: number; rate: number; female?: boolean }> = {
+  ceo: { pitch: 0.95, rate: 1.05 },
+  trafego: { pitch: 1.1, rate: 1.1 },
+  criativo: { pitch: 0.85, rate: 1.0 },
+  social: { pitch: 1.2, rate: 1.12 },
+  sdr: { pitch: 1.05, rate: 1.05, female: true },
+  agenda: { pitch: 1.15, rate: 1.0, female: true },
+};
+function pickBrowserVoice(female: boolean) {
+  const all = typeof window !== "undefined" ? window.speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith("pt")) : [];
+  const br = all.filter((v) => v.lang.toLowerCase() === "pt-br");
+  const pool = br.length ? br : all;
+  const fem = pool.find((v) => /female|feminin|francisca|luciana|maria|thalita|vitoria|google português/i.test(v.name));
+  const masc = pool.find((v) => /male|masculin|antonio|daniel|felipe/i.test(v.name) && !/female/i.test(v.name));
+  return (female ? fem : masc) ?? pool[0] ?? null;
+}
 type Msg = { who: string; text: string };
 
 export function VoicePanel({
@@ -106,7 +124,12 @@ export function VoicePanel({
   const supported = typeof window !== "undefined" && !!getSR();
   const push = (m: Msg) => setLog((l) => [...l.slice(-9), m]);
 
+  const browserSpeakingRef = useRef(false);
   const stopAudio = useCallback(() => {
+    if (browserSpeakingRef.current && typeof window !== "undefined") {
+      window.speechSynthesis.cancel();
+      browserSpeakingRef.current = false;
+    }
     if (audioRef.current) {
       audioRef.current.onended = null;
       audioRef.current.pause();
@@ -205,6 +228,33 @@ export function VoicePanel({
         }
         await a.play();
       } catch {
+        // Reserva: voz do próprio navegador
+        if (typeof window !== "undefined" && "speechSynthesis" in window) {
+          const cfg = BROWSER_VOICE[agent] ?? BROWSER_VOICE.ceo;
+          const u = new SpeechSynthesisUtterance(text);
+          u.lang = "pt-BR";
+          const v = pickBrowserVoice(!!cfg.female);
+          if (v) u.voice = v;
+          u.pitch = cfg.pitch;
+          u.rate = cfg.rate;
+          const done = () => {
+            spokenRef.current.until = Date.now() + 1200;
+            if (!handsFreeRef.current) {
+              stopRec();
+              if (phaseRef.current !== "pensando") setP("parado");
+            } else if (phaseRef.current === "falando") setP("ouvindo");
+          };
+          u.onend = done;
+          u.onerror = done;
+          browserSpeakingRef.current = true;
+          window.speechSynthesis.cancel();
+          window.speechSynthesis.speak(u);
+          if (!recRef.current) {
+            listeningRef.current = true;
+            startRec();
+          }
+          return;
+        }
         setErr("Não consegui gerar a voz agora; a resposta ficou no balão.");
         if (phaseRef.current === "falando") setP(listeningRef.current ? "ouvindo" : "parado");
       }
@@ -274,6 +324,10 @@ export function VoicePanel({
       if (phaseRef.current === "ouvindo") setP("parado");
     }
   }, [handsFree, startRec, stopRec]);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.getVoices();
+  }, []);
 
   useEffect(
     () => () => {
