@@ -90,7 +90,7 @@ function randomWanderTarget(): P {
     const p = { x: a.x1 + Math.floor(Math.random() * (a.x2 - a.x1 + 1)), y: a.y1 + Math.floor(Math.random() * (a.y2 - a.y1 + 1)) };
     if (walkable(p.x, p.y)) return p;
   }
-  return { x: 21, y: 9 };
+  return { x: 15, y: 8 };
 }
 
 type Looks = Record<string, Look>;
@@ -372,7 +372,7 @@ export function OfficeGame() {
       }
       const agents = entsRef.current.filter((e) => e.id !== PLAYER_ID && !isNpc(e.id));
       if (meetingRef.current === "reunindo" && agents.every((a) => a.path.length === 0)) {
-        for (const a of agents) a.dir = a.pos.x < 34 ? "right" : a.pos.x > 39 ? "left" : a.pos.y < 14 ? "down" : "up";
+        for (const a of agents) a.dir = a.pos.x < 27 ? "right" : a.pos.x > 33 ? "left" : a.pos.y < 12 ? "down" : "up";
         setMeet("em_reuniao");
         say("ceo", "Estamos todos aqui, Tanaka. Pode conduzir quando quiser.", 6000);
       }
@@ -426,8 +426,8 @@ export function OfficeGame() {
       const players = entsRef.current.filter((e) => e.lazer && LOUNGE_SPOTS[e.lazer.spot].act === "ping" && e.path.length === 0);
       if (players.length === 2) {
         const t = (Math.sin(now / 260) + 1) / 2;
-        const by = 23 * TILE + 12 + t * (3 * TILE - 14);
-        const bx = 41 * TILE + 8 + Math.sin(now / 130) * 3;
+        const by = 18 * TILE + 12 + t * (3 * TILE - 14);
+        const bx = 35 * TILE + 8 + Math.sin(now / 130) * 3;
         ctx.fillStyle = "#fb923c";
         ctx.fillRect(Math.round(bx), Math.round(by - Math.abs(Math.sin(now / 130)) * 4), 2, 2);
       }
@@ -440,10 +440,10 @@ export function OfficeGame() {
         drawTag(ctx, r.label, p.x, p.y, { tone: "room", size: tagSize - 2 });
       }
       for (const [label, wx, wy] of [
-        ["Sala de reunião", 36.5 * TILE, 12 * TILE + 2],
-        ["Sala de descanso", 33 * TILE, 27 * TILE + 4],
-        ["Recepção PIER7", 14.5 * TILE, 25 * TILE + 4],
-        ["Copa", 5 * TILE, 21 * TILE + 2],
+        ["Sala de reunião", 30.5 * TILE, 15 * TILE + 4],
+        ["Sala de descanso", 26 * TILE, 22 * TILE + 4],
+        ["Recepção PIER7", 14 * TILE, 21 * TILE + 4],
+        ["Copa", 4 * TILE, 17 * TILE + 2],
       ] as const) {
         const p = toScreen(wx, wy);
         drawTag(ctx, label, p.x, p.y, { tone: "room", size: tagSize - 2 });

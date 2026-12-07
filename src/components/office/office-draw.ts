@@ -1,5 +1,5 @@
 /* Desenho em pixel art (sem imagens externas): piso, móveis e personagens */
-import { CHARACTERS, COLS, LOUNGE, MEETING_ROOM, ROOMS, ROWS, TILE, inRect, type Look, type Tile } from "./office-data";
+import { CHARACTERS, COLS, COPA, LOUNGE, MEETING_ROOM, ROOMS, ROWS, TILE, inRect, type Look, type Tile } from "./office-data";
 
 type Ctx = CanvasRenderingContext2D;
 const px = (ctx: Ctx, c: string, x: number, y: number, w = 1, h = 1) => {
@@ -12,7 +12,7 @@ function areaOf(x: number, y: number): Area {
   const p = { x, y };
   if (inRect(p, LOUNGE)) return "lounge";
   if (inRect(p, MEETING_ROOM)) return "meet";
-  if (inRect(p, { x1: 1, y1: 20, x2: 9, y2: 28 })) return "lounge"; // copa em madeira
+  if (inRect(p, COPA)) return "lounge"; // copa em madeira
   if (inRect(p, ROOMS[0])) return "office";
   if (ROOMS.some((r) => inRect(p, r))) return "room";
   return "hall";
@@ -201,7 +201,7 @@ export function drawMap(ctx: Ctx, map: Tile[][], now = 0) {
           px(ctx, "#f472b6", sx, Y + 3, sw, 2);
           for (let i = 0; i < 4; i++) px(ctx, "#312e81", X + i * 4 + 1, Y + 6 - (i % 2), 3, 4 + (i % 2));
           const carX = ((now / 40) % (TILE * 3)) - TILE;
-          const cx = X + carX - (x - 35) * TILE;
+          const cx = X + carX - (x - 28) * TILE;
           if (cx > X - 4 && cx < X + TILE) px(ctx, "#facc15", Math.max(X, cx), Y + 8, 4, 2);
           if (left) {
             px(ctx, "#1f2937", X + 5, Y + 13, 8, 2);
