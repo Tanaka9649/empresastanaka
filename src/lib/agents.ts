@@ -13,6 +13,16 @@ export type AgentId = keyof typeof AGENTS;
 export const isAgentId = (v: unknown): v is AgentId => typeof v === "string" && v in AGENTS;
 
 /** Vozes neurais (Edge). Só há 1 voz masculina pt-BR: as outras variam tom e ritmo. */
+/** Vozes Google Chirp 3 HD (pt-BR), uma por agente */
+export const GOOGLE_VOICES: Record<AgentId, string> = {
+  ceo: "pt-BR-Chirp3-HD-Charon",
+  trafego: "pt-BR-Chirp3-HD-Puck",
+  criativo: "pt-BR-Chirp3-HD-Fenrir",
+  social: "pt-BR-Chirp3-HD-Orus",
+  sdr: "pt-BR-Chirp3-HD-Aoede",
+  agenda: "pt-BR-Chirp3-HD-Kore",
+};
+
 export const VOICES: Record<AgentId, { voice: string; pitch?: string; rate?: string }> = {
   ceo: { voice: "pt-BR-AntonioNeural" },
   trafego: { voice: "pt-BR-AntonioNeural", pitch: "+12%", rate: "+8%" },
