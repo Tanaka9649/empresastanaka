@@ -178,12 +178,24 @@ export async function ingestMetaLeadForm(p: Json) {
   const items = asList(p, "leads", "rows", "data");
   const db = getDb();
   let saved = 0;
+  let ignored = 0;
   let companyId: number | null = null;
   for (const it of items) {
     const client = await resolveClient(p, it);
     companyId = client.companyId;
     const fields = flattenFields(it);
     const metaLeadId = str(it, "meta_lead_id", "leadgen_id", "lead_id", "id");
+    // Lead excluído no CRM não volta quando o robô reenvia
+    if (metaLeadId) {
+      const trashed = await db.query.metaFormLeadsTrash.findFirst({
+        where: eq(schema.metaFormLeadsTrash.metaLeadId, metaLeadId),
+        columns: { id: true },
+      });
+      if (trashed) {
+        ignored++;
+        continue;
+      }
+    }
     const bill = pick(fields, (k) => k.includes("conta") || k.includes("valor_da_luz") || k.includes("bill"));
     const kwh = pick(fields, (k) => k.includes("kwh") || k.includes("consumo") || k.includes("geracao"));
     const first = pick(fields, (k) => k.includes("primeira") || k.includes("first"));
@@ -235,7 +247,7 @@ export async function ingestMetaLeadForm(p: Json) {
     }
     saved++;
   }
-  return { body: { ok: true, saved }, companyId };
+  return { body: { ok: true, saved, ignored }, companyId };
 }
 
 /* ------------------------------ Bling: pedidos ------------------------------ */

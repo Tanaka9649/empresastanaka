@@ -50,6 +50,13 @@
       "when": 1796647287665,
       "tag": "0006_crm_template",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796672669861,
+      "tag": "0007_lead_trash",
+      "breakpoints": true
     }
   ]
 }

@@ -22,7 +22,7 @@ export async function PatientsTab({ client }: { client: TabClient }) {
 
   return (
     <div className="space-y-6">
-      <PatientBoard stages={stages} leads={leads} lostReasons={template.lostReasons} notesPlaceholder={template.notesPlaceholder} />
+      <PatientBoard stages={stages} leads={leads} lostReasons={template.lostReasons} notesPlaceholder={template.notesPlaceholder} canDelete />
 
       <section className="grid gap-4 lg:grid-cols-2">
         <Card>

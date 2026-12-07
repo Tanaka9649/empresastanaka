@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { MessageCircle, X } from "lucide-react";
+import { MessageCircle, Trash2, X } from "lucide-react";
 import { KanbanBoard } from "@/components/kanban";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -54,20 +54,35 @@ async function post(url: string, body: unknown) {
   return j;
 }
 
-type BoardProps = { stages: BoardStage[]; leads: BoardLead[]; lostReasons: readonly string[]; notesPlaceholder: string; readOnly?: boolean };
+type BoardProps = { stages: BoardStage[]; leads: BoardLead[]; lostReasons: readonly string[]; notesPlaceholder: string; readOnly?: boolean; canDelete?: boolean };
 
-export function PatientBoard({ stages, leads, lostReasons, notesPlaceholder, readOnly }: BoardProps) {
+export function PatientBoard({ stages, leads, lostReasons, notesPlaceholder, readOnly, canDelete }: BoardProps) {
   const router = useRouter();
   const [open, setOpen] = useState<BoardLead | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const [reason, setReason] = useState(lostReasons[0]);
   const [detail, setDetail] = useState("");
   const [toast, setToast] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<BoardLead | null>(null);
+  const [busy, setBusy] = useState(false);
   const resolver = useRef<((v: string | null) => void) | null>(null);
 
   function flash(t: string) {
     setToast(t);
     setTimeout(() => setToast(null), 4000);
+  }
+  async function remove(lead: BoardLead) {
+    setBusy(true);
+    try {
+      await post("/api/pacientes/delete", { leadId: lead.id });
+      setRemoving(null);
+      flash("Lead excluído");
+      router.refresh();
+    } catch (e) {
+      flash(e instanceof Error ? e.message : "Erro ao excluir");
+    } finally {
+      setBusy(false);
+    }
   }
   function askReason(name: string) {
     setAsking(name);
@@ -96,7 +111,24 @@ export function PatientBoard({ stages, leads, lostReasons, notesPlaceholder, rea
         headerExtra={(_, list) => <span className="num text-[11px] font-medium text-muted-foreground">{list.length}</span>}
         renderCard={(l) => (
           <>
-            <p className="break-words text-[13px] font-medium leading-snug">{l.name}</p>
+            <div className="flex items-start justify-between gap-2">
+              <p className="min-w-0 break-words text-[13px] font-medium leading-snug">{l.name}</p>
+              {canDelete && (
+                <button
+                  type="button"
+                  className="-mr-1 -mt-1 shrink-0 rounded p-1 text-muted-foreground hover:bg-bad/10 hover:text-bad"
+                  aria-label={`Excluir lead ${l.name}`}
+                  title="Excluir lead"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setRemoving(l);
+                  }}
+                  onKeyDown={(e) => e.stopPropagation()}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
             {l.phone && <p className="num truncate text-[11px] text-muted-foreground">{l.phone}</p>}
             <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1">
               {l.city && <Badge className="max-w-full truncate">{l.city}</Badge>}
@@ -147,6 +179,25 @@ export function PatientBoard({ stages, leads, lostReasons, notesPlaceholder, rea
               </Button>
               <Button size="sm" onClick={() => answer(detail.trim() ? `${reason}: ${detail.trim()}` : reason)}>
                 Marcar como perdido
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {removing && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-label="Excluir lead">
+          <div className="w-full max-w-sm rounded-lg border border-border bg-card p-5 shadow-xl">
+            <h3 className="break-words text-sm font-semibold">Excluir {removing.name}?</h3>
+            <p className="mt-2 text-xs text-muted-foreground">
+              O lead sai do quadro e dos números. Eventos já enviados ao Meta não são desfeitos.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <Button variant="outline" size="sm" onClick={() => setRemoving(null)} disabled={busy}>
+                Cancelar
+              </Button>
+              <Button size="sm" onClick={() => remove(removing)} disabled={busy}>
+                {busy ? "Excluindo…" : "Excluir"}
               </Button>
             </div>
           </div>

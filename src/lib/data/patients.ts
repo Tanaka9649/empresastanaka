@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { CLIENT_COOKIE, SESSION_COOKIE, verifyClientSessionToken, verifySessionToken } from "@/lib/auth";
 import { getDb, schema } from "@/lib/db";
@@ -130,5 +130,17 @@ export async function savePatientNotes(scopeClientId: string | null, leadId: str
   const lead = await db.query.metaFormLeads.findFirst({ where: eq(metaFormLeads.id, leadId) });
   if (!lead || (scopeClientId && lead.clientId !== scopeClientId)) throw new PatientError("Lead não encontrado");
   await db.update(metaFormLeads).set({ notes: notes.slice(0, 4000) }).where(eq(metaFormLeads.id, leadId));
+  return { ok: true };
+}
+
+/** Exclui um lead (vai para a lixeira, em um único comando). Só o dono chama. */
+export async function deletePatientLead(leadId: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(leadId)) throw new PatientError("Lead não encontrado");
+  const res = await getDb().execute(sql`
+    WITH d AS (DELETE FROM meta_form_leads WHERE id = ${leadId}::uuid RETURNING *)
+    INSERT INTO meta_form_leads_trash (id, client_id, meta_lead_id, data)
+    SELECT d.id, d.client_id, d.meta_lead_id, to_jsonb(d) FROM d
+    RETURNING id`);
+  if (res.rows.length === 0) throw new PatientError("Lead não encontrado");
   return { ok: true };
 }

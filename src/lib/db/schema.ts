@@ -303,6 +303,22 @@ export const metaFormLeads = pgTable(
   ],
 );
 
+/**
+ * Lixeira dos leads excluídos do CRM. A linha sai de meta_form_leads (some de todos os números)
+ * e fica guardada aqui; o meta_lead_id impede que o robô grave o mesmo lead de novo.
+ */
+export const metaFormLeadsTrash = pgTable(
+  "meta_form_leads_trash",
+  {
+    id: uuid("id").primaryKey(), // id original do lead
+    clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "cascade" }),
+    metaLeadId: text("meta_lead_id"),
+    data: jsonb("data").$type<Record<string, unknown>>().notNull(), // linha original (colunas em snake_case)
+    deletedAt: timestamp("deleted_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("meta_form_leads_trash_lead_idx").on(t.metaLeadId)],
+);
+
 export const blingOrders = pgTable(
   "bling_orders",
   {
