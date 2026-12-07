@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { AgentError, askAgent, askAgentStream, isAgentId } from "@/lib/agents";
+import { getOfficeBriefing } from "@/lib/office-briefing";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -13,9 +14,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!text) return NextResponse.json({ ok: false, error: "Mensagem vazia" }, { status: 400 });
   const day = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }).replace(/-/g, "");
   const sessionId = (b.sessionId && /^[\w-]{3,80}$/.test(b.sessionId) ? b.sessionId : `escritorio-${id}-${day}`).slice(0, 80);
+  const briefing = await getOfficeBriefing().catch(() => "");
+  const ctx = [b.context?.slice(0, 1000), briefing].filter(Boolean).join("\n");
   if (new URL(req.url).searchParams.get("stream") === "1") {
     try {
-      const stream = await askAgentStream(id, text, sessionId, b.context?.slice(0, 2000));
+      const stream = await askAgentStream(id, text, sessionId, ctx);
       return new Response(stream, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Accel-Buffering": "no" } });
     } catch (e) {
       const msg = e instanceof AgentError ? e.message : "Falha ao falar com o agente.";
@@ -23,7 +26,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
   }
   try {
-    const reply = await askAgent(id, text, sessionId, b.context?.slice(0, 2000));
+    const reply = await askAgent(id, text, sessionId, ctx);
     return NextResponse.json({ ok: true, reply });
   } catch (e) {
     const msg = e instanceof AgentError ? e.message : "Falha ao falar com o agente.";

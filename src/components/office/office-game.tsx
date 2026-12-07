@@ -121,6 +121,7 @@ export function OfficeGame() {
   const looksRef = useRef<Looks>(Object.fromEntries(CHARACTERS.map((c) => [c.id, c.look])));
   const namesRef = useRef<Names>(Object.fromEntries(CHARACTERS.map((c) => [c.id, c.name])));
   const meetingRef = useRef<MeetingState>("livre");
+  const briefRef = useRef<string | null>(null);
   const controlRef = useRef(false);
   const wasInRoomRef = useRef(false);
   const nextBreakRef = useRef(0);
@@ -158,6 +159,21 @@ export function OfficeGame() {
       if (byVoice) say("ceo", "Tudo bem, senhor! Vou reunir o pessoal na sala de reunião.");
       else say("ceo", "Pessoal, reunião diária! Todos para a sala.");
       setMeet("reunindo");
+      // Bruno já lê o relatório enquanto o time caminha para a sala
+      briefRef.current = null;
+      fetch("/api/escritorio/painel", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d: { clientes: { nome: string; hoje: number; leads7: number }[] } | null) => {
+          if (!d) return;
+          const total = d.clientes.reduce((a, c) => a + c.hoje, 0);
+          const por = d.clientes.filter((c) => c.hoje > 0).map((c) => `${c.nome} ${c.hoje}`).join(", ");
+          const sete = d.clientes.reduce((a, c) => a + c.leads7, 0);
+          briefRef.current =
+            total > 0
+              ? `Estamos todos aqui, Tanaka. Já li o relatório: hoje entraram ${total} leads (${por}), ${sete} nos últimos 7 dias. Pode conduzir.`
+              : `Estamos todos aqui, Tanaka. Já li o relatório: ainda sem leads hoje, ${sete} nos últimos 7 dias. Pode conduzir.`;
+        })
+        .catch(() => {});
       for (const e of entsRef.current) {
         const def = CHARACTERS.find((c) => c.id === e.id)!;
         if (def.wanderer || def.fixed) continue;
@@ -373,7 +389,7 @@ export function OfficeGame() {
       if (meetingRef.current === "reunindo" && agents.every((a) => a.path.length === 0)) {
         for (const a of agents) a.dir = a.pos.x < 18 ? "right" : a.pos.x > 22 ? "left" : a.pos.y < 10 ? "down" : "up";
         setMeet("em_reuniao");
-        say("ceo", "Estamos todos aqui, Tanaka. Pode conduzir quando quiser.", 6000);
+        say("ceo", briefRef.current ?? "Estamos todos aqui, Tanaka. Pode conduzir quando quiser.", 9000);
       }
       if (meetingRef.current === "voltando" && agents.every((a) => a.path.length === 0)) {
         for (const a of agents) a.dir = "up";

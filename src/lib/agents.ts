@@ -23,8 +23,11 @@ export const VOICES: Record<AgentId, { voice: string; pitch?: string; rate?: str
 };
 
 const VOICE_RULES =
-  "[Conversa por VOZ no escritório virtual da plataforma Tanaka Metrics Control. Responda como numa conversa falada: no máximo 3 frases curtas, " +
-  "sem markdown, sem listas, sem emojis, sem links, números por extenso quando curtos. Se precisar fazer um trabalho longo, diga que vai fazer e entregue pelo WhatsApp do Tanaka, como de costume.]";
+  "[Conversa por VOZ no escritório virtual da plataforma Tanaka Metrics Control (conselho de agentes). Responda como numa conversa falada: " +
+  "no máximo 3 frases curtas, sem markdown, sem listas, sem emojis, sem links. " +
+  "Junto desta mensagem vem o RELATÓRIO ATUAL da plataforma: use esses números para responder NA HORA, sem chamar ferramentas para buscar dados. " +
+  "Se o Tanaka pedir relatório, resumo ou números, fale o resumo aqui mesmo, por voz. " +
+  "Só mande algo pelo WhatsApp se ele pedir explicitamente para mandar no WhatsApp. Nunca diga que o acesso foi bloqueado: você já tem o relatório.]";
 
 export class AgentError extends Error {}
 
