@@ -125,7 +125,15 @@ export function VoicePanel({
   const push = (m: Msg) => setLog((l) => [...l.slice(-9), m]);
 
   const browserSpeakingRef = useRef(false);
+  const queueRef = useRef<{ agent: string; text: string }[]>([]);
+  const drainingRef = useRef(false);
+  const streamDoneRef = useRef(true);
+  const genRef = useRef(0);
+  const ttsDownRef = useRef(false); // voz do servidor falhou: usa a do navegador direto (sem esperar)
   const stopAudio = useCallback(() => {
+    genRef.current++;
+    queueRef.current = [];
+    drainingRef.current = false;
     if (browserSpeakingRef.current && typeof window !== "undefined") {
       window.speechSynthesis.cancel();
       browserSpeakingRef.current = false;
@@ -198,68 +206,100 @@ export function VoicePanel({
     recRef.current = null;
   }, []);
 
-  const speak = useCallback(
-    async (agent: string, text: string) => {
-      stopAudio();
-      spokenRef.current = { text, until: Date.now() + 60_000 };
-      setP("falando");
+  /** Fala UMA frase e resolve quando ela termina */
+  const playOne = useCallback(async (agent: string, text: string): Promise<void> => {
+    if (!ttsDownRef.current) {
       try {
         const res = await fetch("/api/voz", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ agent, text }) });
         if (!res.ok) throw new Error();
         const url = URL.createObjectURL(await res.blob());
         const a = new Audio(url);
         audioRef.current = a;
-        const done = () => {
-          URL.revokeObjectURL(url);
-          if (audioRef.current === a) audioRef.current = null;
-          spokenRef.current.until = Date.now() + 1200; // eco que ainda chega
-          if (!handsFreeRef.current) {
-            // fora da reunião: terminou de falar, fecha o microfone
-            stopRec();
-            if (phaseRef.current !== "pensando") setP("parado");
-          } else if (phaseRef.current === "falando") setP("ouvindo");
-        };
-        a.onended = done;
-        a.onerror = done;
-        // durante a fala o microfone fica aberto para permitir interrupção
-        if (!recRef.current) {
-          listeningRef.current = true;
-          startRec();
-        }
-        await a.play();
-      } catch {
-        // Reserva: voz do próprio navegador
-        if (typeof window !== "undefined" && "speechSynthesis" in window) {
-          const cfg = BROWSER_VOICE[agent] ?? BROWSER_VOICE.ceo;
-          const u = new SpeechSynthesisUtterance(text);
-          u.lang = "pt-BR";
-          const v = pickBrowserVoice(!!cfg.female);
-          if (v) u.voice = v;
-          u.pitch = cfg.pitch;
-          u.rate = cfg.rate;
+        await new Promise<void>((resolve) => {
           const done = () => {
-            spokenRef.current.until = Date.now() + 1200;
-            if (!handsFreeRef.current) {
-              stopRec();
-              if (phaseRef.current !== "pensando") setP("parado");
-            } else if (phaseRef.current === "falando") setP("ouvindo");
+            URL.revokeObjectURL(url);
+            if (audioRef.current === a) audioRef.current = null;
+            resolve();
           };
-          u.onend = done;
-          u.onerror = done;
-          browserSpeakingRef.current = true;
-          window.speechSynthesis.cancel();
-          window.speechSynthesis.speak(u);
-          if (!recRef.current) {
-            listeningRef.current = true;
-            startRec();
-          }
-          return;
-        }
-        setErr("Não consegui gerar a voz agora; a resposta ficou no balão.");
-        if (phaseRef.current === "falando") setP(listeningRef.current ? "ouvindo" : "parado");
+          a.onended = done;
+          a.onerror = done;
+          a.onpause = done;
+          a.play().catch(done);
+        });
+        return;
+      } catch {
+        ttsDownRef.current = true; // não tenta de novo nesta sessão: evita atraso a cada frase
       }
+    }
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    const cfg = BROWSER_VOICE[agent] ?? BROWSER_VOICE.ceo;
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "pt-BR";
+    const v = pickBrowserVoice(!!cfg.female);
+    if (v) u.voice = v;
+    u.pitch = cfg.pitch;
+    u.rate = cfg.rate;
+    browserSpeakingRef.current = true;
+    await new Promise<void>((resolve) => {
+      u.onend = () => resolve();
+      u.onerror = () => resolve();
+      window.speechSynthesis.speak(u);
+    });
+  }, []);
+
+  /** Terminou toda a fala: volta a ouvir (reunião) ou fecha o microfone */
+  const finishSpeech = useCallback(() => {
+    spokenRef.current.until = Date.now() + 1200; // eco que ainda chega
+    if (!handsFreeRef.current) {
+      stopRec();
+      if (phaseRef.current !== "pensando") setP("parado");
+    } else if (phaseRef.current === "falando") setP("ouvindo");
+  }, [stopRec]);
+
+  /** Toca a fila de frases, uma atrás da outra, enquanto a resposta ainda chega */
+  const drain = useCallback(async () => {
+    if (drainingRef.current) return;
+    drainingRef.current = true;
+    const gen = genRef.current;
+    while (gen === genRef.current) {
+      const next = queueRef.current.shift();
+      if (!next) {
+        if (streamDoneRef.current) break;
+        await new Promise((r) => setTimeout(r, 80)); // espera a próxima frase chegar
+        continue;
+      }
+      setP("falando");
+      if (!recRef.current) {
+        listeningRef.current = true;
+        startRec(); // microfone aberto para permitir interrupção
+      }
+      await playOne(next.agent, next.text);
+    }
+    if (gen === genRef.current) {
+      drainingRef.current = false;
+      finishSpeech();
+    }
+  }, [finishSpeech, playOne, startRec]);
+
+  const enqueue = useCallback(
+    (agent: string, text: string) => {
+      const t = text.trim();
+      if (!t) return;
+      spokenRef.current = { text: `${spokenRef.current.until > Date.now() ? spokenRef.current.text + " " : ""}${t}`, until: Date.now() + 60_000 };
+      queueRef.current.push({ agent, text: t });
+      void drain();
     },
-    [startRec, stopAudio, stopRec],
+    [drain],
+  );
+
+  const speak = useCallback(
+    async (agent: string, text: string) => {
+      stopAudio();
+      spokenRef.current = { text: "", until: 0 };
+      streamDoneRef.current = true;
+      enqueue(agent, text);
+    },
+    [enqueue, stopAudio],
   );
 
   const handle = useCallback(
@@ -289,26 +329,63 @@ export function VoicePanel({
       if (!handsFreeRef.current) stopRec();
       setP("pensando");
       say(agent, "…", 60000);
+      // aviso imediato se a resposta demorar (dá sensação de conversa)
+      const filler = setTimeout(() => {
+        if (busyRef.current && !gotText) say(agent, "Deixa eu ver aqui…", 60000);
+      }, 900);
+      let gotText = false;
       try {
-        const res = await fetch(`/api/agente/${agent}`, {
+        stopAudio();
+        spokenRef.current = { text: "", until: 0 };
+        streamDoneRef.current = false;
+        const res = await fetch(`/api/agente/${agent}?stream=1`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text, context: context() }),
         });
-        const j = (await res.json()) as { reply?: string; error?: string };
-        if (!res.ok || !j.reply) throw new Error(j.error ?? "Sem resposta");
-        push({ who: name, text: j.reply });
-        say(agent, j.reply, Math.min(30000, 4000 + j.reply.length * 70));
+        if (!res.ok || !res.body) {
+          const j = (await res.json().catch(() => ({}))) as { error?: string };
+          throw new Error(j.error ?? "Sem resposta");
+        }
+        const reader = res.body.getReader();
+        const dec = new TextDecoder();
+        let full = "";
+        let pending = "";
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          const chunk = dec.decode(value, { stream: true });
+          if (!chunk) continue;
+          gotText = true;
+          full += chunk;
+          pending += chunk;
+          say(agent, full, 60000);
+          // fala cada frase assim que ela fica pronta
+          const m = pending.match(/^([\s\S]*?[.!?…:;\n])(\s+|$)/);
+          if (m && m[1].trim().length >= 12) {
+            enqueue(agent, m[1].replace(/[*_`#>]/g, ""));
+            pending = pending.slice(m[0].length);
+          }
+        }
+        if (pending.trim()) enqueue(agent, pending.replace(/[*_`#>]/g, ""));
+        streamDoneRef.current = true;
+        clearTimeout(filler);
+        full = full.trim();
+        if (!full) throw new Error("O agente não respondeu.");
+        push({ who: name, text: full });
+        say(agent, full, Math.min(30000, 4000 + full.length * 70));
         busyRef.current = false;
-        await speak(agent, j.reply);
+        void drain();
       } catch (e) {
+        clearTimeout(filler);
+        streamDoneRef.current = true;
         busyRef.current = false;
         say(agent, "Não consegui responder agora.", 4000);
         setErr(e instanceof Error ? e.message : "Falha ao falar com o agente.");
         setP(listeningRef.current ? "ouvindo" : "parado");
       }
     },
-    [context, onCommand, say, speak, stopRec],
+    [context, drain, enqueue, onCommand, say, speak, stopAudio, stopRec],
   );
   handleRef.current = (t) => void handle(t);
 

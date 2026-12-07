@@ -51,3 +51,73 @@ export async function askAgent(agent: AgentId, text: string, sessionId: string, 
   // Garante texto limpo para a voz
   return reply.replace(/[*_`#>]/g, "").replace(/\n{2,}/g, "\n").slice(0, 1200);
 }
+
+/** Versão em streaming: devolve o texto aos pedaços, conforme o modelo escreve */
+export async function askAgentStream(agent: AgentId, text: string, sessionId: string, context?: string): Promise<ReadableStream<Uint8Array>> {
+  const base = process.env.HERMES_API_URL?.replace(/\/$/, "");
+  const key = process.env[AGENTS[agent].keyVar];
+  if (!base || !key) throw new AgentError(`Conexão com o agente não configurada (HERMES_API_URL / ${AGENTS[agent].keyVar} na Vercel).`);
+  const content = `${VOICE_RULES}${context ? `\n[Contexto: ${context}]` : ""}\n\nTanaka: ${text}`;
+  const res = await fetch(`${base}/p/${AGENTS[agent].profile}/v1/chat/completions`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${key}`,
+      "Content-Type": "application/json",
+      Accept: "text/event-stream",
+      "X-Hermes-Session-Id": sessionId,
+    },
+    body: JSON.stringify({ model: "hermes-agent", messages: [{ role: "user", content }], stream: true }),
+    cache: "no-store",
+    signal: AbortSignal.timeout(58_000),
+  });
+  if (!res.ok || !res.body) throw new AgentError(`O agente respondeu ${res.status}.`);
+  const enc = new TextEncoder();
+  // Servidor não fez streaming: manda a resposta inteira de uma vez
+  if (!(res.headers.get("content-type") ?? "").includes("event-stream")) {
+    const j = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+    const reply = j.choices?.[0]?.message?.content?.trim() ?? "";
+    return new ReadableStream({
+      start(c) {
+        c.enqueue(enc.encode(reply));
+        c.close();
+      },
+    });
+  }
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  return new ReadableStream({
+    async pull(c) {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) {
+          c.close();
+          return;
+        }
+        buf += dec.decode(value, { stream: true });
+        let out = "";
+        let i: number;
+        while ((i = buf.indexOf("\n")) >= 0) {
+          const line = buf.slice(0, i).trim();
+          buf = buf.slice(i + 1);
+          if (!line.startsWith("data:")) continue;
+          const data = line.slice(5).trim();
+          if (data === "[DONE]") continue;
+          try {
+            const j = JSON.parse(data) as { choices?: { delta?: { content?: string } }[] };
+            out += j.choices?.[0]?.delta?.content ?? "";
+          } catch {
+            /* linha parcial ou evento sem texto */
+          }
+        }
+        if (out) {
+          c.enqueue(enc.encode(out));
+          return;
+        }
+      }
+    },
+    cancel() {
+      void reader.cancel();
+    },
+  });
+}
