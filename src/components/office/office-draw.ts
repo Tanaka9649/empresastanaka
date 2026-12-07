@@ -19,7 +19,7 @@ function areaOf(x: number, y: number): Area {
 }
 
 /** Tapetes azul-marinho sob as mesas das salas (estilo do escritório de referência) */
-const RUGS = CHARACTERS.filter((c) => !c.wanderer && !c.fixed).map((c) => ({ x1: c.desk.x - 2, y1: c.desk.y, x2: c.desk.x + 1, y2: c.desk.y + 1 }));
+const RUGS = CHARACTERS.filter((c) => !c.wanderer && !c.fixed).map((c) => ({ x1: c.desk.x - 2, y1: c.desk.y, x2: c.desk.x, y2: c.desk.y + 1 }));
 function rugAt(x: number, y: number) {
   return RUGS.find((r) => x >= r.x1 && x <= r.x2 && y >= r.y1 && y <= r.y2);
 }
@@ -215,7 +215,7 @@ export function drawMap(ctx: Ctx, map: Tile[][], now = 0) {
           px(ctx, "#f472b6", sx, Y + 3, sw, 2);
           for (let i = 0; i < 4; i++) px(ctx, "#312e81", X + i * 4 + 1, Y + 6 - (i % 2), 3, 4 + (i % 2));
           const carX = ((now / 40) % (TILE * 3)) - TILE;
-          const cx = X + carX - (x - 23) * TILE;
+          const cx = X + carX - (x - 19) * TILE;
           if (cx > X - 4 && cx < X + TILE) px(ctx, "#facc15", Math.max(X, cx), Y + 8, 4, 2);
           if (left) {
             px(ctx, "#1f2937", X + 5, Y + 13, 8, 2);
