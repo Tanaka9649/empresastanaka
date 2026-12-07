@@ -24,6 +24,8 @@ test("solar: etapas aprovadas e otimização em Orçamento enviado", () => {
   assert.equal(findStage(t, t.optimizedStage)?.metaEvent, "Orcamento enviado");
   assert.equal(findStage(t, "pre_orcamento"), undefined);
   assert.equal(t.lostReasons.length, 7);
+  assert.equal(t.clientCanMove, false);
+  assert.equal(CRM_TEMPLATES.estetica.clientCanMove, true);
 });
 
 test("mensagem do WhatsApp", () => {

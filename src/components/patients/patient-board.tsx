@@ -54,9 +54,9 @@ async function post(url: string, body: unknown) {
   return j;
 }
 
-type BoardProps = { stages: BoardStage[]; leads: BoardLead[]; lostReasons: readonly string[]; notesPlaceholder: string };
+type BoardProps = { stages: BoardStage[]; leads: BoardLead[]; lostReasons: readonly string[]; notesPlaceholder: string; readOnly?: boolean };
 
-export function PatientBoard({ stages, leads, lostReasons, notesPlaceholder }: BoardProps) {
+export function PatientBoard({ stages, leads, lostReasons, notesPlaceholder, readOnly }: BoardProps) {
   const router = useRouter();
   const [open, setOpen] = useState<BoardLead | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
@@ -84,6 +84,7 @@ export function PatientBoard({ stages, leads, lostReasons, notesPlaceholder }: B
   return (
     <>
       <KanbanBoard
+        readOnly={readOnly}
         columns={stages.map((s) => ({
           id: s.id,
           title: s.label,

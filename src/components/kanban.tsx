@@ -16,6 +16,8 @@ type Props<T extends { id: string }> = {
   onMove: (columnId: string, orderedIds: string[], movedId: string, fromColumn: string) => Promise<boolean | void>;
   headerExtra?: (columnId: string, items: T[]) => React.ReactNode;
   emptyText?: string;
+  /** Sem arrastar: os cards só abrem */
+  readOnly?: boolean;
 };
 
 /** Kanban com arrastar e soltar (HTML5), atualização otimista e persistência via server action */
@@ -28,6 +30,7 @@ export function KanbanBoard<T extends { id: string }>({
   onMove,
   headerExtra,
   emptyText = "Arraste cards para cá",
+  readOnly = false,
 }: Props<T>) {
   const group = (list: T[]) => {
     const g: Record<string, T[]> = Object.fromEntries(columns.map((c) => [c.id, []]));
@@ -137,7 +140,7 @@ export function KanbanBoard<T extends { id: string }>({
                     {over?.col === col.id && over.index === idx && dragId !== item.id && <div className="mb-2 h-1 rounded bg-brand" />}
                     <article
                       data-card
-                      draggable
+                      draggable={!readOnly}
                       tabIndex={0}
                       role="button"
                       onDragStart={(e) => {
@@ -161,7 +164,8 @@ export function KanbanBoard<T extends { id: string }>({
                         if (e.key === "Enter") onCardOpen?.(item);
                       }}
                       className={cn(
-                        "cursor-grab rounded-md border border-border bg-card p-3 shadow-sm transition hover:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing",
+                        "rounded-md border border-border bg-card p-3 shadow-sm transition hover:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        readOnly ? "cursor-pointer" : "cursor-grab active:cursor-grabbing",
                         dragId === item.id && "opacity-40",
                       )}
                     >

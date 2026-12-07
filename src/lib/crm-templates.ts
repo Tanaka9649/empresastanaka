@@ -13,6 +13,8 @@ export type CrmTemplate = {
   /** Mensagem pronta do WhatsApp; aceita {nome} e {cliente}. null = abre a conversa sem texto */
   defaultWaMessage: string | null;
   notesPlaceholder: string;
+  /** O login do cliente (/portal) pode mover os cards? Se não, só o dono move */
+  clientCanMove: boolean;
   /** Valores antigos da coluna status → etapas atuais */
   legacy: Record<string, string>;
 };
@@ -38,6 +40,7 @@ export const CRM_TEMPLATES: Record<CrmTemplate["id"], CrmTemplate> = {
     defaultWaMessage:
       "Olá, {nome}! Aqui é {cliente} 😊 Vi que você se interessou pela rinomodelação. Se quiser, me manda uma foto do seu nariz de frente e de perfil que eu já te passo um pré-orçamento, e depois agendamos sua avaliação.",
     notesPlaceholder: "Ex.: mandou fotos, pré-orçamento R$ …, avaliação dia …",
+    clientCanMove: true,
     legacy: { contatado: "em_contato", agendado: "avaliacao_agendada", fechado: "fechou" },
   },
   solar: {
@@ -54,6 +57,7 @@ export const CRM_TEMPLATES: Record<CrmTemplate["id"], CrmTemplate> = {
     lostReasons: ["Preço", "Não respondeu", "Financiamento não aprovado", "Telhado ou local inviável", "Fechou com concorrente", "Fora da área", "Outro"],
     defaultWaMessage: null,
     notesPlaceholder: "Ex.: conta de luz R$ …, orçamento R$ …, visita dia …",
+    clientCanMove: false,
     legacy: { contatado: "em_contato", fechado: "fechou" },
   },
 };

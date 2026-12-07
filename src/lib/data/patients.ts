@@ -88,6 +88,7 @@ export async function movePatientLead(opts: {
   const template = getCrmTemplate(client?.crmTemplate);
   const def = findStage(template, opts.stage);
   if (!def) throw new PatientError("Etapa inválida");
+  if (opts.scopeClientId && !template.clientCanMove) throw new PatientError("Este acesso não muda a etapa dos leads");
 
   const from = normalizeStage(template, lead.status);
   const history = [...(lead.stageHistory ?? [])];

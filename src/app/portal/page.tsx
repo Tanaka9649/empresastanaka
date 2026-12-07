@@ -28,7 +28,7 @@ export default async function PortalPage() {
         <div>
           <h1 className="text-base font-semibold">{client.name}</h1>
           <p className="text-xs text-muted-foreground">
-            {leads.length} lead(s) · {open} em aberto · arraste os cards para mudar a etapa
+            {leads.length} lead(s) · {open} em aberto · {template.clientCanMove ? "arraste os cards para mudar a etapa" : "toque no card para ver os detalhes"}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -41,7 +41,7 @@ export default async function PortalPage() {
         </div>
       </header>
       <main className="p-4 md:p-6">
-        <PatientBoard stages={stages} leads={leads} lostReasons={template.lostReasons} notesPlaceholder={template.notesPlaceholder} />
+        <PatientBoard stages={stages} leads={leads} lostReasons={template.lostReasons} notesPlaceholder={template.notesPlaceholder} readOnly={!template.clientCanMove} />
       </main>
     </div>
   );
