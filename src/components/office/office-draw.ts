@@ -19,7 +19,7 @@ function areaOf(x: number, y: number): Area {
 }
 
 /** Tapetes azul-marinho sob as mesas das salas (estilo do escritório de referência) */
-const RUGS = CHARACTERS.filter((c) => !c.wanderer && !c.fixed).map((c) => ({ x1: c.desk.x - 2, y1: c.desk.y, x2: c.desk.x + 1, y2: c.desk.y + 2 }));
+const RUGS = CHARACTERS.filter((c) => !c.wanderer && !c.fixed).map((c) => ({ x1: c.desk.x - 2, y1: c.desk.y, x2: c.desk.x + 1, y2: c.desk.y + 1 }));
 function rugAt(x: number, y: number) {
   return RUGS.find((r) => x >= r.x1 && x <= r.x2 && y >= r.y1 && y <= r.y2);
 }
@@ -201,7 +201,7 @@ export function drawMap(ctx: Ctx, map: Tile[][], now = 0) {
           px(ctx, "#f472b6", sx, Y + 3, sw, 2);
           for (let i = 0; i < 4; i++) px(ctx, "#312e81", X + i * 4 + 1, Y + 6 - (i % 2), 3, 4 + (i % 2));
           const carX = ((now / 40) % (TILE * 3)) - TILE;
-          const cx = X + carX - (x - 28) * TILE;
+          const cx = X + carX - (x - 23) * TILE;
           if (cx > X - 4 && cx < X + TILE) px(ctx, "#facc15", Math.max(X, cx), Y + 8, 4, 2);
           if (left) {
             px(ctx, "#1f2937", X + 5, Y + 13, 8, 2);
@@ -236,103 +236,158 @@ export function drawMap(ctx: Ctx, map: Tile[][], now = 0) {
 
 export type Dir = "down" | "up" | "left" | "right";
 
-/** Personagem com os pés na base do tile (x,y em pixels lógicos) */
+/** Escurece/clareia uma cor hex */
+function tone(hex: string, amt: number) {
+  const m = hex.replace("#", "");
+  if (m.length !== 6) return hex;
+  const c = [0, 2, 4].map((k) => parseInt(m.slice(k, k + 2), 16));
+  const f = (v: number) => Math.max(0, Math.min(255, Math.round(amt < 0 ? v * (1 + amt) : v + (255 - v) * amt)));
+  return "#" + c.map((v) => f(v).toString(16).padStart(2, "0")).join("");
+}
+
+/** Personagem estilo chibi (cabeça grande, contorno escuro, sombreado). Pés na base do tile. */
 export function drawChar(ctx: Ctx, look: Look, x: number, y: number, dir: Dir, frame: number, bob = 0, sitting = false) {
   const X = Math.round(x);
-  const Y = Math.round(y - 6 + bob + (sitting ? 2 : 0));
-  ctx.fillStyle = "rgba(0,0,0,0.2)";
+  const Y = Math.round(y - 8 + bob + (sitting ? 2 : 0));
+  const O = "#1b1420"; // contorno
+  ctx.fillStyle = "rgba(0,0,0,0.25)";
   ctx.beginPath();
-  ctx.ellipse(X + 8, Math.round(y) + 15, 5, 2, 0, 0, Math.PI * 2);
+  ctx.ellipse(X + 8, Math.round(y) + 15, 6, 2, 0, 0, Math.PI * 2);
   ctx.fill();
-  const outline = "rgba(20,14,24,0.55)";
-  // pernas
   const step = frame % 2 === 1;
+  const skinD = tone(look.skin, -0.18);
+  const shirtD = tone(look.shirt, -0.28);
+  const shirtL = tone(look.shirt, 0.18);
+  const pantsD = tone(look.pants, -0.3);
+  const hairL = tone(look.hair, 0.28);
+  const hairD = tone(look.hair, -0.25);
+
+  // pernas e sapatos
   if (sitting) {
-    px(ctx, look.pants, X + 4, Y + 16, 8, 2);
-    px(ctx, look.pants, X + 5, Y + 18, 2, 1);
-    px(ctx, look.pants, X + 9, Y + 18, 2, 1);
-    px(ctx, "#1f1a17", X + 5, Y + 19, 2, 1);
-    px(ctx, "#1f1a17", X + 9, Y + 19, 2, 1);
+    px(ctx, O, X + 3, Y + 19, 10, 3);
+    px(ctx, look.pants, X + 4, Y + 19, 8, 2);
+    px(ctx, "#111", X + 4, Y + 21, 3, 1);
+    px(ctx, "#111", X + 9, Y + 21, 3, 1);
   } else {
-    px(ctx, look.pants, X + 5, Y + 16, 2, step ? 3 : 4);
-    px(ctx, look.pants, X + 9, Y + 16, 2, step ? 4 : 3);
-    px(ctx, "#1f1a17", X + 5, Y + (step ? 19 : 20), 2, 1);
-    px(ctx, "#1f1a17", X + 9, Y + (step ? 20 : 19), 2, 1);
+    const l = step ? 1 : 0;
+    px(ctx, O, X + 4, Y + 18, 8, 5);
+    px(ctx, look.pants, X + 5, Y + 18, 3, 3 + (1 - l));
+    px(ctx, pantsD, X + 8, Y + 18, 3, 3 + l);
+    px(ctx, "#121015", X + 4, Y + 21 + (1 - l) - 1 + 1, 4, 1);
+    px(ctx, "#121015", X + 8, Y + 21 + l, 4, 1);
   }
-  // corpo com contorno
-  px(ctx, outline, X + 3, Y + 10, 10, 7);
-  px(ctx, look.shirt, X + 4, Y + 10, 8, 7);
-  px(ctx, "rgba(255,255,255,0.12)", X + 4, Y + 10, 8, 1);
-  px(ctx, "rgba(0,0,0,0.15)", X + 4, Y + 16, 8, 1);
-  const arm = step ? 1 : 0;
-  if (dir !== "left") px(ctx, look.skin, X + 12, Y + 11 + arm, 2, 4);
-  if (dir !== "right") px(ctx, look.skin, X + 2, Y + 11 + (1 - arm), 2, 4);
-  px(ctx, look.shirt, X + 12, Y + 10, 2, 2);
-  px(ctx, look.shirt, X + 2, Y + 10, 2, 2);
-  // cabeça com contorno
-  px(ctx, outline, X + 3, Y + 3, 10, 7);
-  px(ctx, look.skin, X + 4, Y + 3, 8, 7);
-  px(ctx, "rgba(0,0,0,0.08)", X + 4, Y + 9, 8, 1);
+  // tronco
+  px(ctx, O, X + 2, Y + 12, 12, 8);
+  px(ctx, look.shirt, X + 3, Y + 12, 10, 7);
+  px(ctx, shirtL, X + 3, Y + 12, 10, 1);
+  px(ctx, shirtD, X + 3, Y + 17, 10, 2);
+  if (dir === "down") {
+    px(ctx, "#f4f1ea", X + 7, Y + 12, 2, 2); // gola
+    px(ctx, shirtD, X + 8, Y + 14, 1, 3);
+  }
+  // braços
+  const a = step ? 1 : 0;
+  if (dir !== "left") {
+    px(ctx, O, X + 13, Y + 12 + a, 2, 6);
+    px(ctx, shirtD, X + 13, Y + 12 + a, 1, 4);
+    px(ctx, look.skin, X + 13, Y + 16 + a, 1, 2);
+  }
+  if (dir !== "right") {
+    px(ctx, O, X + 1, Y + 13 - a, 2, 6);
+    px(ctx, shirtD, X + 2, Y + 13 - a, 1, 4);
+    px(ctx, look.skin, X + 2, Y + 17 - a, 1, 2);
+  }
+  // cabeça grande
+  px(ctx, O, X + 2, Y + 1, 12, 12);
+  px(ctx, O, X + 1, Y + 3, 14, 8);
+  px(ctx, look.skin, X + 2, Y + 2, 12, 10);
+  px(ctx, skinD, X + 2, Y + 10, 12, 2);
+  if (dir === "left") px(ctx, skinD, X + 12, Y + 3, 2, 8);
+  if (dir === "right") px(ctx, skinD, X + 2, Y + 3, 2, 8);
+
+  // cabelo
   const h = look.hair;
+  const top = () => {
+    px(ctx, O, X + 2, Y, 12, 2);
+    px(ctx, h, X + 2, Y + 1, 12, 4);
+    px(ctx, hairL, X + 4, Y + 1, 5, 1);
+    px(ctx, hairD, X + 2, Y + 4, 12, 1);
+  };
+  const back = (len: number) => px(ctx, h, X + 2, Y + 1, 12, len);
   switch (look.hairStyle) {
     case "careca":
-      px(ctx, "rgba(255,255,255,0.3)", X + 6, Y + 3, 3, 1);
-      px(ctx, h, X + 3, Y + 4, 1, 4);
-      px(ctx, h, X + 12, Y + 4, 1, 4);
-      if (dir === "up") px(ctx, h, X + 4, Y + 6, 8, 3);
+      px(ctx, "rgba(255,255,255,0.35)", X + 5, Y + 2, 4, 1);
+      px(ctx, h, X + 1, Y + 5, 2, 4);
+      px(ctx, h, X + 13, Y + 5, 2, 4);
+      if (dir === "up") px(ctx, h, X + 2, Y + 7, 12, 3);
       break;
     case "curto":
-      px(ctx, h, X + 4, Y + 2, 8, 3);
-      px(ctx, h, X + 3, Y + 3, 1, 3);
-      px(ctx, h, X + 12, Y + 3, 1, 3);
-      if (dir === "up") px(ctx, h, X + 4, Y + 2, 8, 6);
+      top();
+      px(ctx, h, X + 1, Y + 3, 2, 4);
+      px(ctx, h, X + 13, Y + 3, 2, 4);
+      if (dir === "up") back(9);
       break;
     case "cacheado":
-      px(ctx, h, X + 3, Y + 1, 10, 4);
-      px(ctx, h, X + 2, Y + 3, 2, 4);
-      px(ctx, h, X + 12, Y + 3, 2, 4);
-      if (dir === "up") px(ctx, h, X + 3, Y + 1, 10, 8);
+      px(ctx, O, X + 1, Y - 1, 14, 3);
+      px(ctx, h, X + 1, Y, 14, 5);
+      for (let k = 0; k < 6; k++) px(ctx, hairL, X + 2 + k * 2, Y + (k % 2), 1, 1);
+      px(ctx, h, X, Y + 3, 3, 5);
+      px(ctx, h, X + 13, Y + 3, 3, 5);
+      if (dir === "up") back(10);
       break;
     case "longo":
-      px(ctx, h, X + 3, Y + 2, 10, 3);
-      px(ctx, h, X + 2, Y + 4, 2, 9);
-      px(ctx, h, X + 12, Y + 4, 2, 9);
-      if (dir === "up") px(ctx, h, X + 3, Y + 2, 10, 11);
+      top();
+      px(ctx, O, X, Y + 3, 3, 13);
+      px(ctx, O, X + 13, Y + 3, 3, 13);
+      px(ctx, h, X + 1, Y + 3, 2, 12);
+      px(ctx, h, X + 13, Y + 3, 2, 12);
+      px(ctx, hairD, X + 1, Y + 13, 2, 2);
+      px(ctx, hairD, X + 13, Y + 13, 2, 2);
+      if (dir === "up") back(14);
       break;
     case "coque":
-      px(ctx, h, X + 4, Y + 2, 8, 3);
-      px(ctx, h, X + 6, Y, 4, 2);
-      if (dir === "up") px(ctx, h, X + 4, Y + 2, 8, 6);
+      top();
+      px(ctx, O, X + 5, Y - 3, 6, 4);
+      px(ctx, h, X + 6, Y - 2, 4, 3);
+      px(ctx, hairL, X + 7, Y - 2, 1, 1);
+      if (dir === "up") back(9);
       break;
     case "rabo":
-      px(ctx, h, X + 4, Y + 2, 8, 3);
-      if (dir === "left") px(ctx, h, X + 11, Y + 4, 2, 6);
-      else if (dir === "right") px(ctx, h, X + 3, Y + 4, 2, 6);
-      else px(ctx, h, X + 7, Y + 9, 2, 4);
-      if (dir === "up") px(ctx, h, X + 4, Y + 2, 8, 6);
+      top();
+      if (dir === "left") px(ctx, h, X + 13, Y + 4, 2, 8);
+      else if (dir === "right") px(ctx, h, X + 1, Y + 4, 2, 8);
+      else if (dir === "up") {
+        back(9);
+        px(ctx, h, X + 7, Y + 9, 2, 6);
+      }
       break;
   }
-  if (dir !== "up") {
-    const eye = "#1f1a17";
-    if (dir === "down") {
-      px(ctx, eye, X + 6, Y + 6, 1, 1);
-      px(ctx, eye, X + 9, Y + 6, 1, 1);
-      px(ctx, "rgba(190,80,80,0.35)", X + 5, Y + 7, 1, 1);
-      px(ctx, "rgba(190,80,80,0.35)", X + 10, Y + 7, 1, 1);
-      px(ctx, "rgba(120,50,50,0.6)", X + 7, Y + 8, 2, 1);
-      if (look.glasses) {
-        px(ctx, "#111827", X + 5, Y + 5, 3, 1);
-        px(ctx, "#111827", X + 8, Y + 5, 3, 1);
-        px(ctx, "#111827", X + 5, Y + 7, 3, 1);
-        px(ctx, "#111827", X + 8, Y + 7, 3, 1);
-      }
-    } else {
-      const ex = dir === "left" ? X + 5 : X + 10;
-      px(ctx, eye, ex, Y + 6, 1, 1);
-      if (look.glasses) {
-        px(ctx, "#111827", ex - 1, Y + 5, 3, 1);
-        px(ctx, "#111827", ex - 1, Y + 7, 3, 1);
-      }
+
+  // rosto
+  if (dir === "down") {
+    px(ctx, "#1a1418", X + 5, Y + 6, 2, 2);
+    px(ctx, "#1a1418", X + 9, Y + 6, 2, 2);
+    px(ctx, "#ffffff", X + 5, Y + 6, 1, 1);
+    px(ctx, "#ffffff", X + 9, Y + 6, 1, 1);
+    px(ctx, "rgba(230,110,110,0.45)", X + 3, Y + 8, 2, 1);
+    px(ctx, "rgba(230,110,110,0.45)", X + 11, Y + 8, 2, 1);
+    px(ctx, tone(look.skin, -0.45), X + 7, Y + 9, 2, 1);
+    if (look.glasses) {
+      px(ctx, "#111827", X + 4, Y + 5, 4, 1);
+      px(ctx, "#111827", X + 8, Y + 5, 4, 1);
+      px(ctx, "#111827", X + 4, Y + 8, 4, 1);
+      px(ctx, "#111827", X + 8, Y + 8, 4, 1);
+      px(ctx, "#111827", X + 4, Y + 5, 1, 4);
+      px(ctx, "#111827", X + 11, Y + 5, 1, 4);
+    }
+  } else if (dir !== "up") {
+    const ex = dir === "left" ? X + 4 : X + 10;
+    px(ctx, "#1a1418", ex, Y + 6, 2, 2);
+    px(ctx, "#ffffff", dir === "left" ? ex : ex + 1, Y + 6, 1, 1);
+    px(ctx, "rgba(230,110,110,0.45)", dir === "left" ? X + 4 : X + 10, Y + 9, 2, 1);
+    if (look.glasses) {
+      px(ctx, "#111827", ex - 1, Y + 5, 4, 1);
+      px(ctx, "#111827", ex - 1, Y + 8, 4, 1);
     }
   }
 }

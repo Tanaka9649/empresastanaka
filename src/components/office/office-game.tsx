@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Gamepad2, Megaphone, MonitorPlay, Palette, Users, ZoomIn, ZoomOut } from "lucide-react";
+import { Megaphone, MonitorPlay, Palette, Users, ZoomIn, ZoomOut } from "lucide-react";
 import { MeetingPanel } from "./meeting-panel";
 import {
   CHARACTERS,
@@ -90,7 +90,7 @@ function randomWanderTarget(): P {
     const p = { x: a.x1 + Math.floor(Math.random() * (a.x2 - a.x1 + 1)), y: a.y1 + Math.floor(Math.random() * (a.y2 - a.y1 + 1)) };
     if (walkable(p.x, p.y)) return p;
   }
-  return { x: 15, y: 8 };
+  return { x: 12, y: 7 };
 }
 
 type Looks = Record<string, Look>;
@@ -127,7 +127,6 @@ export function OfficeGame() {
   const camRef = useRef<P>({ x: (COLS * TILE) / 2, y: (ROWS * TILE) / 2 });
   const wanderAtRef = useRef(0);
 
-  const [control, setControl] = useState(false);
   const [meeting, setMeeting] = useState<MeetingState>("livre");
   const [handsFree, setHandsFree] = useState(false);
   const handsFreeRef = useRef(false);
@@ -160,7 +159,7 @@ export function OfficeGame() {
       setMeet("reunindo");
       for (const e of entsRef.current) {
         const def = CHARACTERS.find((c) => c.id === e.id)!;
-        if (e.id === PLAYER_ID || def.wanderer || def.fixed) continue;
+        if (def.wanderer || def.fixed) continue;
         e.lazer = null;
         e.path = bfs(e.tile, def.seat);
       }
@@ -173,7 +172,7 @@ export function OfficeGame() {
     setMeet("voltando");
     for (const e of entsRef.current) {
       const def = CHARACTERS.find((c) => c.id === e.id)!;
-      if (e.id === PLAYER_ID || def.wanderer || def.fixed) continue;
+      if (def.wanderer || def.fixed) continue;
       e.path = bfs(e.tile, def.desk);
     }
   }, [say, setMeet]);
@@ -217,7 +216,6 @@ export function OfficeGame() {
       if (!controlRef.current) return;
       if (e.key === "Escape") {
         controlRef.current = false;
-        setControl(false);
         keysRef.current.clear();
         return;
       }
@@ -372,7 +370,7 @@ export function OfficeGame() {
       }
       const agents = entsRef.current.filter((e) => e.id !== PLAYER_ID && !isNpc(e.id));
       if (meetingRef.current === "reunindo" && agents.every((a) => a.path.length === 0)) {
-        for (const a of agents) a.dir = a.pos.x < 27 ? "right" : a.pos.x > 33 ? "left" : a.pos.y < 12 ? "down" : "up";
+        for (const a of agents) a.dir = a.pos.x < 23 ? "right" : a.pos.x > 27 ? "left" : a.pos.y < 10 ? "down" : "up";
         setMeet("em_reuniao");
         say("ceo", "Estamos todos aqui, Tanaka. Pode conduzir quando quiser.", 6000);
       }
@@ -426,8 +424,8 @@ export function OfficeGame() {
       const players = entsRef.current.filter((e) => e.lazer && LOUNGE_SPOTS[e.lazer.spot].act === "ping" && e.path.length === 0);
       if (players.length === 2) {
         const t = (Math.sin(now / 260) + 1) / 2;
-        const by = 18 * TILE + 12 + t * (3 * TILE - 14);
-        const bx = 35 * TILE + 8 + Math.sin(now / 130) * 3;
+        const by = 14 * TILE + 12 + t * (3 * TILE - 14);
+        const bx = 29 * TILE + 8 + Math.sin(now / 130) * 3;
         ctx.fillStyle = "#fb923c";
         ctx.fillRect(Math.round(bx), Math.round(by - Math.abs(Math.sin(now / 130)) * 4), 2, 2);
       }
@@ -440,10 +438,10 @@ export function OfficeGame() {
         drawTag(ctx, r.label, p.x, p.y, { tone: "room", size: tagSize - 2 });
       }
       for (const [label, wx, wy] of [
-        ["Sala de reunião", 30.5 * TILE, 15 * TILE + 4],
-        ["Sala de descanso", 26 * TILE, 22 * TILE + 4],
-        ["Recepção PIER7", 14 * TILE, 21 * TILE + 4],
-        ["Copa", 4 * TILE, 17 * TILE + 2],
+        ["Sala de reunião", 25.5 * TILE, 12 * TILE + 4],
+        ["Sala de descanso", 21.5 * TILE, 18 * TILE + 4],
+        ["Recepção PIER7", 12 * TILE, 18 * TILE + 4],
+        ["Copa", 3.5 * TILE, 15 * TILE + 2],
       ] as const) {
         const p = toScreen(wx, wy);
         drawTag(ctx, label, p.x, p.y, { tone: "room", size: tagSize - 2 });
@@ -475,24 +473,6 @@ export function OfficeGame() {
     return () => cancelAnimationFrame(raf);
   }, [callMeeting, say, setMeet]);
 
-  const toggleControl = () => {
-    const v = !controlRef.current;
-    controlRef.current = v;
-    setControl(v);
-    keysRef.current.clear();
-    if (v) canvasRef.current?.focus();
-  };
-
-  // Botões de direção (toque)
-  const press = (k: string, on: boolean) => {
-    if (!controlRef.current) {
-      controlRef.current = true;
-      setControl(true);
-    }
-    if (on) keysRef.current.add(k);
-    else keysRef.current.delete(k);
-  };
-
   const saveLooks = () => {
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify({ looks: looksRef.current, names: namesRef.current }));
@@ -516,9 +496,6 @@ export function OfficeGame() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-2 shadow-sm">
-        <ToolBtn onClick={toggleControl} active={control} tone="brand" icon={<Gamepad2 className="h-4 w-4" />}>
-          {control ? "Controlando · Esc solta" : "Controlar personagem"}
-        </ToolBtn>
         {meeting === "em_reuniao" || meeting === "reunindo" ? (
           <ToolBtn onClick={endMeeting} tone="danger" icon={<Users className="h-4 w-4" />}>
             Encerrar reunião
@@ -557,9 +534,6 @@ export function OfficeGame() {
         <canvas
           ref={canvasRef}
           tabIndex={0}
-          onClick={() => {
-            if (!controlRef.current) toggleControl();
-          }}
           className="block w-full outline-none"
           style={{ imageRendering: "pixelated", aspectRatio: `${VIEW_W} / ${VIEW_H}` }}
           aria-label="Escritório 2D dos agentes"
@@ -593,16 +567,8 @@ export function OfficeGame() {
 
       <div className="flex items-center justify-between gap-4">
         <p className="text-xs text-muted-foreground">
-          Setas ou WASD para andar · roda do mouse ou +/− para zoom (com zoom, a câmera segue você). Entre na <strong>sala de reunião</strong> para começar a reunião diária.
+          Roda do mouse ou +/− para zoom. Clique em <strong>Bruno, reúne todo mundo</strong> (ou fale) e você vai direto para a sala de reunião com o time.
         </p>
-        <div className="grid grid-cols-3 gap-1 md:hidden" aria-label="Direcional">
-          <span />
-          <DBtn onDown={() => press("arrowup", true)} onUp={() => press("arrowup", false)} icon={<ArrowUp className="h-4 w-4" />} />
-          <span />
-          <DBtn onDown={() => press("arrowleft", true)} onUp={() => press("arrowleft", false)} icon={<ArrowLeft className="h-4 w-4" />} />
-          <DBtn onDown={() => press("arrowdown", true)} onUp={() => press("arrowdown", false)} icon={<ArrowDown className="h-4 w-4" />} />
-          <DBtn onDown={() => press("arrowright", true)} onUp={() => press("arrowright", false)} icon={<ArrowRight className="h-4 w-4" />} />
-        </div>
       </div>
 
       {editing && (
@@ -671,19 +637,6 @@ function ToolBtn({
   );
 }
 
-function DBtn({ onDown, onUp, icon }: { onDown: () => void; onUp: () => void; icon: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      onPointerDown={onDown}
-      onPointerUp={onUp}
-      onPointerLeave={onUp}
-      className="flex h-9 w-9 items-center justify-center rounded-md border border-border bg-card active:bg-muted"
-    >
-      {icon}
-    </button>
-  );
-}
 
 function Swatches({ colors, value, onPick }: { colors: string[]; value: string; onPick: (c: string) => void }) {
   return (

@@ -1,8 +1,8 @@
 /* Escritório 2D da PIER7: mapa, personagens e aparência padrão */
 
 export const TILE = 16;
-export const COLS = 38;
-export const ROWS = 24;
+export const COLS = 32;
+export const ROWS = 20;
 
 export type Tile =
   | "wall"
@@ -57,13 +57,13 @@ export const PLAYER_ID = "tanaka";
 
 export type Room = { id: string; label: string; x1: number; y1: number; x2: number; y2: number; door: { x: number; y: number } };
 export const ROOMS: Room[] = [
-  { id: "tanaka", label: "Sala do Tanaka", x1: 1, y1: 1, x2: 5, y2: 5, door: { x: 3, y: 6 } },
-  { id: "ceo", label: "Sala do Bruno", x1: 7, y1: 1, x2: 11, y2: 5, door: { x: 9, y: 6 } },
-  { id: "trafego", label: "Sala do Eric", x1: 13, y1: 1, x2: 17, y2: 5, door: { x: 15, y: 6 } },
-  { id: "criativo", label: "Sala do Luiz", x1: 19, y1: 1, x2: 23, y2: 5, door: { x: 21, y: 6 } },
-  { id: "social", label: "Sala do Anderson", x1: 25, y1: 1, x2: 29, y2: 5, door: { x: 27, y: 6 } },
-  { id: "sdr", label: "Sala da Isabela", x1: 31, y1: 1, x2: 36, y2: 5, door: { x: 33, y: 6 } },
-  { id: "agenda", label: "Sala da Letícia", x1: 1, y1: 10, x2: 6, y2: 14, door: { x: 7, y: 12 } },
+  { id: "tanaka", label: "Sala do Tanaka", x1: 1, y1: 1, x2: 4, y2: 4, door: { x: 2, y: 5 } },
+  { id: "ceo", label: "Sala do Bruno", x1: 6, y1: 1, x2: 9, y2: 4, door: { x: 7, y: 5 } },
+  { id: "trafego", label: "Sala do Eric", x1: 11, y1: 1, x2: 14, y2: 4, door: { x: 12, y: 5 } },
+  { id: "criativo", label: "Sala do Luiz", x1: 16, y1: 1, x2: 19, y2: 4, door: { x: 17, y: 5 } },
+  { id: "social", label: "Sala do Anderson", x1: 21, y1: 1, x2: 24, y2: 4, door: { x: 22, y: 5 } },
+  { id: "sdr", label: "Sala da Isabela", x1: 26, y1: 1, x2: 30, y2: 4, door: { x: 27, y: 5 } },
+  { id: "agenda", label: "Sala da Letícia", x1: 1, y1: 9, x2: 5, y2: 12, door: { x: 6, y: 10 } },
 ];
 
 export const CHARACTERS: CharDef[] = [
@@ -72,8 +72,8 @@ export const CHARACTERS: CharDef[] = [
     name: "Tanaka",
     role: "Você",
     voice: "m",
-    desk: { x: 4, y: 3 },
-    seat: { x: 34, y: 12 },
+    desk: { x: 3, y: 3 },
+    seat: { x: 28, y: 10 },
     look: { skin: SKINS[1], hair: HAIRS[0], hairStyle: "curto", shirt: CLOTHES[4], pants: CLOTHES[8], glasses: false },
   },
   {
@@ -81,8 +81,8 @@ export const CHARACTERS: CharDef[] = [
     name: "Bruno",
     role: "CEO",
     voice: "m",
-    desk: { x: 10, y: 3 },
-    seat: { x: 26, y: 12 },
+    desk: { x: 8, y: 3 },
+    seat: { x: 22, y: 10 },
     look: { skin: SKINS[2], hair: HAIRS[0], hairStyle: "curto", shirt: CLOTHES[0], pants: CLOTHES[4], glasses: true },
   },
   {
@@ -90,8 +90,8 @@ export const CHARACTERS: CharDef[] = [
     name: "Eric",
     role: "Tráfego",
     voice: "m",
-    desk: { x: 16, y: 3 },
-    seat: { x: 28, y: 11 },
+    desk: { x: 13, y: 3 },
+    seat: { x: 24, y: 9 },
     look: { skin: SKINS[0], hair: HAIRS[2], hairStyle: "curto", shirt: CLOTHES[1], pants: CLOTHES[4], glasses: false },
   },
   {
@@ -99,8 +99,8 @@ export const CHARACTERS: CharDef[] = [
     name: "Luiz",
     role: "Criativo",
     voice: "m",
-    desk: { x: 22, y: 3 },
-    seat: { x: 30, y: 11 },
+    desk: { x: 18, y: 3 },
+    seat: { x: 26, y: 9 },
     look: { skin: SKINS[3], hair: HAIRS[0], hairStyle: "cacheado", shirt: CLOTHES[2], pants: CLOTHES[8], glasses: false },
   },
   {
@@ -108,8 +108,8 @@ export const CHARACTERS: CharDef[] = [
     name: "Anderson",
     role: "Social",
     voice: "m",
-    desk: { x: 28, y: 3 },
-    seat: { x: 32, y: 11 },
+    desk: { x: 23, y: 3 },
+    seat: { x: 22, y: 11 },
     look: { skin: SKINS[1], hair: HAIRS[1], hairStyle: "curto", shirt: CLOTHES[9], pants: CLOTHES[4], glasses: true },
   },
   {
@@ -117,8 +117,8 @@ export const CHARACTERS: CharDef[] = [
     name: "Isabela",
     role: "SDR",
     voice: "f",
-    desk: { x: 34, y: 3 },
-    seat: { x: 28, y: 14 },
+    desk: { x: 28, y: 3 },
+    seat: { x: 24, y: 12 },
     look: { skin: SKINS[2], hair: HAIRS[1], hairStyle: "longo", shirt: CLOTHES[7], pants: CLOTHES[4], glasses: false },
   },
   {
@@ -126,8 +126,8 @@ export const CHARACTERS: CharDef[] = [
     name: "Letícia",
     role: "Agenda",
     voice: "f",
-    desk: { x: 4, y: 12 },
-    seat: { x: 30, y: 14 },
+    desk: { x: 3, y: 11 },
+    seat: { x: 26, y: 12 },
     look: { skin: SKINS[0], hair: HAIRS[3], hairStyle: "rabo", shirt: CLOTHES[3], pants: CLOTHES[8], glasses: false },
   },
   {
@@ -135,8 +135,8 @@ export const CHARACTERS: CharDef[] = [
     name: "Dayane",
     role: "",
     voice: "f",
-    desk: { x: 15, y: 8 },
-    seat: { x: 15, y: 8 },
+    desk: { x: 12, y: 7 },
+    seat: { x: 12, y: 7 },
     wanderer: true,
     look: { skin: SKINS[1], hair: HAIRS[0], hairStyle: "longo", shirt: CLOTHES[4], pants: CLOTHES[4], glasses: false },
   },
@@ -145,31 +145,31 @@ export const CHARACTERS: CharDef[] = [
     name: "Sem Botina",
     role: "",
     voice: "m",
-    desk: { x: 18, y: 10 },
-    seat: { x: 18, y: 10 },
+    desk: { x: 13, y: 9 },
+    seat: { x: 13, y: 9 },
     fixed: true,
     look: { skin: SKINS[1], hair: HAIRS[5], hairStyle: "careca", shirt: "#8b6b4a", pants: "#3f3f46", glasses: true },
   },
 ];
 
-export const MEETING_ROOM = { x1: 24, y1: 10, x2: 36, y2: 15 };
-export const LOUNGE = { x1: 24, y1: 17, x2: 36, y2: 22 };
-export const COPA = { x1: 1, y1: 16, x2: 7, y2: 22 };
+export const MEETING_ROOM = { x1: 20, y1: 9, x2: 30, y2: 12 };
+export const LOUNGE = { x1: 20, y1: 14, x2: 30, y2: 18 };
+export const COPA = { x1: 1, y1: 14, x2: 6, y2: 18 };
 export type LoungeSpot = { x: number; y: number; dir: "up" | "down" | "left" | "right"; act: "tv" | "ping" };
 export const LOUNGE_SPOTS: LoungeSpot[] = [
-  { x: 28, y: 20, dir: "up", act: "tv" },
-  { x: 29, y: 20, dir: "up", act: "tv" },
-  { x: 30, y: 20, dir: "up", act: "tv" },
-  { x: 35, y: 18, dir: "down", act: "ping" },
-  { x: 35, y: 21, dir: "up", act: "ping" },
+  { x: 23, y: 17, dir: "up", act: "tv" },
+  { x: 24, y: 17, dir: "up", act: "tv" },
+  { x: 25, y: 17, dir: "up", act: "tv" },
+  { x: 29, y: 14, dir: "down", act: "ping" },
+  { x: 29, y: 17, dir: "up", act: "ping" },
 ];
 /** Logo no piso da recepção (em tiles) */
-export const LOGO_RUG = { x: 12, y: 13, size: 6 };
+export const LOGO_RUG = { x: 10, y: 11, size: 4 };
 /** Áreas comuns por onde a Dayane circula */
 export const WANDER_AREAS = [
-  { x1: 1, y1: 7, x2: 36, y2: 8 },
-  { x1: 9, y1: 10, x2: 22, y2: 21 },
-  { x1: 2, y1: 17, x2: 6, y2: 21 },
+  { x1: 1, y1: 6, x2: 30, y2: 7 },
+  { x1: 8, y1: 10, x2: 17, y2: 17 },
+  { x1: 2, y1: 15, x2: 5, y2: 17 },
 ];
 
 export function buildMap(): Tile[][] {
@@ -186,17 +186,17 @@ export function buildMap(): Tile[][] {
   fill(COLS - 1, 0, COLS - 1, ROWS - 1, "wall");
 
   // Corredor, recepção e copa
-  fill(1, 7, 36, 8, "hall");
-  fill(8, 9, 22, 22, "hall");
-  fill(1, 16, 7, 22, "hall");
+  fill(1, 6, 30, 7, "hall");
+  fill(7, 8, 18, 18, "hall");
+  fill(1, 14, 6, 18, "hall");
 
   // Salas individuais (uma por agente)
   for (const r of ROOMS) fill(r.x1, r.y1, r.x2, r.y2, r.id === "tanaka" ? "office" : "room");
-  fill(0, 6, COLS - 1, 6, "wall");
-  for (const x of [6, 12, 18, 24, 30]) fill(x, 0, x, 6, "wall");
-  fill(0, 9, 7, 9, "wall");
-  fill(0, 15, 7, 15, "wall");
-  fill(7, 9, 7, 15, "wall");
+  fill(0, 5, COLS - 1, 5, "wall");
+  for (const x of [5, 10, 15, 20, 25]) fill(x, 0, x, 5, "wall");
+  fill(0, 8, 6, 8, "wall");
+  fill(0, 13, 6, 13, "wall");
+  fill(6, 8, 6, 13, "wall");
   for (const r of ROOMS) set(r.door.x, r.door.y, "door");
 
   for (const c of CHARACTERS) {
@@ -206,50 +206,47 @@ export function buildMap(): Tile[][] {
   }
   for (const r of ROOMS) {
     set(r.x1, r.y1, "plant");
-    set(r.x2, r.y2, "plant");
+    set(r.x2, r.y1, "plant");
   }
-  set(1, 5, "sofa");
-  set(2, 5, "sofa");
+  set(2, 0, "board");
   set(3, 0, "board");
-  set(4, 0, "board");
 
   // Copa
-  set(1, 16, "coffee");
-  set(2, 16, "coffee");
-  set(7, 22, "plant");
+  set(1, 14, "coffee");
+  set(2, 14, "coffee");
+  set(6, 18, "plant");
 
   // Recepção: sofá de espera (o Sem Botina fica sentado no meio)
-  set(17, 10, "sofa");
-  set(19, 10, "sofa");
-  set(18, 10, "sofaseat");
-  fill(12, 20, 15, 20, "reception");
-  set(8, 10, "plant");
-  set(22, 10, "plant");
-  set(8, 22, "plant");
-  set(22, 22, "plant");
+  set(12, 9, "sofa");
+  set(14, 9, "sofa");
+  set(13, 9, "sofaseat");
+  fill(10, 17, 13, 17, "reception");
+  set(7, 9, "plant");
+  set(18, 9, "plant");
+  set(7, 18, "plant");
+  set(18, 18, "plant");
 
   // Sala de reunião
-  fill(23, 9, 23, 16, "wall");
-  fill(23, 9, COLS - 1, 9, "wall");
-  fill(23, 16, COLS - 1, 16, "wall");
-  fill(24, 10, 36, 15, "meet");
-  set(23, 12, "door");
-  fill(27, 12, 33, 13, "table");
-  set(24, 10, "plant");
-  set(36, 15, "plant");
+  fill(19, 8, 19, 13, "wall");
+  fill(19, 8, COLS - 1, 8, "wall");
+  fill(19, 13, COLS - 1, 13, "wall");
+  fill(20, 9, 30, 12, "meet");
+  set(19, 10, "door");
+  fill(23, 10, 27, 11, "table");
+  set(30, 12, "plant");
 
   // Sala de descanso
-  fill(23, 16, 23, ROWS - 1, "wall");
-  fill(24, 17, 36, 22, "lounge");
-  set(23, 19, "door");
-  set(28, 17, "tv");
-  set(29, 17, "tv");
-  set(30, 17, "tv");
-  fill(27, 22, 31, 22, "sofa");
-  set(35, 19, "pingpong");
-  set(35, 20, "pingpong");
-  set(24, 22, "plant");
-  set(36, 22, "plant");
+  fill(19, 13, 19, ROWS - 1, "wall");
+  fill(20, 14, 30, 18, "lounge");
+  set(19, 16, "door");
+  set(23, 14, "tv");
+  set(24, 14, "tv");
+  set(25, 14, "tv");
+  fill(22, 18, 26, 18, "sofa");
+  set(29, 15, "pingpong");
+  set(29, 16, "pingpong");
+  set(20, 18, "plant");
+  set(30, 18, "plant");
 
   return m;
 }
