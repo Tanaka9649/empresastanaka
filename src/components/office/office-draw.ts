@@ -33,8 +33,8 @@ function drawFloor(ctx: Ctx, a: Area, x: number, y: number) {
   if (a === "hall") {
     // mármore escuro com veios claros
     const h = hash(x, y);
-    px(ctx, h % 3 ? "#3d4047" : "#43464e", X, Y, TILE, TILE);
-    px(ctx, "#4b4f57", X + (h % 7), Y + ((h >> 3) % 9), 6, 1);
+    px(ctx, h % 3 ? "#4d5058" : "#545760", X, Y, TILE, TILE);
+    px(ctx, "#60646d", X + (h % 7), Y + ((h >> 3) % 9), 6, 1);
     px(ctx, "#565a63", X + ((h >> 5) % 9), Y + ((h >> 8) % 12) + 2, 1, 4);
     px(ctx, "#2f3238", X, Y + TILE - 1, TILE, 1);
     px(ctx, "#2f3238", X + TILE - 1, Y, 1, TILE);

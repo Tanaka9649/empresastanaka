@@ -414,6 +414,8 @@ export function OfficeGame() {
         ctx.imageSmoothingEnabled = false;
         ctx.globalAlpha = 1;
       }
+      // Iluminação sobre o cenário (personagens ficam por cima, nítidos)
+      drawLighting(ctx, now);
       const sorted = [...entsRef.current].sort((a, b) => a.pos.y - b.pos.y);
       for (const e of sorted) {
         const moving = e.path.length > 0;
@@ -430,8 +432,6 @@ export function OfficeGame() {
         ctx.fillStyle = "#fb923c";
         ctx.fillRect(Math.round(bx), Math.round(by - Math.abs(Math.sin(now / 130)) * 4), 2, 2);
       }
-      // Iluminação cinematográfica
-      drawLighting(ctx, now);
       // Textos em coordenadas de tela: nítidos e legíveis em qualquer zoom
       const toScreen = (wx: number, wy: number) => ({ x: (wx - cx) * scale + VIEW_W / 2, y: (wy - cy) * scale + VIEW_H / 2 });
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -464,9 +464,9 @@ export function OfficeGame() {
         drawBubbleS(ctx, b.text, p.x, p.y - tagSize - 18, VIEW_W);
       }
       // vinheta suave nas bordas
-      const g = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.35, VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.9);
+      const g = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.5, VIEW_W / 2, VIEW_H / 2, VIEW_H * 1.0);
       g.addColorStop(0, "rgba(0,0,0,0)");
-      g.addColorStop(1, "rgba(0,0,0,0.45)");
+      g.addColorStop(1, "rgba(0,0,0,0.22)");
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 

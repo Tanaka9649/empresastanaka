@@ -46,7 +46,7 @@ function drawBeams(ctx: Ctx, now: number) {
     const y0 = r.y1 * T;
     const h = (r.y2 - r.y1 + 1) * T;
     const g = ctx.createLinearGradient(0, y0, 0, y0 + h);
-    g.addColorStop(0, "rgba(255,225,170,0.16)");
+    g.addColorStop(0, "rgba(255,230,180,0.10)");
     g.addColorStop(1, "rgba(255,225,170,0)");
     ctx.fillStyle = g;
     ctx.beginPath();
@@ -85,7 +85,7 @@ export function drawLighting(ctx: Ctx, now: number) {
   l.setTransform(1, 0, 0, 1, 0, 0);
   l.globalCompositeOperation = "source-over";
   l.clearRect(0, 0, lm.width, lm.height);
-  l.fillStyle = "rgba(10,12,32,0.5)";
+  l.fillStyle = "rgba(20,24,48,0.2)"; // só um véu leve: o ambiente é claro, as luzes dão o acento
   l.fillRect(0, 0, lm.width, lm.height);
   l.setTransform(RES, 0, 0, RES, 0, 0);
   l.globalCompositeOperation = "destination-out";
@@ -107,17 +107,24 @@ export function drawLighting(ctx: Ctx, now: number) {
   for (const s of lights) {
     const f = s.flicker ? 0.8 + 0.2 * Math.sin(now / 70 + s.y) : 1;
     const g = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.r * 0.9);
-    g.addColorStop(0, `rgba(${s.color},${0.22 * s.power * f})`);
+    g.addColorStop(0, `rgba(${s.color},${0.13 * s.power * f})`);
     g.addColorStop(1, `rgba(${s.color},0)`);
     ctx.fillStyle = g;
     ctx.fillRect(s.x - s.r, s.y - s.r, s.r * 2, s.r * 2);
   }
 
   // 3) gradação de cor: sombras puxadas para teal, altas luzes quentes
+  // luz principal (key light) de dia entrando pelo alto à esquerda
+  const kg = ctx.createLinearGradient(0, 0, W * 0.8, H);
+  kg.addColorStop(0, "rgba(255,236,200,0.10)");
+  kg.addColorStop(1, "rgba(255,236,200,0)");
+  ctx.fillStyle = kg;
+  ctx.fillRect(0, 0, W, H);
+  // gradação de cor suave (quente nas luzes, leve frio nas pontas)
   ctx.globalCompositeOperation = "soft-light";
   const cg = ctx.createLinearGradient(0, 0, W, H);
-  cg.addColorStop(0, "rgba(255,170,90,0.35)");
-  cg.addColorStop(1, "rgba(40,120,160,0.35)");
+  cg.addColorStop(0, "rgba(255,190,120,0.18)");
+  cg.addColorStop(1, "rgba(90,150,190,0.12)");
   ctx.fillStyle = cg;
   ctx.fillRect(0, 0, W, H);
   ctx.restore();
