@@ -227,7 +227,7 @@ export async function ingestMetaLeadForm(p: Json) {
     }
     // Lead novo de cliente com conjunto de dados CRM: avisa o Meta (evento "Lead", etapa Novo)
     if (!existing && metaLeadId && client.metaCrmDatasetId) {
-      const r = await sendStageToMeta(client.metaCrmDatasetId, "novo", { metaLeadId, phone: values.phone, email: values.email });
+      const r = await sendStageToMeta(client.metaCrmDatasetId, "Lead", { metaLeadId, phone: values.phone, email: values.email });
       await db
         .update(schema.metaFormLeads)
         .set({ stageHistory: [{ stage: "novo", at: new Date().toISOString(), by: "automação", ...r }] })

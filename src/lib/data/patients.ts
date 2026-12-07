@@ -3,13 +3,14 @@ import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { CLIENT_COOKIE, SESSION_COOKIE, verifyClientSessionToken, verifySessionToken } from "@/lib/auth";
 import { getDb, schema } from "@/lib/db";
-import { PATIENT_STAGES, isPatientStage, normalizeStage, sendStageToMeta, waLink, type PatientStage } from "@/lib/patient-crm";
+import { findStage, getCrmTemplate, normalizeStage, waMessage } from "@/lib/crm-templates";
+import { sendStageToMeta, waLink } from "@/lib/patient-crm";
 
 const { metaFormLeads, clients } = schema;
 
 export type PatientLead = {
   id: string;
-  stage: PatientStage;
+  stage: string;
   name: string;
   phone: string | null;
   email: string | null;
@@ -34,25 +35,19 @@ export async function currentViewer(): Promise<{ kind: "owner" } | { kind: "clie
   return s ? { kind: "client", clientId: s.clientId, username: s.username } : null;
 }
 
-export function firstName(n: string | null) {
-  return (n ?? "").trim().split(/\s+/)[0] || "";
-}
+type CrmClient = { id: string; name: string; crmTemplate: string | null; crmWaMessage: string | null };
 
-export function waMessage(leadName: string | null, clientName: string) {
-  const fn = firstName(leadName);
-  return `Olá${fn ? `, ${fn}` : ""}! Aqui é ${clientName} 😊 Vi que você se interessou pela rinomodelação. Se quiser, me manda uma foto do seu nariz de frente e de perfil que eu já te passo um pré-orçamento, e depois agendamos sua avaliação.`;
-}
-
-export async function getPatientLeads(clientId: string, clientName: string): Promise<PatientLead[]> {
+export async function getPatientLeads(client: CrmClient): Promise<PatientLead[]> {
+  const template = getCrmTemplate(client.crmTemplate);
   const rows = await getDb()
     .select()
     .from(metaFormLeads)
-    .where(and(eq(metaFormLeads.clientId, clientId), eq(metaFormLeads.isDemo, false)))
+    .where(and(eq(metaFormLeads.clientId, client.id), eq(metaFormLeads.isDemo, false)))
     .orderBy(asc(metaFormLeads.position), desc(metaFormLeads.leadCreatedAt))
     .limit(1000);
   return rows.map((r) => ({
     id: r.id,
-    stage: normalizeStage(r.status),
+    stage: normalizeStage(template, r.status),
     name: r.fullName ?? "Sem nome",
     phone: r.phone,
     email: r.email,
@@ -66,7 +61,7 @@ export async function getPatientLeads(clientId: string, clientName: string): Pro
     notes: r.notes,
     fields: r.rawFields ?? {},
     history: r.stageHistory ?? [],
-    waHref: waLink(r.phone, waMessage(r.fullName, clientName)),
+    waHref: waLink(r.phone, waMessage(template, client.crmWaMessage, r.fullName, client.name)),
   }));
 }
 
@@ -85,21 +80,23 @@ export async function movePatientLead(opts: {
   lostReason?: string | null;
   by: string;
 }) {
-  if (!isPatientStage(opts.stage)) throw new PatientError("Etapa inválida");
   const db = getDb();
   const lead = await db.query.metaFormLeads.findFirst({ where: eq(metaFormLeads.id, opts.leadId) });
   if (!lead || (opts.scopeClientId && lead.clientId !== opts.scopeClientId)) throw new PatientError("Lead não encontrado");
   const client = await db.query.clients.findFirst({ where: eq(clients.id, lead.clientId) });
 
-  const from = normalizeStage(lead.status);
+  const template = getCrmTemplate(client?.crmTemplate);
+  const def = findStage(template, opts.stage);
+  if (!def) throw new PatientError("Etapa inválida");
+
+  const from = normalizeStage(template, lead.status);
   const history = [...(lead.stageHistory ?? [])];
   const now = new Date();
   let meta: Awaited<ReturnType<typeof sendStageToMeta>> | null = null;
 
   if (from !== opts.stage) {
     const alreadySent = history.some((h) => h.stage === opts.stage && h.meta === "enviado");
-    const def = PATIENT_STAGES.find((s) => s.id === opts.stage)!;
-    if (def.metaEvent && !alreadySent) meta = await sendStageToMeta(client?.metaCrmDatasetId ?? null, opts.stage, lead);
+    if (def.metaEvent && !alreadySent) meta = await sendStageToMeta(client?.metaCrmDatasetId ?? null, def.metaEvent, lead);
     history.push({ stage: opts.stage, at: now.toISOString(), by: opts.by, ...(meta ?? {}) });
   }
 

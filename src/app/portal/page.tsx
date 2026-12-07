@@ -4,7 +4,7 @@ import { PatientBoard } from "@/components/patients/patient-board";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { getDb, schema } from "@/lib/db";
 import { currentViewer, getPatientLeads } from "@/lib/data/patients";
-import { PATIENT_STAGES } from "@/lib/patient-crm";
+import { getCrmTemplate } from "@/lib/crm-templates";
 import { eq } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
@@ -16,12 +16,14 @@ export default async function PortalPage() {
   if (!viewer || viewer.kind !== "client") redirect("/login");
   const client = await getDb().query.clients.findFirst({ where: eq(schema.clients.id, viewer.clientId) });
   if (!client) redirect("/login");
-  const leads = await getPatientLeads(client.id, client.name);
-  const stages = PATIENT_STAGES.map((s) => ({ id: s.id, label: s.label, color: s.color, sendsToMeta: !!s.metaEvent }));
+  const company = await getDb().query.companies.findFirst({ where: eq(schema.companies.id, client.companyId) });
+  const template = getCrmTemplate(client.crmTemplate);
+  const leads = await getPatientLeads(client);
+  const stages = template.stages.map((s) => ({ id: s.id, label: s.label, color: s.color, sendsToMeta: !!s.metaEvent }));
   const open = leads.filter((l) => l.stage !== "fechou" && l.stage !== "perdido").length;
 
   return (
-    <div data-brand="realce" className="min-h-screen bg-background">
+    <div data-brand={company?.slug ?? "realce"} className="min-h-screen bg-background">
       <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3 md:px-6">
         <div>
           <h1 className="text-base font-semibold">{client.name}</h1>
@@ -39,7 +41,7 @@ export default async function PortalPage() {
         </div>
       </header>
       <main className="p-4 md:p-6">
-        <PatientBoard stages={stages} leads={leads} />
+        <PatientBoard stages={stages} leads={leads} lostReasons={template.lostReasons} notesPlaceholder={template.notesPlaceholder} />
       </main>
     </div>
   );

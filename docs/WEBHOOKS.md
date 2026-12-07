@@ -178,9 +178,9 @@ Não vão dados pessoais de leads (nome, telefone, e-mail) para o agente.
 - Só os campos enviados são substituídos. Tudo continua editável na plataforma antes de apresentar.
 - Respostas: `200 { ok, deck_id }`, `400` se faltar `deck_id` ou conteúdo, `401` sem o segredo.
 
-## CRM de leads dos clientes (REALCE) e Leads de conversão do Meta
+## CRM de leads dos clientes e Leads de conversão do Meta
 
-- Os leads de `meta-lead-form` aparecem na aba **Leads (CRM)** do cliente, com as etapas Novo → Em contato → Pré-orçamento enviado → Avaliação agendada → Fechou → Perdido.
-- Cada mudança de etapa envia ao conjunto de dados CRM do cliente (campo na aba) o evento `Lead`, `Em contato`, `Pre-orcamento enviado`, `Avaliacao agendada` ou `Fechou`, com `lead_id` e telefone/e-mail em hash (API de Conversões, `action_source: system_generated`). Perdido não envia.
+- Os leads de `meta-lead-form` aparecem na aba **Leads (CRM)** do cliente. As etapas dependem do modelo (`clients.crm_template`, definido em `src/lib/crm-templates.ts`): `estetica` (padrão da REALCE): Novo → Em contato → Pré-orçamento enviado → Avaliação agendada → Fechou → Perdido; `solar` (E-Sol): Novo → Em contato → Orçamento enviado → Visita técnica → Fechou → Perdido.
+- Cada mudança de etapa envia ao conjunto de dados CRM do cliente (campo na aba) o evento da etapa (nomes sem acento; ex.: `Lead`, `Avaliacao agendada`, `Orcamento enviado`, `Fechou`), com `lead_id` e telefone/e-mail em hash (API de Conversões, `action_source: system_generated`). Perdido não envia. Etapa pulada não envia o evento dela.
 - Token: variável `META_CAPI_TOKEN_<id do conjunto>` (ou `META_CAPI_TOKEN`) na Vercel.
 - Login de cliente: criado na mesma aba; entra em `/login` com o usuário e vê só `/portal`.

@@ -28,8 +28,6 @@ export type BoardLead = {
   waHref: string | null;
 };
 
-const LOST = ["Preço", "Não respondeu / sumiu", "Não era o público", "Fez com outro profissional", "Desistiu do procedimento", "Outro"];
-
 const fmtDateTime = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
@@ -56,11 +54,13 @@ async function post(url: string, body: unknown) {
   return j;
 }
 
-export function PatientBoard({ stages, leads }: { stages: BoardStage[]; leads: BoardLead[] }) {
+type BoardProps = { stages: BoardStage[]; leads: BoardLead[]; lostReasons: readonly string[]; notesPlaceholder: string };
+
+export function PatientBoard({ stages, leads, lostReasons, notesPlaceholder }: BoardProps) {
   const router = useRouter();
   const [open, setOpen] = useState<BoardLead | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
-  const [reason, setReason] = useState(LOST[0]);
+  const [reason, setReason] = useState(lostReasons[0]);
   const [detail, setDetail] = useState("");
   const [toast, setToast] = useState<string | null>(null);
   const resolver = useRef<((v: string | null) => void) | null>(null);
@@ -71,7 +71,7 @@ export function PatientBoard({ stages, leads }: { stages: BoardStage[]; leads: B
   }
   function askReason(name: string) {
     setAsking(name);
-    setReason(LOST[0]);
+    setReason(lostReasons[0]);
     setDetail("");
     return new Promise<string | null>((resolve) => (resolver.current = resolve));
   }
@@ -126,7 +126,7 @@ export function PatientBoard({ stages, leads }: { stages: BoardStage[]; leads: B
         emptyText="Nenhum lead nesta etapa"
       />
 
-      {open && <LeadDrawer lead={open} stages={stages} onClose={() => setOpen(null)} onSaved={() => router.refresh()} />}
+      {open && <LeadDrawer lead={open} stages={stages} notesPlaceholder={notesPlaceholder} onClose={() => setOpen(null)} onSaved={() => router.refresh()} />}
 
       {asking && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-label="Motivo da perda">
@@ -134,7 +134,7 @@ export function PatientBoard({ stages, leads }: { stages: BoardStage[]; leads: B
             <h3 className="text-sm font-semibold">Por que perdemos {asking}?</h3>
             <div className="mt-4 space-y-3">
               <Select value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Motivo">
-                {LOST.map((r) => (
+                {lostReasons.map((r) => (
                   <option key={r}>{r}</option>
                 ))}
               </Select>
@@ -161,7 +161,9 @@ export function PatientBoard({ stages, leads }: { stages: BoardStage[]; leads: B
   );
 }
 
-function LeadDrawer({ lead, stages, onClose, onSaved }: { lead: BoardLead; stages: BoardStage[]; onClose: () => void; onSaved: () => void }) {
+type DrawerProps = { lead: BoardLead; stages: BoardStage[]; notesPlaceholder: string; onClose: () => void; onSaved: () => void };
+
+function LeadDrawer({ lead, stages, notesPlaceholder, onClose, onSaved }: DrawerProps) {
   const [notes, setNotes] = useState(lead.notes ?? "");
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -248,7 +250,7 @@ function LeadDrawer({ lead, stages, onClose, onSaved }: { lead: BoardLead; stage
 
         <section className="mt-5">
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Anotações</h3>
-          <Textarea rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Ex.: mandou fotos, pré-orçamento R$ …, avaliação dia …" />
+          <Textarea rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={notesPlaceholder} />
           <div className="mt-2 flex items-center justify-between">
             <span className="text-xs text-muted-foreground">{msg}</span>
             <Button size="sm" onClick={save} disabled={saving}>

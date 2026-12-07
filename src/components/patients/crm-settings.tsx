@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import type { ActionState } from "@/app/actions/clients";
 import { SubmitButton } from "@/components/action-forms";
-import { Field, Input } from "@/components/ui/form";
+import { Field, Input, Textarea } from "@/components/ui/form";
 
 type Act = (p: ActionState, fd: FormData) => Promise<ActionState>;
 
@@ -19,6 +19,21 @@ export function DatasetForm({ action, current }: { action: Act; current: string 
     <form action={a} className="space-y-2">
       <Field label="ID do conjunto de dados CRM (Meta)">
         <Input name="datasetId" inputMode="numeric" defaultValue={current ?? ""} placeholder="Ex.: 1725519595759932" />
+      </Field>
+      <div className="flex items-center justify-between gap-2">
+        <Status s={s} />
+        <SubmitButton size="sm">Salvar</SubmitButton>
+      </div>
+    </form>
+  );
+}
+
+export function WaMessageForm({ action, current }: { action: Act; current: string | null }) {
+  const [s, a] = useActionState(action, {});
+  return (
+    <form action={a} className="space-y-2">
+      <Field label="Mensagem">
+        <Textarea name="message" rows={5} maxLength={1000} defaultValue={current ?? ""} placeholder="Vazio = abre a conversa sem texto" />
       </Field>
       <div className="flex items-center justify-between gap-2">
         <Status s={s} />

@@ -1,29 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
 
-/** Etapas do CRM de leads (pacientes) de um cliente e o evento enviado ao Meta em cada uma */
-export const PATIENT_STAGES = [
-  { id: "novo", label: "Novo", metaEvent: "Lead", color: "#64748b" },
-  { id: "em_contato", label: "Em contato", metaEvent: "Em contato", color: "#0ea5e9" },
-  { id: "pre_orcamento", label: "Pré-orçamento enviado", metaEvent: "Pre-orcamento enviado", color: "#a855f7" },
-  { id: "avaliacao_agendada", label: "Avaliação agendada", metaEvent: "Avaliacao agendada", color: "#f59e0b" },
-  { id: "fechou", label: "Fechou", metaEvent: "Fechou", color: "#16a34a" },
-  { id: "perdido", label: "Perdido", metaEvent: null, color: "#dc2626" },
-] as const;
-
-export type PatientStage = (typeof PATIENT_STAGES)[number]["id"];
-
-/** Valores antigos da coluna status → etapas atuais */
-const LEGACY: Record<string, PatientStage> = { contatado: "em_contato", agendado: "avaliacao_agendada", fechado: "fechou" };
-
-export function normalizeStage(s: string | null | undefined): PatientStage {
-  if (!s) return "novo";
-  if (PATIENT_STAGES.some((x) => x.id === s)) return s as PatientStage;
-  return LEGACY[s] ?? "novo";
-}
-
-export const isPatientStage = (s: unknown): s is PatientStage => typeof s === "string" && PATIENT_STAGES.some((x) => x.id === s);
-
 const sha = (v: string) => createHash("sha256").update(v).digest("hex");
 
 function phoneE164Digits(phone: string | null) {
@@ -38,13 +15,11 @@ type LeadForMeta = { metaLeadId: string | null; phone: string | null; email: str
 export type MetaSendResult = { meta: "enviado" | "erro" | "sem_conjunto" | "sem_token"; error?: string };
 
 /**
- * Envia a etapa ao conjunto de dados CRM do Meta (API de Conversões, "Leads de conversão").
+ * Envia o evento da etapa ao conjunto de dados CRM do Meta (API de Conversões, "Leads de conversão").
  * Token: META_CAPI_TOKEN_<id do conjunto> ou META_CAPI_TOKEN.
  */
-export async function sendStageToMeta(datasetId: string | null, stage: PatientStage, lead: LeadForMeta): Promise<MetaSendResult> {
-  const def = PATIENT_STAGES.find((s) => s.id === stage);
-  if (!def?.metaEvent) return { meta: "sem_conjunto" };
-  if (!datasetId) return { meta: "sem_conjunto" };
+export async function sendStageToMeta(datasetId: string | null, eventName: string | null, lead: LeadForMeta): Promise<MetaSendResult> {
+  if (!eventName || !datasetId) return { meta: "sem_conjunto" };
   const token = process.env[`META_CAPI_TOKEN_${datasetId}`] ?? process.env.META_CAPI_TOKEN;
   if (!token) return { meta: "sem_token" };
 
@@ -59,7 +34,7 @@ export async function sendStageToMeta(datasetId: string | null, stage: PatientSt
   const body = {
     data: [
       {
-        event_name: def.metaEvent,
+        event_name: eventName,
         event_time: Math.floor(Date.now() / 1000),
         action_source: "system_generated",
         user_data: userData,
@@ -82,9 +57,9 @@ export async function sendStageToMeta(datasetId: string | null, stage: PatientSt
   }
 }
 
-/** Link do WhatsApp com mensagem pronta */
-export function waLink(phone: string | null, text: string) {
+/** Link do WhatsApp, com mensagem pronta quando houver */
+export function waLink(phone: string | null, text: string | null) {
   const d = phoneE164Digits(phone);
   if (!d || d.length < 12 || d.length > 13) return null;
-  return `https://wa.me/${d}?text=${encodeURIComponent(text)}`;
+  return text ? `https://wa.me/${d}?text=${encodeURIComponent(text)}` : `https://wa.me/${d}`;
 }

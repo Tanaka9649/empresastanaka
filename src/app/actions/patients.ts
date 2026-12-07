@@ -18,6 +18,16 @@ export async function saveCrmDataset(clientId: string, _p: ActionState, fd: Form
   return { ok: v ? "Conjunto de dados salvo" : "Conjunto de dados removido" };
 }
 
+/** Salva a mensagem pronta do WhatsApp do cliente (vazio = padrão do modelo) */
+export async function saveCrmWaMessage(clientId: string, _p: ActionState, fd: FormData): Promise<ActionState> {
+  if (!uuidRe.test(clientId)) return { error: "Cliente inválido" };
+  const v = String(fd.get("message") ?? "").trim();
+  if (v.length > 1000) return { error: "Mensagem com no máximo 1000 caracteres" };
+  await getDb().update(schema.clients).set({ crmWaMessage: v || null }).where(eq(schema.clients.id, clientId));
+  revalidatePath("/", "layout");
+  return { ok: "Mensagem salva" };
+}
+
 /** Cria ou atualiza o login do cliente (acesso só ao CRM de leads dele) */
 export async function saveClientLogin(clientId: string, _p: ActionState, fd: FormData): Promise<ActionState> {
   if (!uuidRe.test(clientId)) return { error: "Cliente inválido" };

@@ -5,15 +5,16 @@ import { cn } from "@/lib/utils";
 
 export type ClientTab = { id: string; label: string; icon: React.ComponentType<{ className?: string }>; period?: boolean };
 
-export function clientTabs(slug: BrandSlug): ClientTab[] {
+export function clientTabs(slug: BrandSlug, hasLeadCrm = false): ClientTab[] {
   const geral: ClientTab = { id: "geral", label: "Visão geral", icon: LayoutDashboard };
   const apresentacao: ClientTab = { id: "apresentacao", label: "Apresentação de resultados", icon: MonitorPlay };
+  const leads: ClientTab = { id: "leads", label: "Leads (CRM)", icon: KanbanSquare };
   if (slug === "rasant")
     return [geral, { id: "vendas", label: "Vendas (Bling)", icon: ShoppingBag, period: true }, { id: "calculadora", label: "Calculadora de margem", icon: Calculator }, apresentacao];
   if (slug === "realce")
-    return [geral, { id: "leads", label: "Leads (CRM)", icon: KanbanSquare }, { id: "trafego", label: "Tráfego (Meta Ads)", icon: BarChart3, period: true }, { id: "formularios", label: "Formulários e cidades", icon: ClipboardList, period: true }, apresentacao];
+    return [geral, leads, { id: "trafego", label: "Tráfego (Meta Ads)", icon: BarChart3, period: true }, { id: "formularios", label: "Formulários e cidades", icon: ClipboardList, period: true }, apresentacao];
   if (slug === "fecha-mais-solar")
-    return [geral, { id: "trafego", label: "Tráfego (Meta Ads)", icon: BarChart3, period: true }, { id: "formularios", label: "Formulários e cidades", icon: ClipboardList, period: true }, apresentacao];
+    return [geral, ...(hasLeadCrm ? [leads] : []), { id: "trafego", label: "Tráfego (Meta Ads)", icon: BarChart3, period: true }, { id: "formularios", label: "Formulários e cidades", icon: ClipboardList, period: true }, apresentacao];
   return [geral, apresentacao];
 }
 

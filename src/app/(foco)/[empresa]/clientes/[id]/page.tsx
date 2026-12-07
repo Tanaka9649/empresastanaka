@@ -45,7 +45,7 @@ export default async function ClientDetailPage({ params, searchParams }: { param
   const client = await db.query.clients.findFirst({ where: and(eq(schema.clients.id, id), eq(schema.clients.companyId, company.id)) });
   if (!client) notFound();
 
-  const tabs = clientTabs(brand.slug);
+  const tabs = clientTabs(brand.slug, !!client.crmTemplate);
   const aba = tabs.some((t) => t.id === sp.aba) ? sp.aba! : "geral";
   const base = `/${empresa}/clientes/${id}`;
   const keep = { periodo: sp.periodo, de: sp.de, ate: sp.ate };

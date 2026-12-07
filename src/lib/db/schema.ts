@@ -70,6 +70,8 @@ export const clients = pgTable(
     // Integrações (ids externos por cliente)
     metaAdAccountId: text("meta_ad_account_id"),
     metaCrmDatasetId: text("meta_crm_dataset_id"), // conjunto de dados CRM do Meta (Leads de conversão)
+    crmTemplate: text("crm_template"), // CRM de leads: estetica | solar (null = sem CRM, exceto REALCE)
+    crmWaMessage: text("crm_wa_message"), // mensagem pronta do WhatsApp ({nome}, {cliente})
     blingAccountRef: text("bling_account_ref"),
     notes: text("notes"),
     isDemo: isDemo(),

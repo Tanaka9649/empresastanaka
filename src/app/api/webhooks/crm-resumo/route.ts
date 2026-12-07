@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { and, eq, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
-import { PATIENT_STAGES, normalizeStage } from "@/lib/patient-crm";
+import { findStage, getCrmTemplate, normalizeStage } from "@/lib/crm-templates";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,6 +25,7 @@ export async function GET(req: Request) {
     .select({
       clientId: schema.metaFormLeads.clientId,
       clientName: schema.clients.name,
+      crmTemplate: schema.clients.crmTemplate,
       status: schema.metaFormLeads.status,
       createdAt: schema.metaFormLeads.leadCreatedAt,
       stageChangedAt: schema.metaFormLeads.stageChangedAt,
@@ -41,17 +42,18 @@ export async function GET(req: Request) {
     { cliente: string; etapas: Record<string, number>; novos: number; movidos: number; total: number; periodo: Periodo }
   >();
   for (const r of rows) {
+    const template = getCrmTemplate(r.crmTemplate);
     const c =
       byClient.get(r.clientId) ??
       {
         cliente: r.clientName,
-        etapas: Object.fromEntries(PATIENT_STAGES.map((s) => [s.label, 0])),
+        etapas: Object.fromEntries(template.stages.map((s) => [s.label, 0])),
         novos: 0,
         movidos: 0,
         total: 0,
-        periodo: { entraram: Object.fromEntries(PATIENT_STAGES.map((s) => [s.label, 0])), novos: 0, motivosPerda: {} },
+        periodo: { entraram: Object.fromEntries(template.stages.map((s) => [s.label, 0])), novos: 0, motivosPerda: {} },
       };
-    const label = PATIENT_STAGES.find((s) => s.id === normalizeStage(r.status))!.label;
+    const label = findStage(template, normalizeStage(template, r.status))!.label;
     c.etapas[label]++;
     c.total++;
     if (r.createdAt && r.createdAt >= desde) c.novos++;
@@ -63,9 +65,9 @@ export async function GET(req: Request) {
       const at = new Date(h.at);
       if (Number.isNaN(at.getTime()) || !inRange(at) || seen.has(h.stage)) continue;
       seen.add(h.stage);
-      const lbl = PATIENT_STAGES.find((s) => s.id === normalizeStage(h.stage))!.label;
+      const lbl = findStage(template, normalizeStage(template, h.stage))!.label;
       c.periodo.entraram[lbl]++;
-      if (normalizeStage(h.stage) === "perdido") {
+      if (normalizeStage(template, h.stage) === "perdido") {
         const motivo = (r.lostReason ?? "sem motivo").split(":")[0].trim() || "sem motivo";
         c.periodo.motivosPerda[motivo] = (c.periodo.motivosPerda[motivo] ?? 0) + 1;
       }
