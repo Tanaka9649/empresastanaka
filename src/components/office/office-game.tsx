@@ -443,7 +443,7 @@ export function OfficeGame() {
       for (const [label, wx, wy] of [
         ["Sala de reunião", 20 * TILE, 12 * TILE + 8],
         ["Sala de descanso", 17 * TILE, 16 * TILE + 6],
-        ["Recepção PIER7", 10 * TILE, 16 * TILE + 4],
+        ["Recepção PIER7", 10 * TILE, 15 * TILE + 6],
         ["Copa", 3 * TILE, 14 * TILE + 2],
       ] as const) {
         const p = toScreen(wx, wy);

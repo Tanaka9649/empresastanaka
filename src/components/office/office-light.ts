@@ -20,8 +20,8 @@ function buildLights(): Light[] {
   for (const c of CHARACTERS) if (!c.wanderer && !c.fixed) ls.push(L(c.desk.x, c.desk.y - 0.6, 1.6, CYAN, 0.8, 0.05));
   for (let x = 3; x <= 23; x += 5) ls.push(L(x + 0.5, 7, 2.4, WARM, 0.75));
   for (const x of [8, 12]) for (const y of [10, 14]) ls.push(L(x, y, 2.8, WARM, 0.7));
-  ls.push(L(10, 12, 2.8, "255,240,220", 0.9)); // foco no logo
-  ls.push(L(10, 15.3, 2.2, GOLD, 0.9)); // balcão da recepção
+  ls.push(L(10, 13, 2.8, "255,240,220", 0.9)); // foco no logo
+  ls.push(L(10, 16.2, 2.2, GOLD, 0.9)); // balcão da recepção
   ls.push(L(10.5, 8.6, 1.8, WARM, 0.8)); // abajur do Sem Botina
   ls.push(L(18.5, 10.8, 3.4, COOL, 1)); // reunião
   ls.push(L(22, 10.8, 3.4, COOL, 1));

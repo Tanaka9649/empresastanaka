@@ -164,7 +164,7 @@ export const LOUNGE_SPOTS: LoungeSpot[] = [
   { x: 24, y: 15, dir: "left", act: "ping" },
 ];
 /** Logo no piso da recepção (em tiles) */
-export const LOGO_RUG = { x: 8, y: 10, size: 4 };
+export const LOGO_RUG = { x: 8, y: 11, size: 4 };
 /** Áreas comuns por onde a Dayane circula */
 export const WANDER_AREAS = [
   { x1: 1, y1: 6, x2: 24, y2: 7 },
@@ -217,7 +217,7 @@ export function buildMap(): Tile[][] {
   set(9, 9, "sofa");
   set(11, 9, "sofa");
   set(10, 9, "sofaseat");
-  fill(8, 15, 11, 15, "reception");
+  fill(8, 16, 11, 16, "reception");
   set(6, 9, "plant");
   set(13, 9, "plant");
   set(6, 16, "plant");
