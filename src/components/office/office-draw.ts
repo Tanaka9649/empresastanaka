@@ -1,5 +1,5 @@
 /* Desenho em pixel art (sem imagens externas): piso, móveis e personagens */
-import { COLS, LOUNGE, MEETING_ROOM, ROOMS, ROWS, TILE, inRect, type Look, type Tile } from "./office-data";
+import { CHARACTERS, COLS, LOUNGE, MEETING_ROOM, ROOMS, ROWS, TILE, inRect, type Look, type Tile } from "./office-data";
 
 type Ctx = CanvasRenderingContext2D;
 const px = (ctx: Ctx, c: string, x: number, y: number, w = 1, h = 1) => {
@@ -12,43 +12,67 @@ function areaOf(x: number, y: number): Area {
   const p = { x, y };
   if (inRect(p, LOUNGE)) return "lounge";
   if (inRect(p, MEETING_ROOM)) return "meet";
+  if (inRect(p, { x1: 1, y1: 20, x2: 9, y2: 28 })) return "lounge"; // copa em madeira
   if (inRect(p, ROOMS[0])) return "office";
   if (ROOMS.some((r) => inRect(p, r))) return "room";
   return "hall";
 }
 
-/** Piso com textura por área: madeira nas salas, porcelanato no corredor, carpete na reunião e no descanso */
+/** Tapetes azul-marinho sob as mesas das salas (estilo do escritório de referência) */
+const RUGS = CHARACTERS.filter((c) => !c.wanderer && !c.fixed).map((c) => ({ x1: c.desk.x - 2, y1: c.desk.y, x2: c.desk.x + 1, y2: c.desk.y + 2 }));
+function rugAt(x: number, y: number) {
+  return RUGS.find((r) => x >= r.x1 && x <= r.x2 && y >= r.y1 && y <= r.y2);
+}
+
+const hash = (x: number, y: number) => ((x * 73856093) ^ (y * 19349663)) >>> 0;
+
+/** Piso: madeira quente nas salas, mármore escuro no corredor, porcelanato cinza na reunião */
 function drawFloor(ctx: Ctx, a: Area, x: number, y: number) {
   const X = x * TILE;
   const Y = y * TILE;
-  switch (a) {
-    case "office":
-    case "room": {
-      const base = a === "office" ? "#c8a27a" : "#d8c3a5";
-      const dark = a === "office" ? "#b58d64" : "#c9b190";
-      const line = a === "office" ? "#a07a52" : "#bba27f";
-      px(ctx, base, X, Y, TILE, TILE);
-      // tábuas de madeira com emendas alternadas
-      for (let r = 0; r < 4; r++) {
-        px(ctx, r % 2 ? dark : base, X, Y + r * 4, TILE, 4);
-        px(ctx, line, X, Y + r * 4 + 3, TILE, 1);
-        const seam = ((x * 7 + y * 3 + r * 5) % 4) * 4;
-        px(ctx, line, X + seam, Y + r * 4, 1, 3);
-      }
-      break;
+  if (a === "hall") {
+    // mármore escuro com veios claros
+    const h = hash(x, y);
+    px(ctx, h % 3 ? "#3d4047" : "#43464e", X, Y, TILE, TILE);
+    px(ctx, "#4b4f57", X + (h % 7), Y + ((h >> 3) % 9), 6, 1);
+    px(ctx, "#565a63", X + ((h >> 5) % 9), Y + ((h >> 8) % 12) + 2, 1, 4);
+    px(ctx, "#2f3238", X, Y + TILE - 1, TILE, 1);
+    px(ctx, "#2f3238", X + TILE - 1, Y, 1, TILE);
+    return;
+  }
+  if (a === "meet") {
+    // porcelanato cinza-claro em placas grandes
+    px(ctx, "#a9adb3", X, Y, TILE, TILE);
+    px(ctx, "#b3b7bd", X + 1, Y + 1, TILE - 2, TILE - 2);
+    if ((x + y) % 2) px(ctx, "#bdc1c6", X + 3, Y + 3, 4, 1);
+    return;
+  }
+  // madeira (salas, copa e lounge)
+  const pal =
+    a === "office"
+      ? ["#b46f3a", "#a5632f", "#8e5226"]
+      : a === "lounge"
+        ? ["#c98b52", "#ba7c45", "#a66b38"]
+        : ["#c27a40", "#b26d36", "#975a2a"];
+  for (let r = 0; r < 4; r++) {
+    px(ctx, r % 2 ? pal[1] : pal[0], X, Y + r * 4, TILE, 4);
+    px(ctx, pal[2], X, Y + r * 4 + 3, TILE, 1);
+    const seam = ((x * 7 + y * 3 + r * 5) % 4) * 4;
+    px(ctx, pal[2], X + seam, Y + r * 4, 1, 3);
+    if ((hash(x, y + r) & 7) === 0) px(ctx, "rgba(255,255,255,0.12)", X + 2, Y + r * 4 + 1, 5, 1);
+  }
+  // tapete
+  const rug = rugAt(x, y);
+  if (rug) {
+    const edge = x === rug.x1 || x === rug.x2 || y === rug.y1 || y === rug.y2;
+    px(ctx, "#1f2f4f", X, Y, TILE, TILE);
+    if (edge) {
+      px(ctx, "#c9b48a", X + (x === rug.x1 ? 2 : 0), Y + (y === rug.y1 ? 2 : 0), TILE - (x === rug.x1 || x === rug.x2 ? 2 : 0), 1);
+      px(ctx, "#2a3d63", X + 3, Y + 3, TILE - 6, TILE - 6);
+    } else {
+      px(ctx, "#22355a", X, Y, TILE, TILE);
+      if ((x + y) % 2) px(ctx, "#3a5283", X + 7, Y + 7, 2, 2);
     }
-    case "meet":
-      px(ctx, "#3b5b86", X, Y, TILE, TILE);
-      px(ctx, (x + y) % 2 ? "#36547c" : "#3f6190", X + 1, Y + 1, TILE - 2, TILE - 2);
-      break;
-    case "lounge":
-      px(ctx, "#b45f7d", X, Y, TILE, TILE);
-      if ((x + y) % 3 === 0) px(ctx, "#c26e8c", X + 4, Y + 4, 8, 8);
-      break;
-    default:
-      px(ctx, (x + y) % 2 ? "#eeebe4" : "#f5f3ee", X, Y, TILE, TILE);
-      px(ctx, "#dcd7cc", X, Y + TILE - 1, TILE, 1);
-      px(ctx, "#dcd7cc", X + TILE - 1, Y, 1, TILE);
   }
 }
 
@@ -61,23 +85,48 @@ export function drawMap(ctx: Ctx, map: Tile[][], now = 0) {
       if (t !== "wall") drawFloor(ctx, areaOf(x, y), x, y);
       // sombra projetada pela parede de cima
       if (t !== "wall" && map[y - 1]?.[x] === "wall") px(ctx, "rgba(0,0,0,0.13)", X, Y, TILE, 4);
+      // cadeiras pretas em volta da mesa de reunião
+      if (t === "meet" || t === "floor") {
+        const nb = (dx: number, dy: number) => map[y + dy]?.[x + dx] === "table";
+        if (areaOf(x, y) === "meet" && (nb(0, 1) || nb(0, -1) || nb(1, 0) || nb(-1, 0))) {
+          px(ctx, "rgba(0,0,0,0.2)", X + 3, Y + 13, 10, 2);
+          px(ctx, "#1f2229", X + 3, Y + 4, 10, 9);
+          px(ctx, "#2f343d", X + 4, Y + 5, 8, 6);
+        }
+      }
       switch (t) {
         case "wall": {
           const below = map[y + 1]?.[x];
           const front = below && below !== "wall" && below !== "board"; // face visível
-          px(ctx, "#4a3f55", X, Y, TILE, TILE);
-          px(ctx, "#5d5069", X, Y, TILE, front ? 6 : TILE); // topo
+          const inside = front ? areaOf(x, y + 1) : "hall";
+          px(ctx, "#1d2026", X, Y, TILE, TILE); // topo escuro e grosso
+          px(ctx, "#2a2e36", X + 1, Y + 1, TILE - 2, front ? 4 : TILE - 2);
           if (front) {
-            px(ctx, "#e9e1d6", X, Y + 6, TILE, 8); // face pintada
-            px(ctx, "#d8cfc2", X, Y + 12, TILE, 2);
-            px(ctx, "#6b5a4b", X, Y + 14, TILE, 2); // rodapé
-            // janelas na parede externa de cima
-            if (y === 0 && x % 4 === 2) {
-              px(ctx, "#8fc7e8", X + 3, Y + 7, 10, 5);
-              px(ctx, "#bfe3f5", X + 3, Y + 7, 10, 2);
+            const wood = inside === "office" || inside === "room" || inside === "lounge";
+            const face = wood ? "#7a4a28" : inside === "meet" ? "#8b8f96" : "#4a4e57";
+            px(ctx, "#e6dfd3", X, Y + 5, TILE, 1); // friso claro
+            px(ctx, face, X, Y + 6, TILE, 8);
+            if (wood) for (let i = 0; i < TILE; i += 4) px(ctx, "#6a3f21", X + i, Y + 6, 1, 8);
+            px(ctx, "#2b1a10", X, Y + 14, TILE, 2); // rodapé
+            const h = hash(x, y) % 9;
+            if (wood && h === 1) {
+              // quadro
+              px(ctx, "#d4a63a", X + 2, Y + 6, 12, 7);
+              px(ctx, "#2b3a67", X + 3, Y + 7, 10, 5);
+              px(ctx, "#f59e0b", X + 4, Y + 10, 6, 1);
+            } else if (wood && h === 4) {
+              // estante
+              px(ctx, "#4a2c17", X + 1, Y + 5, 14, 10);
+              for (let r = 0; r < 2; r++)
+                for (let b = 0; b < 6; b++) px(ctx, ["#b91c1c", "#1d4ed8", "#15803d", "#ca8a04", "#7c3aed", "#e5e7eb"][(b + r + x) % 6], X + 2 + b * 2, Y + 6 + r * 4, 2, 3);
+            } else if (!wood && inside === "hall" && h === 2) {
+              // tela de dados no corredor
+              px(ctx, "#111827", X + 2, Y + 6, 12, 7);
+              px(ctx, "#22d3ee", X + 3, Y + 9, 2, 3);
+              px(ctx, "#a3e635", X + 6, Y + 8, 2, 4);
+              px(ctx, "#f472b6", X + 9, Y + 10, 2, 2);
             }
           }
-          px(ctx, "rgba(255,255,255,0.06)", X, Y, TILE, 1);
           break;
         }
         case "door":
@@ -87,8 +136,9 @@ export function drawMap(ctx: Ctx, map: Tile[][], now = 0) {
           break;
         case "desk":
           px(ctx, "rgba(0,0,0,0.15)", X + 1, Y + 14, TILE - 1, 2);
-          px(ctx, "#6b4428", X, Y + 4, TILE, 10);
-          px(ctx, "#8c5d38", X, Y + 4, TILE, 3);
+          px(ctx, "#5b3a22", X, Y + 4, TILE, 10);
+          px(ctx, "#7a4f2e", X, Y + 4, TILE, 4);
+          px(ctx, "#3b2414", X, Y + 13, TILE, 1);
           px(ctx, "#4e3019", X + 1, Y + 13, 2, 2);
           px(ctx, "#4e3019", X + TILE - 3, Y + 13, 2, 2);
           if ((x + y) % 2 === 0) {
@@ -102,23 +152,31 @@ export function drawMap(ctx: Ctx, map: Tile[][], now = 0) {
           }
           break;
         case "table":
-          px(ctx, "#5a3b22", X, Y, TILE, TILE);
-          px(ctx, "#6e4a2c", X + 1, Y + 1, TILE - 2, TILE - 2);
+          {
+            const t = map[y - 1]?.[x] !== "table", b = map[y + 1]?.[x] !== "table";
+            const l = map[y][x - 1] !== "table", r = map[y][x + 1] !== "table";
+            px(ctx, "#1a2540", X + (l ? 1 : 0), Y + (t ? 1 : 0), TILE - (l ? 1 : 0) - (r ? 1 : 0), TILE - (t ? 1 : 0) - (b ? 1 : 0));
+            px(ctx, "#24345a", X + (l ? 2 : 0), Y + (t ? 2 : 0), TILE - (l ? 2 : 0) - (r ? 2 : 0), TILE - (t ? 2 : 0) - (b ? 3 : 0));
+            if (t) px(ctx, "#c9b48a", X + (l ? 3 : 0), Y + 1, TILE - (l ? 3 : 0) - (r ? 3 : 0), 1);
+            if (b) px(ctx, "rgba(0,0,0,0.25)", X, Y + TILE - 1, TILE, 1);
+          }
           if ((x + y) % 3 === 0) px(ctx, "#f3f4f6", X + 4, Y + 5, 7, 5);
           break;
         case "plant":
           px(ctx, "rgba(0,0,0,0.15)", X + 3, Y + 13, 10, 2);
-          px(ctx, "#a0522d", X + 5, Y + 10, 6, 5);
-          px(ctx, "#8b4513", X + 5, Y + 10, 6, 1);
-          px(ctx, "#2e7d32", X + 2, Y + 3, 12, 8);
-          px(ctx, "#43a047", X + 4, Y + 1, 8, 7);
-          px(ctx, "#81c784", X + 6, Y + 2, 3, 2);
+          px(ctx, "#2a2a2e", X + 4, Y + 10, 8, 5);
+          px(ctx, "#3f3f46", X + 4, Y + 10, 8, 1);
+          px(ctx, "#1f6b2c", X + 1, Y + 3, 14, 8);
+          px(ctx, "#2f8f3e", X + 3, Y + 0, 10, 8);
+          px(ctx, "#4caf50", X + 5, Y + 1, 3, 3);
+          px(ctx, "#4caf50", X + 10, Y + 4, 3, 2);
+          px(ctx, "#145222", X + 2, Y + 8, 3, 2);
           break;
         case "sofa":
         case "sofaseat": {
           const lounge = areaOf(x, y) === "lounge";
-          const c1 = lounge ? "#3730a3" : "#7c2d12";
-          const c2 = lounge ? "#4f46e5" : "#9a3412";
+          const c1 = lounge ? "#1e2a47" : "#273454";
+          const c2 = lounge ? "#2c3d66" : "#34466f";
           px(ctx, "rgba(0,0,0,0.15)", X, Y + 14, TILE, 2);
           px(ctx, c1, X, Y + 2, TILE, 13);
           px(ctx, c2, X, Y + 7, TILE, 6);
