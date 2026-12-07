@@ -401,6 +401,8 @@ export function OfficeGame() {
       ctx.setTransform(scale, 0, 0, scale, VIEW_W / 2 - cx * scale, VIEW_H / 2 - cy * scale);
       ctx.imageSmoothingEnabled = false;
       drawMap(ctx, MAP, now);
+      // Iluminação sobre o cenário (personagens ficam por cima, nítidos)
+      drawLighting(ctx, now);
       // Logo da PIER7 no piso da recepção
       if (logo.complete && logo.naturalWidth > 0) {
         const L = LOGO_RUG;
@@ -414,8 +416,6 @@ export function OfficeGame() {
         ctx.imageSmoothingEnabled = false;
         ctx.globalAlpha = 1;
       }
-      // Iluminação sobre o cenário (personagens ficam por cima, nítidos)
-      drawLighting(ctx, now);
       const sorted = [...entsRef.current].sort((a, b) => a.pos.y - b.pos.y);
       for (const e of sorted) {
         const moving = e.path.length > 0;
@@ -427,7 +427,7 @@ export function OfficeGame() {
       const players = entsRef.current.filter((e) => e.lazer && LOUNGE_SPOTS[e.lazer.spot].act === "ping" && e.path.length === 0);
       if (players.length === 2) {
         const t = (Math.sin(now / 260) + 1) / 2;
-        const by = 13 * TILE + 12 + t * (3 * TILE - 14);
+        const by = 14 * TILE + 6 + t * (2 * TILE - 8);
         const bx = 23 * TILE + 8 + Math.sin(now / 130) * 3;
         ctx.fillStyle = "#fb923c";
         ctx.fillRect(Math.round(bx), Math.round(by - Math.abs(Math.sin(now / 130)) * 4), 2, 2);
@@ -441,8 +441,8 @@ export function OfficeGame() {
         drawTag(ctx, r.label, p.x, p.y, { tone: "room", size: tagSize - 2 });
       }
       for (const [label, wx, wy] of [
-        ["Sala de reunião", 20.5 * TILE, 11 * TILE + 6],
-        ["Sala de descanso", 17.5 * TILE, 16 * TILE + 4],
+        ["Sala de reunião", 20 * TILE, 12 * TILE + 8],
+        ["Sala de descanso", 17 * TILE, 16 * TILE + 6],
         ["Recepção PIER7", 10 * TILE, 16 * TILE + 4],
         ["Copa", 3 * TILE, 14 * TILE + 2],
       ] as const) {

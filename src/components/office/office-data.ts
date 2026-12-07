@@ -118,7 +118,7 @@ export const CHARACTERS: CharDef[] = [
     role: "SDR",
     voice: "f",
     desk: { x: 23, y: 3 },
-    seat: { x: 19, y: 11 },
+    seat: { x: 19, y: 12 },
     look: { skin: SKINS[2], hair: HAIRS[1], hairStyle: "longo", shirt: CLOTHES[7], pants: CLOTHES[4], glasses: false },
   },
   {
@@ -127,7 +127,7 @@ export const CHARACTERS: CharDef[] = [
     role: "Agenda",
     voice: "f",
     desk: { x: 3, y: 11 },
-    seat: { x: 21, y: 11 },
+    seat: { x: 21, y: 12 },
     look: { skin: SKINS[0], hair: HAIRS[3], hairStyle: "rabo", shirt: CLOTHES[3], pants: CLOTHES[8], glasses: false },
   },
   {
@@ -152,23 +152,23 @@ export const CHARACTERS: CharDef[] = [
   },
 ];
 
-export const MEETING_ROOM = { x1: 16, y1: 9, x2: 24, y2: 11 };
-export const LOUNGE = { x1: 16, y1: 13, x2: 24, y2: 16 };
+export const MEETING_ROOM = { x1: 15, y1: 9, x2: 24, y2: 12 };
+export const LOUNGE = { x1: 15, y1: 14, x2: 24, y2: 16 };
 export const COPA = { x1: 1, y1: 13, x2: 5, y2: 16 };
 export type LoungeSpot = { x: number; y: number; dir: "up" | "down" | "left" | "right"; act: "tv" | "ping" };
 export const LOUNGE_SPOTS: LoungeSpot[] = [
+  { x: 18, y: 15, dir: "up", act: "tv" },
   { x: 19, y: 15, dir: "up", act: "tv" },
   { x: 20, y: 15, dir: "up", act: "tv" },
-  { x: 21, y: 15, dir: "up", act: "tv" },
-  { x: 23, y: 13, dir: "down", act: "ping" },
-  { x: 23, y: 16, dir: "up", act: "ping" },
+  { x: 22, y: 14, dir: "right", act: "ping" },
+  { x: 24, y: 15, dir: "left", act: "ping" },
 ];
 /** Logo no piso da recepção (em tiles) */
 export const LOGO_RUG = { x: 8, y: 10, size: 4 };
 /** Áreas comuns por onde a Dayane circula */
 export const WANDER_AREAS = [
   { x1: 1, y1: 6, x2: 24, y2: 7 },
-  { x1: 7, y1: 9, x2: 13, y2: 14 },
+  { x1: 7, y1: 10, x2: 12, y2: 14 },
   { x1: 2, y1: 14, x2: 4, y2: 15 },
 ];
 
@@ -219,30 +219,31 @@ export function buildMap(): Tile[][] {
   set(10, 9, "sofaseat");
   fill(8, 15, 11, 15, "reception");
   set(6, 9, "plant");
-  set(14, 9, "plant");
+  set(13, 9, "plant");
   set(6, 16, "plant");
-  set(14, 16, "plant");
+  set(13, 16, "plant");
 
-  // Sala de reunião
-  fill(15, 8, 15, 12, "wall");
-  fill(15, 8, COLS - 1, 8, "wall");
-  fill(15, 12, COLS - 1, 12, "wall");
-  fill(16, 9, 24, 11, "meet");
-  set(15, 10, "door");
-  fill(18, 10, 22, 10, "table");
-  set(24, 11, "plant");
+  // Sala de reunião (maior: 10x4, mesa 5x2 com 7 lugares)
+  fill(14, 8, 14, 13, "wall");
+  fill(14, 8, COLS - 1, 8, "wall");
+  fill(14, 13, COLS - 1, 13, "wall");
+  fill(15, 9, 24, 12, "meet");
+  set(14, 10, "door");
+  fill(18, 10, 22, 11, "table");
+  set(15, 9, "plant");
+  set(24, 12, "plant");
 
   // Sala de descanso
-  fill(15, 12, 15, ROWS - 1, "wall");
-  fill(16, 13, 24, 16, "lounge");
-  set(15, 14, "door");
-  set(19, 13, "tv");
-  set(20, 13, "tv");
-  set(21, 13, "tv");
-  fill(18, 16, 22, 16, "sofa");
+  fill(14, 13, 14, ROWS - 1, "wall");
+  fill(15, 14, 24, 16, "lounge");
+  set(14, 15, "door");
+  set(18, 14, "tv");
+  set(19, 14, "tv");
+  set(20, 14, "tv");
+  fill(17, 16, 21, 16, "sofa");
   set(23, 14, "pingpong");
   set(23, 15, "pingpong");
-  set(16, 16, "plant");
+  set(15, 16, "plant");
   set(24, 16, "plant");
 
   return m;
