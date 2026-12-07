@@ -24,12 +24,12 @@ export const GOOGLE_VOICES: Record<AgentId, string> = {
 };
 
 export const VOICES: Record<AgentId, { voice: string; pitch?: string; rate?: string }> = {
-  ceo: { voice: "pt-BR-AntonioNeural" },
-  trafego: { voice: "pt-BR-AntonioNeural", pitch: "+12%", rate: "+8%" },
-  criativo: { voice: "pt-BR-AntonioNeural", pitch: "-12%", rate: "-3%" },
-  social: { voice: "pt-BR-AntonioNeural", pitch: "+24%", rate: "+12%" },
-  sdr: { voice: "pt-BR-FranciscaNeural" },
-  agenda: { voice: "pt-BR-ThalitaMultilingualNeural" },
+  ceo: { voice: "pt-BR-AntonioNeural", rate: "+4%" },
+  trafego: { voice: "pt-BR-AntonioNeural", pitch: "+6Hz", rate: "+10%" },
+  criativo: { voice: "pt-BR-AntonioNeural", pitch: "-6Hz", rate: "+0%" },
+  social: { voice: "pt-BR-AntonioNeural", pitch: "+12Hz", rate: "+12%" },
+  sdr: { voice: "pt-BR-FranciscaNeural", rate: "+6%" },
+  agenda: { voice: "pt-BR-ThalitaMultilingualNeural", rate: "+4%" },
 };
 
 const VOICE_RULES =

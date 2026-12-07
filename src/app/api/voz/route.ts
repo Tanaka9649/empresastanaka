@@ -9,6 +9,27 @@ export async function POST(req: Request) {
   const b = (await req.json().catch(() => ({}))) as { text?: string; agent?: string };
   const text = String(b.text ?? "").trim().slice(0, 1200);
   if (!text || !isAgentId(b.agent)) return new Response("Requisição inválida", { status: 400 });
+  // 0) Voz Microsoft gerada na VPS (grátis; a Vercel é bloqueada pela Microsoft, a VPS não)
+  const vozUrl = process.env.VOZ_URL?.replace(/\/$/, "");
+  const vozToken = process.env.VOZ_TOKEN;
+  if (vozUrl && vozToken) {
+    try {
+      const v = VOICES[b.agent];
+      const r = await fetch(`${vozUrl}/tts`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Voz-Token": vozToken },
+        body: JSON.stringify({ text, voice: v.voice, rate: v.rate ?? "+0%", pitch: v.pitch ?? "+0Hz" }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (r.ok) {
+        const buf = new Uint8Array(await r.arrayBuffer());
+        if (buf.length > 0) return new Response(buf, { headers: { "Content-Type": "audio/mpeg", "Cache-Control": "no-store" } });
+      }
+      console.error("[voz] VPS:", r.status);
+    } catch (e) {
+      console.error("[voz] VPS falhou:", e instanceof Error ? e.message : e);
+    }
+  }
   // 1) Google Cloud TTS (Chirp 3 HD): voz natural, quando a chave existir
   const gkey = process.env.GOOGLE_TTS_API_KEY;
   if (gkey) {
