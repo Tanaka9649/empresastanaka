@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Megaphone, MonitorPlay, Palette, Users, ZoomIn, ZoomOut } from "lucide-react";
 import { MeetingPanel } from "./meeting-panel";
+import { drawLighting } from "./office-light";
 import {
   CHARACTERS,
   CLOTHES,
@@ -429,6 +430,8 @@ export function OfficeGame() {
         ctx.fillStyle = "#fb923c";
         ctx.fillRect(Math.round(bx), Math.round(by - Math.abs(Math.sin(now / 130)) * 4), 2, 2);
       }
+      // Iluminação cinematográfica
+      drawLighting(ctx, now);
       // Textos em coordenadas de tela: nítidos e legíveis em qualquer zoom
       const toScreen = (wx: number, wy: number) => ({ x: (wx - cx) * scale + VIEW_W / 2, y: (wy - cy) * scale + VIEW_H / 2 });
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -461,9 +464,9 @@ export function OfficeGame() {
         drawBubbleS(ctx, b.text, p.x, p.y - tagSize - 18, VIEW_W);
       }
       // vinheta suave nas bordas
-      const g = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.45, VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.95);
+      const g = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.35, VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.9);
       g.addColorStop(0, "rgba(0,0,0,0)");
-      g.addColorStop(1, "rgba(0,0,0,0.18)");
+      g.addColorStop(1, "rgba(0,0,0,0.45)");
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 

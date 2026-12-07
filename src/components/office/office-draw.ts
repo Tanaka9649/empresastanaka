@@ -84,7 +84,19 @@ export function drawMap(ctx: Ctx, map: Tile[][], now = 0) {
       const Y = y * TILE;
       if (t !== "wall") drawFloor(ctx, areaOf(x, y), x, y);
       // sombra projetada pela parede de cima
-      if (t !== "wall" && map[y - 1]?.[x] === "wall") px(ctx, "rgba(0,0,0,0.13)", X, Y, TILE, 4);
+      if (t !== "wall") {
+        // oclusão de ambiente: sombra projetada pelas paredes (dá volume/3D)
+        if (map[y - 1]?.[x] === "wall") {
+          px(ctx, "rgba(0,0,0,0.32)", X, Y, TILE, 3);
+          px(ctx, "rgba(0,0,0,0.16)", X, Y + 3, TILE, 4);
+        }
+        if (map[y]?.[x - 1] === "wall") {
+          px(ctx, "rgba(0,0,0,0.25)", X, Y, 3, TILE);
+          px(ctx, "rgba(0,0,0,0.1)", X + 3, Y, 3, TILE);
+        }
+        if (map[y]?.[x + 1] === "wall") px(ctx, "rgba(0,0,0,0.18)", X + TILE - 2, Y, 2, TILE);
+        if (map[y - 1]?.[x - 1] === "wall" && map[y - 1]?.[x] !== "wall") px(ctx, "rgba(0,0,0,0.2)", X, Y, 5, 5);
+      }
       // cadeiras pretas em volta da mesa de reunião
       if (t === "meet" || t === "floor") {
         const nb = (dx: number, dy: number) => map[y + dy]?.[x + dx] === "table";
@@ -101,6 +113,8 @@ export function drawMap(ctx: Ctx, map: Tile[][], now = 0) {
           const inside = front ? areaOf(x, y + 1) : "hall";
           px(ctx, "#1d2026", X, Y, TILE, TILE); // topo escuro e grosso
           px(ctx, "#2a2e36", X + 1, Y + 1, TILE - 2, front ? 4 : TILE - 2);
+          px(ctx, "#3a3f4a", X + 1, Y + 1, TILE - 2, 1); // aresta iluminada
+          if (map[y]?.[x + 1] !== "wall") px(ctx, "#121418", X + TILE - 1, Y, 1, TILE);
           if (front) {
             const wood = inside === "office" || inside === "room" || inside === "lounge";
             const face = wood ? "#7a4a28" : inside === "meet" ? "#8b8f96" : "#4a4e57";
