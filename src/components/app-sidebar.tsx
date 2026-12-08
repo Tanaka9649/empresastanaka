@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
   CalendarClock,
+  Clapperboard,
   Banknote,
   Building2,
   Calculator,
@@ -76,6 +77,9 @@ export function AppSidebar({ hidden = [] }: { hidden?: string[] }) {
         </Link>
         <Link href="/postagens" onClick={() => setOpen(false)} className={link(pathname.startsWith("/postagens"))}>
           <CalendarClock className="h-4 w-4" /> Postagens
+        </Link>
+        <Link href="/videos" onClick={() => setOpen(false)} className={link(pathname.startsWith("/videos"))}>
+          <Clapperboard className="h-4 w-4" /> Vídeos
         </Link>
       </div>
 
