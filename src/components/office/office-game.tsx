@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Megaphone, MonitorPlay, Palette, Users, ZoomIn, ZoomOut } from "lucide-react";
+import { Megaphone, Palette, Users, ZoomIn, ZoomOut } from "lucide-react";
 import { MeetingPanel } from "./meeting-panel";
 import { drawLighting } from "./office-light";
 import {
@@ -134,8 +134,6 @@ export function OfficeGame() {
   const handsFreeRef = useRef(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [zoomIdx, setZoomIdx] = useState(0);
-  const [showPanel, setShowPanel] = useState(false);
-  const inRoomPanelRef = useRef(false);
   const changeZoom = useCallback((d: number) => {
     const n = Math.max(0, Math.min(ZOOMS.length - 1, zoomRef.current + d));
     zoomRef.current = n;
@@ -374,11 +372,6 @@ export function OfficeGame() {
       const inRoom = !!player && inRect(player.tile, MEETING_ROOM);
       if (inRoom && !wasInRoomRef.current && meetingRef.current === "livre") callMeeting(false);
       wasInRoomRef.current = inRoom;
-      // TV da reunião abre ao entrar na sala e fecha ao sair
-      if (inRoom !== inRoomPanelRef.current) {
-        inRoomPanelRef.current = inRoom;
-        setShowPanel(inRoom);
-      }
       // Microfone aberto enquanto você estiver na sala com a reunião acontecendo
       const hf = inRoom && (meetingRef.current === "em_reuniao" || meetingRef.current === "reunindo");
       if (hf !== handsFreeRef.current) {
@@ -527,9 +520,6 @@ export function OfficeGame() {
         <ToolBtn onClick={() => setEditing(editing ? null : PLAYER_ID)} active={!!editing} tone="violet" icon={<Palette className="h-4 w-4" />}>
           Personalizar
         </ToolBtn>
-        <ToolBtn onClick={() => setShowPanel((v) => !v)} active={showPanel} tone="brand" icon={<MonitorPlay className="h-4 w-4" />}>
-          Números
-        </ToolBtn>
         <div className="inline-flex items-center overflow-hidden rounded-lg border border-border bg-background">
           <button type="button" onClick={() => changeZoom(-1)} className="flex h-10 w-10 items-center justify-center hover:bg-muted" aria-label="Diminuir zoom">
             <ZoomOut className="h-4 w-4" />
@@ -557,8 +547,10 @@ export function OfficeGame() {
           style={{ imageRendering: "pixelated", aspectRatio: `${VIEW_W} / ${VIEW_H}` }}
           aria-label="Escritório 2D dos agentes"
         />
-        {showPanel && <MeetingPanel onClose={() => setShowPanel(false)} />}
+
       </div>
+
+      <MeetingPanel />
 
       <VoicePanel
         say={say}

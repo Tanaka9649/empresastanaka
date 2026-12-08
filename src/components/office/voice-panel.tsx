@@ -62,7 +62,7 @@ function isEcho(heard: string, spoken: string) {
   if (h.length === 0) return true;
   const s = new Set(norm(spoken).split(" "));
   const hit = h.filter((w) => s.has(w)).length;
-  return hit / h.length >= 0.5;
+  return hit / h.length >= 0.3;
 }
 
 type Phase = "parado" | "ouvindo" | "pensando" | "falando";
@@ -166,7 +166,7 @@ export function VoicePanel({
       // ignora o eco da voz do agente
       if (speaking && isEcho(txt, spokenRef.current.text)) return;
       // interrupção: você falou por cima → o agente para
-      if (phaseRef.current === "falando" && norm(txt).split(" ").length >= 2) {
+      if (phaseRef.current === "falando" && norm(txt).split(" ").filter((w) => w.length > 2).length >= 3) {
         stopAudio();
         setP("ouvindo");
       }
