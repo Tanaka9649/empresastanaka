@@ -11,7 +11,14 @@ type Conta = { slug: string; nome: string; ig_user: string | null; status: "ativ
 type Post = {
   id: string; account_slug: string; conta: string; formato: string; legenda: string | null; legenda_aprovada: boolean;
   agendado_para: string | null; status: string; media: Midia[]; permalink: string | null; erro: string | null; origem: string; titulo: string | null;
+  redes?: string[]; redes_status?: Record<string, { status: string; link?: string | null; erro?: string | null }>;
 };
+const REDES = [
+  { id: "instagram", label: "Instagram" },
+  { id: "facebook", label: "Facebook" },
+  { id: "youtube", label: "YouTube" },
+  { id: "tiktok", label: "TikTok" },
+];
 
 const FORMATOS = [
   { id: "auto", label: "Automático" },
@@ -57,13 +64,16 @@ export function PostagensBoard() {
   const [legendaPor, setLegendaPor] = useState<string | null>(null);
   const [pedindo, setPedindo] = useState(false);
   const [salvando, setSalvando] = useState(false);
+  const [disp, setDisp] = useState<Record<string, string[]>>({});
+  const [redes, setRedes] = useState<string[]>(["instagram"]);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const carregar = useCallback(async () => {
     const r = await fetch("/api/postagens", { cache: "no-store" });
     if (r.ok) {
-      const j = (await r.json()) as { contas: Conta[]; posts: Post[] };
+      const j = (await r.json()) as { contas: Conta[]; posts: Post[]; redes?: Record<string, string[]> };
       setContas(j.contas);
+      setDisp(j.redes ?? {});
       setPosts(j.posts);
     }
     setCarregando(false);
@@ -76,6 +86,9 @@ export function PostagensBoard() {
 
   const contaSel = contas.find((c) => c.slug === conta);
   const ativa = contaSel?.status === "ativo";
+  const podeRede = (r: string) => (r === "instagram" ? ativa : (disp[conta] ?? []).includes(r));
+  useEffect(() => { setRedes((rs) => { const ok = rs.filter(podeRede); return ok.length ? ok : (ativa ? ["instagram"] : []); }); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conta, ativa, disp]);
 
   const enviarArquivos = async (files: FileList | null) => {
     if (!files?.length) return;
@@ -122,7 +135,7 @@ export function PostagensBoard() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         conta, formato, legenda, legendaAprovada: aprovada, legendaPor: legendaPor ?? "tanaka",
-        agendadoPara: quando ? new Date(quando).toISOString() : null, media: midias, titulo: tema.slice(0, 120) || null, agendar,
+        agendadoPara: quando ? new Date(quando).toISOString() : null, media: midias, titulo: tema.slice(0, 120) || null, agendar, redes,
       }),
     });
     const j = (await r.json()) as { ok: boolean; error?: string };
@@ -180,9 +193,26 @@ export function PostagensBoard() {
                 </button>
               ))}
             </div>
+            <div className="mt-3">
+              <label className="mb-1 block text-xs font-medium text-muted-foreground">Postar em</label>
+              <div className="flex flex-wrap gap-1.5">
+                {REDES.map((r) => {
+                  const pode = podeRede(r.id), on = redes.includes(r.id);
+                  return (
+                    <button key={r.id} type="button" disabled={!pode} title={pode ? "" : "Ainda não conectado para esta empresa"}
+                      onClick={() => setRedes((x) => (on ? x.filter((y) => y !== r.id) : [...x, r.id]))}
+                      className={`rounded-full border px-3 py-1 text-xs ${on ? "border-primary bg-primary/10 font-semibold" : "border-border"} ${pode ? "hover:bg-muted" : "cursor-not-allowed opacity-40"}`}>
+                      {on ? "✓ " : ""}{r.label}
+                    </button>
+                  );
+                })}
+                {!(disp[conta] ?? []).includes("tiktok") && <a href={`/api/tiktok/login?conta=${conta}`} className="self-center text-[11px] text-primary hover:underline">conectar TikTok</a>}
+              </div>
+              {(redes.includes("youtube") || redes.includes("tiktok")) && <p className="mt-1 text-[11px] text-muted-foreground">YouTube e TikTok só recebem o vídeo. No YouTube o título é o briefing (ou a 1ª linha da legenda).</p>}
+            </div>
             {contaSel && !ativa && (
               <p className="mt-2 rounded-md bg-amber-500/10 px-2 py-1.5 text-xs text-amber-700">
-                {contaSel.nome} ainda está pendente: dá para preparar rascunhos, mas só publica quando o Instagram dela for liberado.
+                O Instagram de {contaSel.nome} ainda está pendente; as outras redes conectadas já funcionam.
               </p>
             )}
           </div>
@@ -267,7 +297,7 @@ export function PostagensBoard() {
 
           <div className="flex gap-2">
             <Button type="button" variant="outline" className="flex-1" onClick={() => salvar(false)} disabled={salvando}>Salvar rascunho</Button>
-            <Button type="button" className="flex-1" onClick={() => salvar(true)} disabled={salvando || !ativa}>
+            <Button type="button" className="flex-1" onClick={() => salvar(true)} disabled={salvando || !redes.length}>
               {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarClock className="h-4 w-4" />} Agendar
             </Button>
           </div>
@@ -322,6 +352,18 @@ function PostItem({ p, onAcao }: { p: Post; onAcao: (id: string, a: string) => v
           {p.origem === "whatsapp" && <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-emerald-700">via WhatsApp</span>}
         </div>
         <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{p.titulo || p.legenda || "—"}</p>
+        {(p.redes ?? []).length > 0 && (
+          <div className="mt-1 flex flex-wrap gap-1 text-[10px]">
+            {(p.redes ?? []).map((r) => {
+              const st = r === "instagram" ? (p.status === "publicado" ? "publicado" : p.status === "erro" ? "erro" : null) : p.redes_status?.[r]?.status;
+              const link = r === "instagram" ? p.permalink : p.redes_status?.[r]?.link;
+              const cls = st === "publicado" ? "bg-emerald-500/15 text-emerald-700" : st === "erro" ? "bg-rose-500/15 text-rose-700" : st === "publicando" ? "bg-amber-500/15 text-amber-700" : "bg-muted text-muted-foreground";
+              const txt = `${REDES.find((x) => x.id === r)?.label ?? r}${st === "publicado" ? " ✓" : st === "erro" ? " ✗" : st === "publicando" ? " …" : ""}`;
+              return link ? <a key={r} href={link} target="_blank" rel="noreferrer" className={`rounded px-1.5 py-0.5 hover:underline ${cls}`}>{txt}</a>
+                : <span key={r} title={p.redes_status?.[r]?.erro ?? ""} className={`rounded px-1.5 py-0.5 ${cls}`}>{txt}</span>;
+            })}
+          </div>
+        )}
         {p.erro && <p className="mt-1 text-xs text-rose-600">⚠️ {p.erro}</p>}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">

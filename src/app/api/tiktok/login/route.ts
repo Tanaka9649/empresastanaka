@@ -16,6 +16,8 @@ export async function GET(req: Request) {
   u.searchParams.set("redirect_uri", redirect);
   u.searchParams.set("state", state);
   const res = NextResponse.redirect(u);
+  const conta = new URL(req.url).searchParams.get("conta") ?? "cp";
+  res.cookies.set("tt_conta", conta.replace(/[^a-z0-9-]/g, ""), { httpOnly: true, secure: true, sameSite: "lax", maxAge: 600, path: "/" });
   res.cookies.set("tt_state", state, { httpOnly: true, secure: true, sameSite: "lax", maxAge: 600, path: "/" });
   return res;
 }

@@ -1,9 +1,11 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
+import { processarRedes } from "@/lib/redes";
 import { generateClientTokenFromReadWriteToken } from "@vercel/blob/client";
 import { mudarJob, nota, refsPendentes, reivindicarJob, salvarAnaliseRef, salvarMarca } from "@/lib/videos";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 300;
 
 /**
  * Robô editor da VPS (header X-Webhook-Secret, checado no middleware).
@@ -16,6 +18,8 @@ export const dynamic = "force-dynamic";
  *  POST {acao:"manual", conta, manual}             → manual de edição resumido pelo robô
  */
 export async function GET(req: Request) {
+  // aproveita o cron de 2 em 2 min do robô para publicar Facebook/YouTube/TikTok vencidos
+  after(() => processarRedes().catch(() => {}));
   if (new URL(req.url).searchParams.get("refs") === "1") return NextResponse.json({ ok: true, refs: await refsPendentes() });
   return NextResponse.json({ ok: true, trabalho: await reivindicarJob() });
 }

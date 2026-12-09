@@ -15,6 +15,7 @@ export async function GET(req: Request) {
   if (!code) return pagina("PIER7 Postagens", "Callback do TikTok ativo.");
   if (!state || state !== cookieState) return pagina("Falhou", "Sessão expirada. Abra de novo /api/tiktok/login na plataforma.");
 
+  const conta = req.headers.get("cookie")?.match(/(?:^|;\s*)tt_conta=([^;]+)/)?.[1] ?? "cp";
   const key = process.env.TIKTOK_CLIENT_KEY, secret = process.env.TIKTOK_CLIENT_SECRET;
   if (!key || !secret) return pagina("Falhou", "Chaves do TikTok não configuradas na Vercel.");
   const r = await fetch("https://open.tiktokapis.com/v2/oauth/token/", {
@@ -30,7 +31,7 @@ export async function GET(req: Request) {
     const u = await fetch("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name", { headers: { Authorization: `Bearer ${t.access_token}` } }).then((x) => x.json());
     nome = u?.data?.user?.display_name ?? null;
   } catch {}
-  await salvarToken({ rede: "tiktok", conta_id: t.open_id, nome, access_token: t.access_token, refresh_token: t.refresh_token, expira_em: new Date(Date.now() + (t.expires_in ?? 86400) * 1000), escopos: t.scope });
+  await salvarToken({ rede: "tiktok", conta_id: t.open_id, nome, access_token: t.access_token, refresh_token: t.refresh_token, expira_em: new Date(Date.now() + (t.expires_in ?? 86400) * 1000), escopos: t.scope, account_slug: conta });
   const res = pagina("Conta conectada ✅", `TikTok <b>${nome ?? t.open_id}</b> conectado à PIER7 Postagens. Pode fechar esta aba.`);
   res.cookies.delete("tt_state");
   return res;

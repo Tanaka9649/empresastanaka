@@ -1,8 +1,10 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
+import { processarRedes } from "@/lib/redes";
 import { atualizarPost, contaAtiva, criarPost, reivindicarVencidos, type Midia } from "@/lib/postagens";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 300;
 
 /**
  * Robô de postagem da VPS (header X-Webhook-Secret, checado no middleware).
@@ -11,6 +13,7 @@ export const dynamic = "force-dynamic";
  *  POST {acao:"importar", conta, titulo, formato, agendado_para, status, permalink?, erro?}  (posts pedidos pelo WhatsApp)
  */
 export async function GET() {
+  after(() => processarRedes().catch(() => {}));
   const posts = await reivindicarVencidos(3);
   return NextResponse.json({
     ok: true,
