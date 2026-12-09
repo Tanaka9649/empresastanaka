@@ -62,11 +62,11 @@ export function validarParaAgendar(p: { redes?: string[]; account_status?: strin
   return null;
 }
 
-export async function criarPost(d: { account_slug: string; formato: string; legenda: string | null; legenda_aprovada: boolean; legenda_por: string | null; agendado_para: string | null; status: string; media: Midia[]; titulo: string | null; origem?: string; permalink?: string | null; redes?: string[] }) {
+export async function criarPost(d: { account_slug: string; formato: string; legenda: string | null; legenda_aprovada: boolean; legenda_por: string | null; agendado_para: string | null; status: string; media: Midia[]; titulo: string | null; origem?: string; permalink?: string | null; redes?: string[]; tiktok_opts?: unknown }) {
   const r = rows<{ id: string }>(
     await getDb().execute(sql`
-      INSERT INTO social_posts (account_slug, formato, legenda, legenda_aprovada, legenda_por, agendado_para, status, media, titulo, origem, permalink, redes)
-      VALUES (${d.account_slug}, ${d.formato}, ${d.legenda}, ${d.legenda_aprovada}, ${d.legenda_por}, ${d.agendado_para}::timestamptz, ${d.status}, ${JSON.stringify(d.media)}::jsonb, ${d.titulo}, ${d.origem ?? "plataforma"}, ${d.permalink ?? null}, ${`{${(d.redes?.length ? d.redes : ["instagram"]).join(",")}}`}::text[])
+      INSERT INTO social_posts (account_slug, formato, legenda, legenda_aprovada, legenda_por, agendado_para, status, media, titulo, origem, permalink, redes, tiktok_opts)
+      VALUES (${d.account_slug}, ${d.formato}, ${d.legenda}, ${d.legenda_aprovada}, ${d.legenda_por}, ${d.agendado_para}::timestamptz, ${d.status}, ${JSON.stringify(d.media)}::jsonb, ${d.titulo}, ${d.origem ?? "plataforma"}, ${d.permalink ?? null}, ${`{${(d.redes?.length ? d.redes : ["instagram"]).join(",")}}`}::text[], ${d.tiktok_opts ? JSON.stringify(d.tiktok_opts) : null}::jsonb)
       RETURNING id`),
   );
   return r[0].id;

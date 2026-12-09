@@ -66,6 +66,15 @@ export function PostagensBoard() {
   const [salvando, setSalvando] = useState(false);
   const [disp, setDisp] = useState<Record<string, string[]>>({});
   const [redes, setRedes] = useState<string[]>(["instagram"]);
+  type Criador = { ok: boolean; nome?: string; usuario?: string; avatar?: string; privacidades?: string[]; max_seg?: number | null; comentario_off?: boolean; duet_off?: boolean; stitch_off?: boolean; error?: string };
+  const [criador, setCriador] = useState<Criador | null>(null);
+  const [tt, setTt] = useState({ privacy: "", comment: true, duet: true, stitch: true, divulgar: false, brand_organic: false, branded: false });
+  const usaTiktok = redes.includes("tiktok");
+  useEffect(() => {
+    if (!usaTiktok) return;
+    setCriador(null);
+    fetch(`/api/tiktok/creator?conta=${conta}`, { cache: "no-store" }).then((r) => r.json()).then(setCriador).catch(() => setCriador({ ok: false, error: "falha ao consultar o TikTok" }));
+  }, [usaTiktok, conta]);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const carregar = useCallback(async () => {
@@ -136,6 +145,7 @@ export function PostagensBoard() {
       body: JSON.stringify({
         conta, formato, legenda, legendaAprovada: aprovada, legendaPor: legendaPor ?? "tanaka",
         agendadoPara: quando ? new Date(quando).toISOString() : null, media: midias, titulo: tema.slice(0, 120) || null, agendar, redes,
+        tiktok: usaTiktok ? { privacy: tt.privacy, comment: tt.comment, duet: tt.duet, stitch: tt.stitch, brand_organic: tt.divulgar && tt.brand_organic, branded: tt.divulgar && tt.branded } : undefined,
       }),
     });
     const j = (await r.json()) as { ok: boolean; error?: string };
@@ -210,6 +220,52 @@ export function PostagensBoard() {
               </div>
               {(redes.includes("youtube") || redes.includes("tiktok")) && <p className="mt-1 text-[11px] text-muted-foreground">YouTube e TikTok só recebem o vídeo. No YouTube o título é o briefing (ou a 1ª linha da legenda).</p>}
             </div>
+            {usaTiktok && (
+              <div className="mt-3 space-y-2 rounded-lg border border-border p-3 text-xs">
+                <p className="font-semibold">Publicar no TikTok</p>
+                {!criador && <p className="text-muted-foreground"><Loader2 className="inline h-3 w-3 animate-spin" /> Consultando a conta…</p>}
+                {criador && !criador.ok && <p className="text-rose-600">TikTok: {criador.error}</p>}
+                {criador?.ok && (
+                  <>
+                    <div className="flex items-center gap-2">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      {criador.avatar && <img src={criador.avatar} alt="" className="h-8 w-8 rounded-full" />}
+                      <div><p className="font-medium">{criador.nome}</p><p className="text-muted-foreground">@{criador.usuario} · vai postar nesta conta</p></div>
+                    </div>
+                    <label className="block">
+                      <span className="mb-1 block text-muted-foreground">Quem pode ver este vídeo *</span>
+                      <select value={tt.privacy} onChange={(e) => setTt({ ...tt, privacy: e.target.value })} className="h-8 w-full rounded-md border border-border bg-card px-2">
+                        <option value="">Escolha…</option>
+                        {(criador.privacidades ?? []).map((p) => (
+                          <option key={p} value={p} disabled={tt.divulgar && tt.branded && p === "SELF_ONLY"}>
+                            {({ PUBLIC_TO_EVERYONE: "Todos", MUTUAL_FOLLOW_FRIENDS: "Amigos", FOLLOWER_OF_CREATOR: "Seguidores", SELF_ONLY: "Somente eu" } as Record<string, string>)[p] ?? p}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <div className="flex flex-wrap gap-3">
+                      <label className={criador.comentario_off ? "opacity-40" : ""}><input type="checkbox" disabled={criador.comentario_off} checked={tt.comment && !criador.comentario_off} onChange={(e) => setTt({ ...tt, comment: e.target.checked })} /> Permitir comentários</label>
+                      <label className={criador.duet_off ? "opacity-40" : ""}><input type="checkbox" disabled={criador.duet_off} checked={tt.duet && !criador.duet_off} onChange={(e) => setTt({ ...tt, duet: e.target.checked })} /> Dueto</label>
+                      <label className={criador.stitch_off ? "opacity-40" : ""}><input type="checkbox" disabled={criador.stitch_off} checked={tt.stitch && !criador.stitch_off} onChange={(e) => setTt({ ...tt, stitch: e.target.checked })} /> Costura</label>
+                    </div>
+                    <label className="flex items-center gap-1.5"><input type="checkbox" checked={tt.divulgar} onChange={(e) => setTt({ ...tt, divulgar: e.target.checked })} /> Divulgar conteúdo comercial</label>
+                    {tt.divulgar && (
+                      <div className="ml-4 space-y-1">
+                        <label className="block"><input type="checkbox" checked={tt.brand_organic} onChange={(e) => setTt({ ...tt, brand_organic: e.target.checked })} /> Sua marca (promove o próprio negócio) — rótulo &quot;Conteúdo promocional&quot;</label>
+                        <label className="block"><input type="checkbox" checked={tt.branded} onChange={(e) => setTt({ ...tt, branded: e.target.checked, privacy: e.target.checked && tt.privacy === "SELF_ONLY" ? "" : tt.privacy })} /> Conteúdo de marca (parceria paga) — rótulo &quot;Parceria paga&quot;</label>
+                        {!tt.brand_organic && !tt.branded && <p className="text-amber-700">Escolha pelo menos uma opção.</p>}
+                      </div>
+                    )}
+                    {criador.max_seg && <p className="text-muted-foreground">Duração máxima nesta conta: {criador.max_seg}s.</p>}
+                    <p className="text-muted-foreground">
+                      Ao publicar, você concorda com a{" "}
+                      {tt.divulgar && tt.branded ? <><a className="underline" href="https://www.tiktok.com/legal/page/global/bc-policy/en" target="_blank" rel="noreferrer">Política de Conteúdo de Marca</a> e a </> : null}
+                      <a className="underline" href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noreferrer">Confirmação de Uso de Música</a> do TikTok. Após publicar, o vídeo pode levar alguns minutos para aparecer no perfil.
+                    </p>
+                  </>
+                )}
+              </div>
+            )}
             {contaSel && !ativa && (
               <p className="mt-2 rounded-md bg-amber-500/10 px-2 py-1.5 text-xs text-amber-700">
                 O Instagram de {contaSel.nome} ainda está pendente; as outras redes conectadas já funcionam.
@@ -297,7 +353,7 @@ export function PostagensBoard() {
 
           <div className="flex gap-2">
             <Button type="button" variant="outline" className="flex-1" onClick={() => salvar(false)} disabled={salvando}>Salvar rascunho</Button>
-            <Button type="button" className="flex-1" onClick={() => salvar(true)} disabled={salvando || !redes.length}>
+            <Button type="button" className="flex-1" onClick={() => salvar(true)} disabled={salvando || !redes.length || (usaTiktok && (!criador?.ok || !tt.privacy || (tt.divulgar && !tt.brand_organic && !tt.branded)))}>
               {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarClock className="h-4 w-4" />} Agendar
             </Button>
           </div>

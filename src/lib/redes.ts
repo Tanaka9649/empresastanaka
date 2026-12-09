@@ -42,7 +42,8 @@ export function validarRedes(slug: string, redes: string[], media: Midia[], disp
 export const nomeRede = (r: string) => ({ instagram: "Instagram", facebook: "Facebook", youtube: "YouTube", tiktok: "TikTok" })[r] ?? r;
 
 /* ---------- processador: chamado pelos robôs (a cada ~2 min) ---------- */
-type PostRow = { id: string; account_slug: string; legenda: string | null; titulo: string | null; media: Midia[]; redes: string[]; redes_status: Record<string, St> };
+export type TiktokOpts = { privacy: string; comment: boolean; duet: boolean; stitch: boolean; brand_organic: boolean; branded: boolean };
+type PostRow = { id: string; account_slug: string; legenda: string | null; titulo: string | null; media: Midia[]; redes: string[]; redes_status: Record<string, St>; tiktok_opts?: TiktokOpts | null };
 
 async function marcar(id: string, rede: string, st: St) {
   await getDb().execute(sql`UPDATE social_posts SET redes_status = jsonb_set(COALESCE(redes_status,'{}'::jsonb), ${`{${rede}}`}::text[], ${JSON.stringify({ ...st, em: new Date().toISOString() })}::jsonb), updated_at = now() WHERE id = ${id}::uuid`);
@@ -71,7 +72,7 @@ export async function processarRedes(limite = 2) {
       WHERE id IN (SELECT id FROM social_posts WHERE ${rede} = ANY(redes) AND status IN ('agendado','publicando','publicado','erro')
         AND agendado_para <= now() AND agendado_para > now() - interval '3 days' AND (redes_status -> ${rede}) IS NULL
         ORDER BY agendado_para LIMIT ${limite} FOR UPDATE SKIP LOCKED)
-      RETURNING id, account_slug, legenda, titulo, media, redes, redes_status`));
+      RETURNING id, account_slug, legenda, titulo, media, redes, redes_status, tiktok_opts`));
     for (const p of posts) {
       try {
         const link = rede === "facebook" ? await postarFacebook(p) : rede === "youtube" ? await postarYoutube(p) : await postarTiktok(p);
@@ -152,7 +153,7 @@ async function postarYoutube(p: PostRow) {
 }
 
 /* ---------- TikTok (Direct Post, FILE_UPLOAD) ---------- */
-async function tokenTiktok(slug: string) {
+export async function tokenTiktok(slug: string) {
   const [t] = rows<{ conta_id: string; access_token: string; refresh_token: string | null; expira_em: string | null }>(
     await getDb().execute(sql`SELECT conta_id, access_token, refresh_token, expira_em FROM social_tokens WHERE rede = 'tiktok' AND account_slug = ${slug} ORDER BY updated_at DESC LIMIT 1`));
   if (!t) throw new Error("conta não conectada");
@@ -167,7 +168,7 @@ async function tokenTiktok(slug: string) {
     expira_em = ${new Date(Date.now() + (n.expires_in ?? 86400) * 1000).toISOString()}::timestamptz, updated_at = now() WHERE rede = 'tiktok' AND conta_id = ${t.conta_id}`);
   return n.access_token as string;
 }
-async function ttApi(path: string, tk: string, body: unknown) {
+export async function ttApi(path: string, tk: string, body: unknown) {
   const r = await fetch(`https://open.tiktokapis.com/v2${path}`, { method: "POST", headers: { Authorization: `Bearer ${tk}`, "Content-Type": "application/json; charset=UTF-8" }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   if (j.error?.code && j.error.code !== "ok") throw new Error(`TikTok: ${j.error.message || j.error.code}`);
@@ -179,13 +180,16 @@ async function postarTiktok(p: PostRow) {
   const tk = await tokenTiktok(p.account_slug);
   const info = await ttApi("/post/publish/creator_info/query/", tk, {});
   const opcoes: string[] = info.privacy_level_options ?? [];
-  const privacy = opcoes.includes("PUBLIC_TO_EVERYONE") ? "PUBLIC_TO_EVERYONE" : (opcoes[0] ?? "SELF_ONLY");
+  const o = p.tiktok_opts;
+  if (!o?.privacy) throw new Error("escolha a privacidade do TikTok no post");
+  if (!opcoes.includes(o.privacy)) throw new Error(`privacidade ${o.privacy} não permitida para esta conta agora`);
+  const privacy = o.privacy;
   const bin = Buffer.from(await (await fetch(video.url)).arrayBuffer());
   const size = bin.length;
   const chunk = size <= 64 * 1024 * 1024 ? size : 10 * 1024 * 1024;
   const total = Math.max(1, Math.floor(size / chunk));
   const init = await ttApi("/post/publish/video/init/", tk, {
-    post_info: { title: (p.legenda ?? "").slice(0, 2200), privacy_level: privacy, disable_duet: false, disable_comment: false, disable_stitch: false },
+    post_info: { title: (p.legenda ?? "").slice(0, 2200), privacy_level: privacy, disable_duet: !o.duet || !!info.duet_disabled, disable_comment: !o.comment || !!info.comment_disabled, disable_stitch: !o.stitch || !!info.stitch_disabled, brand_content_toggle: !!o.branded, brand_organic_toggle: !!o.brand_organic },
     source_info: { source: "FILE_UPLOAD", video_size: size, chunk_size: chunk, total_chunk_count: total },
   });
   for (let i = 0; i < total; i++) {
