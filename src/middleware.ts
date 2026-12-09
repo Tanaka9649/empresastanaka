@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { CLIENT_COOKIE, SESSION_COOKIE, safeEqual, verifyClientSessionToken, verifySessionToken } from "@/lib/auth";
 
-const PUBLIC_PATHS = ["/login", "/api/auth/login"];
+const PUBLIC_PATHS = ["/login", "/api/auth/login", "/privacidade", "/termos"];
 
 /** Área permitida para o login de cliente: só o CRM de leads dele */
 const isClientArea = (p: string) => p === "/portal" || p.startsWith("/portal/") || p.startsWith("/api/pacientes/");
