@@ -5,7 +5,7 @@ export const runtime = "nodejs";
 
 /** Só o dono (middleware). Abre a autorização do TikTok para a conta logada no navegador. */
 export async function GET(req: Request) {
-  const key = process.env.TIKTOK_CLIENT_KEY;
+  const key = process.env.TIKTOK_CLIENT_KEY?.trim();
   if (!key) return NextResponse.json({ ok: false, error: "TIKTOK_CLIENT_KEY não configurada." }, { status: 500 });
   const state = randomBytes(16).toString("hex");
   const redirect = new URL("/api/tiktok/callback", req.url).toString();

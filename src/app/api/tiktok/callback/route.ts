@@ -16,7 +16,7 @@ export async function GET(req: Request) {
   if (!state || state !== cookieState) return pagina("Falhou", "Sessão expirada. Abra de novo /api/tiktok/login na plataforma.");
 
   const conta = req.headers.get("cookie")?.match(/(?:^|;\s*)tt_conta=([^;]+)/)?.[1] ?? "cp";
-  const key = process.env.TIKTOK_CLIENT_KEY, secret = process.env.TIKTOK_CLIENT_SECRET;
+  const key = process.env.TIKTOK_CLIENT_KEY?.trim(), secret = process.env.TIKTOK_CLIENT_SECRET?.trim();
   if (!key || !secret) return pagina("Falhou", "Chaves do TikTok não configuradas na Vercel.");
   const r = await fetch("https://open.tiktokapis.com/v2/oauth/token/", {
     method: "POST",

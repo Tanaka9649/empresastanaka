@@ -161,7 +161,7 @@ export async function tokenTiktok(slug: string) {
   if (!t.refresh_token) throw new Error("token expirado, conecte de novo");
   const n = await fetch("https://open.tiktokapis.com/v2/oauth/token/", {
     method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ client_key: process.env.TIKTOK_CLIENT_KEY!, client_secret: process.env.TIKTOK_CLIENT_SECRET!, grant_type: "refresh_token", refresh_token: t.refresh_token }),
+    body: new URLSearchParams({ client_key: process.env.TIKTOK_CLIENT_KEY!.trim(), client_secret: process.env.TIKTOK_CLIENT_SECRET!.trim(), grant_type: "refresh_token", refresh_token: t.refresh_token }),
   }).then((r) => r.json());
   if (!n.access_token) throw new Error(`login: ${n.error_description ?? n.error ?? "falhou"}`);
   await getDb().execute(sql`UPDATE social_tokens SET access_token = ${n.access_token}, refresh_token = ${n.refresh_token ?? t.refresh_token},
