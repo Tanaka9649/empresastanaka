@@ -65,16 +65,20 @@ export function PostagensBoard() {
   const [pedindo, setPedindo] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [disp, setDisp] = useState<Record<string, string[]>>({});
-  const [redes, setRedes] = useState<string[]>(["instagram"]);
+  // destinos: empresa -> redes escolhidas (o mesmo post vai para várias empresas/redes)
+  const [destinos, setDestinos] = useState<Record<string, string[]>>({ cp: ["instagram"] });
+  const slugsSel = Object.keys(destinos).filter((k) => destinos[k].length);
+  const redes = [...new Set(slugsSel.flatMap((k) => destinos[k]))];
+  const ttConta = slugsSel.find((k) => destinos[k].includes("tiktok")) ?? "";
   type Criador = { ok: boolean; nome?: string; usuario?: string; avatar?: string; privacidades?: string[]; max_seg?: number | null; comentario_off?: boolean; duet_off?: boolean; stitch_off?: boolean; error?: string };
   const [criador, setCriador] = useState<Criador | null>(null);
   const [tt, setTt] = useState({ privacy: "", comment: true, duet: true, stitch: true, divulgar: false, brand_organic: false, branded: false });
-  const usaTiktok = redes.includes("tiktok");
+  const usaTiktok = !!ttConta;
   useEffect(() => {
     if (!usaTiktok) return;
     setCriador(null);
-    fetch(`/api/tiktok/creator?conta=${conta}`, { cache: "no-store" }).then((r) => r.json()).then(setCriador).catch(() => setCriador({ ok: false, error: "falha ao consultar o TikTok" }));
-  }, [usaTiktok, conta]);
+    fetch(`/api/tiktok/creator?conta=${ttConta}`, { cache: "no-store" }).then((r) => r.json()).then(setCriador).catch(() => setCriador({ ok: false, error: "falha ao consultar o TikTok" }));
+  }, [usaTiktok, ttConta]);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const carregar = useCallback(async () => {
@@ -95,9 +99,16 @@ export function PostagensBoard() {
 
   const contaSel = contas.find((c) => c.slug === conta);
   const ativa = contaSel?.status === "ativo";
-  const podeRede = (r: string) => (r === "instagram" ? ativa : (disp[conta] ?? []).includes(r));
-  useEffect(() => { setRedes((rs) => { const ok = rs.filter(podeRede); return ok.length ? ok : (ativa ? ["instagram"] : []); }); // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conta, ativa, disp]);
+  const podeRedeDe = (slug: string, r: string) => (r === "instagram" ? contas.find((c) => c.slug === slug)?.status === "ativo" : (disp[slug] ?? []).includes(r));
+  const alternar = (slug: string, r: string) => setDestinos((d) => {
+    const at = d[slug] ?? [];
+    let novo = at.includes(r) ? at.filter((x) => x !== r) : [...at, r];
+    const out = { ...d, [slug]: novo };
+    if (r === "tiktok" && novo.includes("tiktok")) for (const k of Object.keys(out)) if (k !== slug) out[k] = out[k].filter((x) => x !== "tiktok"); // 1 TikTok por vez
+    novo = out[slug];
+    if (novo.length) setConta(slug);
+    return out;
+  });
 
   const enviarArquivos = async (files: FileList | null) => {
     if (!files?.length) return;
@@ -137,21 +148,32 @@ export function PostagensBoard() {
   };
 
   const salvar = async (agendar: boolean) => {
+    if (!slugsSel.length) return setAviso({ tipo: "erro", msg: "Escolha pelo menos uma empresa e rede." });
     setSalvando(true);
     setAviso(null);
-    const r = await fetch("/api/postagens", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        conta, formato, legenda, legendaAprovada: aprovada, legendaPor: legendaPor ?? "tanaka",
-        agendadoPara: quando ? new Date(quando).toISOString() : null, media: midias, titulo: tema.slice(0, 120) || null, agendar, redes,
-        tiktok: usaTiktok ? { privacy: tt.privacy, comment: tt.comment, duet: tt.duet, stitch: tt.stitch, brand_organic: tt.divulgar && tt.brand_organic, branded: tt.divulgar && tt.branded } : undefined,
-      }),
-    });
-    const j = (await r.json()) as { ok: boolean; error?: string };
+    const ok: string[] = [], erros: string[] = [];
+    for (const slug of slugsSel) {
+      const rs = destinos[slug];
+      const r = await fetch("/api/postagens", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          conta: slug, formato, legenda, legendaAprovada: aprovada, legendaPor: legendaPor ?? "tanaka",
+          agendadoPara: quando ? new Date(quando).toISOString() : null, media: midias, titulo: tema.slice(0, 120) || null, agendar, redes: rs,
+          tiktok: rs.includes("tiktok") ? { privacy: tt.privacy, comment: tt.comment, duet: tt.duet, stitch: tt.stitch, brand_organic: tt.divulgar && tt.brand_organic, branded: tt.divulgar && tt.branded } : undefined,
+        }),
+      });
+      const j = (await r.json().catch(() => ({ ok: false }))) as { ok: boolean; error?: string };
+      const nome = contas.find((c) => c.slug === slug)?.nome ?? slug;
+      if (j.ok) ok.push(nome); else erros.push(`${nome}: ${j.error ?? "falhou"}`);
+    }
     setSalvando(false);
-    if (!j.ok) return setAviso({ tipo: "erro", msg: j.error ?? "Não foi possível salvar." });
-    setAviso({ tipo: "ok", msg: agendar ? `Agendado para ${fmtData(new Date(quando).toISOString())}.` : "Rascunho salvo." });
+    if (erros.length) {
+      setAviso({ tipo: "erro", msg: `${ok.length ? `Salvo em ${ok.join(", ")}. ` : ""}Falhou — ${erros.join(" | ")}` });
+      void carregar();
+      return;
+    }
+    setAviso({ tipo: "ok", msg: agendar ? `Agendado para ${fmtData(new Date(quando).toISOString())} em ${ok.join(", ")}.` : `Rascunho salvo em ${ok.join(", ")}.` });
     setMidias([]);
     setLegenda("");
     setTema("");
@@ -189,37 +211,30 @@ export function PostagensBoard() {
         </CardHeader>
         <CardContent className="space-y-4">
           <div>
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">Empresa</label>
-            <div className="flex flex-wrap gap-1.5">
-              {contas.map((c) => (
-                <button
-                  key={c.slug}
-                  type="button"
-                  onClick={() => setConta(c.slug)}
-                  className={`rounded-full border px-3 py-1 text-xs ${conta === c.slug ? "border-primary bg-primary/10 font-semibold" : "border-border hover:bg-muted"}`}
-                >
-                  {c.nome}
-                  {c.status !== "ativo" && <span className="ml-1 rounded bg-muted px-1 text-[10px] text-muted-foreground">pendente</span>}
-                </button>
-              ))}
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">Onde postar (marque quantas quiser)</label>
+            <div className="divide-y divide-border rounded-lg border border-border">
+              {contas.map((c) => {
+                const sel = destinos[c.slug] ?? [];
+                return (
+                  <div key={c.slug} className={`flex flex-wrap items-center gap-1.5 px-2 py-1.5 ${sel.length ? "bg-primary/5" : ""}`}>
+                    <span className={`w-28 shrink-0 truncate text-xs ${sel.length ? "font-semibold" : ""}`}>{c.nome}</span>
+                    {REDES.map((r) => {
+                      const pode = podeRedeDe(c.slug, r.id), on = sel.includes(r.id);
+                      if (!pode) return null;
+                      return (
+                        <button key={r.id} type="button" onClick={() => alternar(c.slug, r.id)}
+                          className={`rounded-full border px-2.5 py-0.5 text-[11px] ${on ? "border-primary bg-primary/15 font-semibold" : "border-border hover:bg-muted"}`}>
+                          {on ? "✓ " : ""}{r.label}
+                        </button>
+                      );
+                    })}
+                    {!podeRedeDe(c.slug, "tiktok") && ["pier7", "cp"].includes(c.slug) && <a href={`/api/tiktok/login?conta=${c.slug}`} className="text-[10px] text-primary hover:underline">conectar TikTok</a>}
+                    {!REDES.some((r) => podeRedeDe(c.slug, r.id)) && <span className="text-[10px] text-muted-foreground">nenhuma rede conectada</span>}
+                  </div>
+                );
+              })}
             </div>
-            <div className="mt-3">
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">Postar em</label>
-              <div className="flex flex-wrap gap-1.5">
-                {REDES.map((r) => {
-                  const pode = podeRede(r.id), on = redes.includes(r.id);
-                  return (
-                    <button key={r.id} type="button" disabled={!pode} title={pode ? "" : "Ainda não conectado para esta empresa"}
-                      onClick={() => setRedes((x) => (on ? x.filter((y) => y !== r.id) : [...x, r.id]))}
-                      className={`rounded-full border px-3 py-1 text-xs ${on ? "border-primary bg-primary/10 font-semibold" : "border-border"} ${pode ? "hover:bg-muted" : "cursor-not-allowed opacity-40"}`}>
-                      {on ? "✓ " : ""}{r.label}
-                    </button>
-                  );
-                })}
-                {!(disp[conta] ?? []).includes("tiktok") && <a href={`/api/tiktok/login?conta=${conta}`} className="self-center text-[11px] text-primary hover:underline">conectar TikTok</a>}
-              </div>
-              {(redes.includes("youtube") || redes.includes("tiktok")) && <p className="mt-1 text-[11px] text-muted-foreground">YouTube e TikTok só recebem o vídeo. No YouTube o título é o briefing (ou a 1ª linha da legenda).</p>}
-            </div>
+            {(redes.includes("youtube") || redes.includes("tiktok")) && <p className="mt-1 text-[11px] text-muted-foreground">YouTube e TikTok só recebem o vídeo. No YouTube o título é o briefing (ou a 1ª linha da legenda).</p>}
             {usaTiktok && (
               <div className="mt-3 space-y-2 rounded-lg border border-border p-3 text-xs">
                 <p className="font-semibold">Publicar no TikTok</p>
@@ -265,11 +280,6 @@ export function PostagensBoard() {
                   </>
                 )}
               </div>
-            )}
-            {contaSel && !ativa && (
-              <p className="mt-2 rounded-md bg-amber-500/10 px-2 py-1.5 text-xs text-amber-700">
-                O Instagram de {contaSel.nome} ainda está pendente; as outras redes conectadas já funcionam.
-              </p>
             )}
           </div>
 
@@ -353,7 +363,7 @@ export function PostagensBoard() {
 
           <div className="flex gap-2">
             <Button type="button" variant="outline" className="flex-1" onClick={() => salvar(false)} disabled={salvando}>Salvar rascunho</Button>
-            <Button type="button" className="flex-1" onClick={() => salvar(true)} disabled={salvando || !redes.length || (usaTiktok && (!criador?.ok || !tt.privacy || (tt.divulgar && !tt.brand_organic && !tt.branded)))}>
+            <Button type="button" className="flex-1" onClick={() => salvar(true)} disabled={salvando || !slugsSel.length || (usaTiktok && (!criador?.ok || !tt.privacy || (tt.divulgar && !tt.brand_organic && !tt.branded)))}>
               {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarClock className="h-4 w-4" />} Agendar
             </Button>
           </div>
