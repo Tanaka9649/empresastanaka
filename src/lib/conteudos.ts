@@ -6,7 +6,7 @@ import { getDb } from "@/lib/db";
 export const COLUNAS = ["ideia", "roteiro", "gravar", "editar", "aprovar", "agendado", "publicado"] as const;
 export type Card = {
   id: string; account_slug: string | null; titulo: string; roteiro: string | null; redes: string[]; formato: string; status: string;
-  prioridade: string; prazo: string | null; ref_url: string | null; video_url: string | null; post_url: string | null; tags: string[]; position: number; created_at: string; updated_at: string;
+  prioridade: string; prazo: string | null; ref_url: string | null; video_url: string | null; post_url: string | null; ator: string | null; objetivo: string | null; tags: string[]; position: number; created_at: string; updated_at: string;
 };
 const rows = <T,>(r: unknown) => ((r as { rows?: unknown[] }).rows ?? (r as unknown[])) as T[];
 
@@ -46,6 +46,8 @@ export async function atualizarCard(id: string, d: Partial<Card>) {
   if (d.ref_url !== undefined) s.push(sql`ref_url = ${d.ref_url}`);
   if (d.video_url !== undefined) s.push(sql`video_url = ${d.video_url}`);
   if (d.post_url !== undefined) s.push(sql`post_url = ${d.post_url}`);
+  if (d.ator !== undefined) s.push(sql`ator = ${d.ator}`);
+  if (d.objetivo !== undefined) s.push(sql`objetivo = ${d.objetivo}`);
   if (d.tags !== undefined) s.push(sql`tags = ${arr(d.tags)}::text[]`);
   if (d.position !== undefined) s.push(sql`position = ${d.position}`);
   if (!s.length) return;

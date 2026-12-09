@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 type Conta = { slug: string; nome: string };
 type Card = {
   id: string; account_slug: string | null; titulo: string; roteiro: string | null; redes: string[]; formato: string; status: string;
-  prioridade: string; prazo: string | null; ref_url: string | null; video_url: string | null; post_url: string | null; tags: string[]; position: number;
+  prioridade: string; prazo: string | null; ref_url: string | null; video_url: string | null; post_url: string | null; ator: string | null; objetivo: string | null; tags: string[]; position: number;
 };
 
 const COLUNAS = [
@@ -127,6 +127,8 @@ export function ConteudosBoard() {
                         {c.account_slug && <span className="truncate text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{nomeConta(c.account_slug)}</span>}
                       </div>
                       <p className="text-sm font-medium leading-snug">{c.titulo}</p>
+                      {c.objetivo && <p className="mt-1 line-clamp-2 text-[11px] text-muted-foreground">🎯 {c.objetivo}</p>}
+                      {c.ator && <p className="mt-0.5 text-[11px] font-medium">🎬 {c.ator}</p>}
                       <div className="mt-2 flex flex-wrap items-center gap-1 text-[10px]">
                         <span className="rounded bg-muted px-1.5 py-0.5">{c.formato}</span>
                         {c.redes.map((r) => <span key={r} className="rounded bg-primary/10 px-1.5 py-0.5 text-primary">{REDES.find((x) => x.id === r)?.label ?? r}</span>)}
@@ -200,7 +202,7 @@ function Detalhe({ card, contas, onSalvar, onFechar, onAcao }: { card: Card; con
 
   const pedirRoteiro = async () => {
     setPedindo(true); setErro(null);
-    const r = await fetch("/api/conteudos/roteiro", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ conta: card.account_slug, titulo, formato: card.formato, redes: card.redes, ideia: roteiro, ref: card.ref_url }) });
+    const r = await fetch("/api/conteudos/roteiro", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ conta: card.account_slug, titulo, formato: card.formato, redes: card.redes, ideia: roteiro, ref: card.ref_url, ator: card.ator, objetivo: card.objetivo }) });
     const j = await r.json();
     setPedindo(false);
     if (!j.ok) return setErro(j.error ?? "Falhou.");
@@ -266,6 +268,17 @@ function Detalhe({ card, contas, onSalvar, onFechar, onAcao }: { card: Card; con
           <label className="mb-1 block text-xs font-medium text-muted-foreground">Prioridade</label>
           <div className="flex gap-1.5">
             {["alta", "normal", "baixa"].map((p) => <button key={p} type="button" onClick={() => s({ prioridade: p })} className={`rounded-full border px-3 py-1 text-xs capitalize ${card.prioridade === p ? "border-primary bg-primary/10 font-semibold" : "border-border"}`}>{p}</button>)}
+          </div>
+        </div>
+
+        <div className="mt-4 grid gap-3">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">🎬 Ator / quem grava</label>
+            <input defaultValue={card.ator ?? ""} onBlur={(e) => { const v = e.target.value.trim() || null; if (v !== card.ator) s({ ator: v }); }} placeholder="Ex.: Tanaka, Bruninho, Nathália…" className="h-9 w-full rounded-md border border-border bg-card px-2 text-sm" />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">🎯 Objetivo do vídeo (pilar)</label>
+            <textarea defaultValue={card.objetivo ?? ""} onBlur={(e) => { const v = e.target.value.trim() || null; if (v !== card.objetivo) s({ objetivo: v }); }} rows={2} placeholder="Ex.: Autoridade — mostrar bastidor da obra e gerar confiança" className="w-full rounded-md border border-border bg-card px-2 py-1.5 text-sm" />
           </div>
         </div>
 
