@@ -16,12 +16,12 @@ export default async function TangentPage() {
       count(*) FILTER (WHERE tipo='clique')::int cliques,
       count(DISTINCT visitante) FILTER (WHERE tipo='clique')::int clicantes
     FROM tangent_eventos`)[0] as Omit<Linha, "dia">;
-  const dias = (await sql`SELECT to_char((criado_em AT TIME ZONE ${tz})::date,'DD/MM') dia,
+  const dias = (await sql`SELECT (criado_em AT TIME ZONE 'America/Sao_Paulo')::date d, to_char((criado_em AT TIME ZONE 'America/Sao_Paulo')::date,'DD/MM') dia,
       count(*) FILTER (WHERE tipo='visita')::int visitas,
       count(DISTINCT visitante) FILTER (WHERE tipo='visita')::int visitantes,
       count(*) FILTER (WHERE tipo='clique')::int cliques,
       count(DISTINCT visitante) FILTER (WHERE tipo='clique')::int clicantes
-    FROM tangent_eventos GROUP BY (criado_em AT TIME ZONE ${tz})::date ORDER BY (criado_em AT TIME ZONE ${tz})::date DESC LIMIT 30`) as Linha[];
+    FROM tangent_eventos GROUP BY 1, 2 ORDER BY 1 DESC LIMIT 30`) as Linha[];
   const origens = (await sql`SELECT coalesce(nullif(origem,''),'direto') origem,
       count(DISTINCT visitante) FILTER (WHERE tipo='visita')::int visitantes,
       count(DISTINCT visitante) FILTER (WHERE tipo='clique')::int clicantes
