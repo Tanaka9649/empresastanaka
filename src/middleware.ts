@@ -10,7 +10,7 @@ export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
   // Arquivos de verificação de domínio (TikTok etc.)
   if (/^\/tiktok[A-Za-z0-9]+\.txt$/.test(pathname)) return NextResponse.next();
-  if (pathname.startsWith("/tangent/")) return NextResponse.next();
+  if (pathname.startsWith("/tangent/") || pathname === "/api/tangent/evento") return NextResponse.next();
 
   // Webhooks do n8n: autenticados só pelo header secreto
   if (pathname.startsWith("/api/webhooks/")) {

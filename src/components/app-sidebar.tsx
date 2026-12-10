@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
+  MousePointerClick,
   CalendarClock,
   KanbanSquare,
   Clapperboard,
@@ -84,6 +85,9 @@ export function AppSidebar({ hidden = [] }: { hidden?: string[] }) {
         </Link>
         <Link href="/videos" onClick={() => setOpen(false)} className={link(pathname.startsWith("/videos"))}>
           <Clapperboard className="h-4 w-4" /> Vídeos
+        </Link>
+        <Link href="/tangent" onClick={() => setOpen(false)} className={link(pathname === "/tangent")}>
+          <MousePointerClick className="h-4 w-4" /> Landing Tangent
         </Link>
       </div>
 

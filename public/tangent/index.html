@@ -308,6 +308,11 @@ tr.addEventListener('pointermove',e=>{if(drag)tr.scrollLeft=drag.l-(e.clientX-dr
 ['pointerup','pointerleave'].forEach(ev=>tr.addEventListener(ev,()=>{drag=null;paused=false;}));
 tr.addEventListener('touchstart',()=>paused=true,{passive:true});tr.addEventListener('touchend',()=>paused=false);
 setInterval(()=>{if(paused)return;if(tr.scrollLeft+tr.clientWidth<tr.scrollWidth-2)tr.scrollLeft+=1;},30);
+
+(function(){var U='https://empresastanaka.vercel.app/api/tangent/evento',v;try{v=localStorage.getItem('tg_v');if(!v){v=Math.random().toString(36).slice(2)+Date.now().toString(36);localStorage.setItem('tg_v',v)}}catch(e){v='x'+Math.random().toString(36).slice(2)}
+var q=new URLSearchParams(location.search),o=q.get('utm_source')||q.get('src')||'';if(!o&&document.referrer){try{o=new URL(document.referrer).hostname.replace(/^www\./,'')}catch(e){}}
+function ev(t){var d=JSON.stringify({tipo:t,v:v,o:o,r:document.referrer});try{if(navigator.sendBeacon&&navigator.sendBeacon(U,d))return}catch(e){}fetch(U,{method:'POST',body:d,keepalive:true,mode:'no-cors'})}
+ev('visita');document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href*="pay.cakto.com.br"]');if(a)ev('clique')},true);})();
 </script>
 </body>
 </html>
