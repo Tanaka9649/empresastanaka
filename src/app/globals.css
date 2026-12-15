@@ -24,13 +24,13 @@
 .dark {
   /* tema escuro no padrão "ClickUp": 3 camadas de cinza, bordas finas, cor só como sinal */
   --background: 5 5 6;        /* #050506 base */
-  --foreground: 255 255 255;  /* texto 1 */
+  --foreground: 242 242 243;  /* #F2F2F3 texto 1 */
   --card: 18 18 20;           /* #121214 painéis e cartões */
   --muted: 26 26 30;          /* #1A1A1E menus, hover */
   --muted-foreground: 154 154 163; /* #9A9AA3 texto 2 */
   --border: 42 42 48;         /* #2A2A30 */
   --input: 42 42 48;
-  --ring: 177 140 255;        /* #B18CFF */
+  --ring: 57 255 20;          /* foco em verde neon */
   --ok: 61 214 140;
   --warn: 255 204 77;
   --bad: 255 133 137;
