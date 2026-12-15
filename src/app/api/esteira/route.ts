@@ -1,0 +1,94 @@
+import { NextResponse } from "next/server";
+import { emailServiceAccount } from "@/lib/esteira/drive";
+import { novoTokenWorker, statusWorker } from "@/lib/esteira/auth";
+import { contasVizard } from "@/lib/esteira/vizard";
+import { aprovar, atualizarJob, obterConfig, obterJob, painel, prepararPastas, salvarConfig, sincronizarDrive, type Estilo } from "@/lib/esteira";
+import { contaAtiva } from "@/lib/postagens";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+const ERR = (e: unknown, status = 400) => NextResponse.json({ ok: false, error: e instanceof Error ? e.message : String(e) }, { status });
+
+/** Painel do Estúdio de vídeo (só o dono). */
+export async function GET(req: Request) {
+  const conta = new URL(req.url).searchParams.get("conta") ?? "cp";
+  const [jobs, cfg, w] = await Promise.all([painel(conta), obterConfig(conta), statusWorker()]);
+  return NextResponse.json({
+    ok: true,
+    jobs,
+    config: cfg,
+    status: {
+      drive: !!process.env.GOOGLE_SA_JSON && !!process.env.ESTEIRA_DRIVE_ROOT,
+      saEmail: emailServiceAccount(),
+      vizard: !!process.env.VIZARD_API_KEY,
+      pexels: !!process.env.PEXELS_API_KEY,
+      worker: !!w || !!process.env.ESTEIRA_WORKER_TOKEN,
+      ultimoWorker: w?.usado_em ?? null,
+    },
+  });
+}
+
+export async function POST(req: Request) {
+  const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const conta = String(b.conta ?? "cp");
+  try {
+    switch (b.acao) {
+      case "preparar_pastas": {
+        const c = await contaAtiva(conta);
+        if (!c) return ERR("empresa inválida");
+        return NextResponse.json({ ok: true, pastas: await prepararPastas(conta, c.nome) });
+      }
+      case "token_worker":
+        return NextResponse.json({ ok: true, token: await novoTokenWorker() });
+      case "sincronizar":
+        return NextResponse.json({ ok: true, ...(await sincronizarDrive(conta)) });
+      case "contas_vizard":
+        return NextResponse.json({ ok: true, contas: await contasVizard() });
+      case "config":
+        await salvarConfig(conta, {
+          estilo: b.estilo as Partial<Estilo> | undefined,
+          contas_vizard: Array.isArray(b.contas_vizard) ? (b.contas_vizard as unknown[]).map(String) : undefined,
+          intervalo_dias: typeof b.intervalo_dias === "number" ? Math.max(0, Math.min(30, b.intervalo_dias)) : undefined,
+        });
+        return NextResponse.json({ ok: true, config: await obterConfig(conta) });
+      case "aprovar": {
+        const id = String(b.id ?? "");
+        const job = await obterJob(id);
+        if (!job || job.status !== "aguardando") return ERR("Esse vídeo não está aguardando aprovação.");
+        const quando = String(b.agendado_para ?? "");
+        if (!quando || isNaN(Date.parse(quando))) return ERR("Escolha data e hora da postagem.");
+        const legenda = String(b.legenda ?? "").trim();
+        if (!legenda) return ERR("A legenda está vazia.");
+        await aprovar(id, { agendado_para: new Date(quando).toISOString(), legenda, titulo: b.titulo ? String(b.titulo) : undefined });
+        return NextResponse.json({ ok: true });
+      }
+      case "ajuste": {
+        const id = String(b.id ?? "");
+        const txt = String(b.texto ?? "").trim();
+        if (!txt) return ERR("Escreva o que ajustar.");
+        await atualizarJob(id, { status: "ajuste", ajuste: txt.slice(0, 1500), tentativas: 0, erro: null });
+        return NextResponse.json({ ok: true });
+      }
+      case "descartar":
+        await atualizarJob(String(b.id ?? ""), { status: "descartado" });
+        return NextResponse.json({ ok: true });
+      case "tentar_de_novo": {
+        const job = await obterJob(String(b.id ?? ""));
+        if (!job) return ERR("não encontrado");
+        // erro de publicação → volta para agendado (publica de novo só nas contas que falharam); erro de edição → volta para a fila
+        const publicacao = job.saida_url && job.legenda && job.agendado_para;
+        await atualizarJob(job.id, { status: publicacao ? "agendado" : job.corte ? "editar" : "recebido", erro: null, tentativas: 0 });
+        return NextResponse.json({ ok: true });
+      }
+      case "cancelar_agendamento":
+        await atualizarJob(String(b.id ?? ""), { status: "aguardando", avisado: true });
+        return NextResponse.json({ ok: true });
+      default:
+        return ERR("ação desconhecida");
+    }
+  } catch (e) {
+    return ERR(e, 500);
+  }
+}

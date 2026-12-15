@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
   MousePointerClick,
+  Wand2,
   CalendarClock,
   KanbanSquare,
   Clapperboard,
@@ -85,6 +86,9 @@ export function AppSidebar({ hidden = [] }: { hidden?: string[] }) {
         </Link>
         <Link href="/videos" onClick={() => setOpen(false)} className={link(pathname.startsWith("/videos"))}>
           <Clapperboard className="h-4 w-4" /> Vídeos
+        </Link>
+        <Link href="/estudio" onClick={() => setOpen(false)} className={link(pathname.startsWith("/estudio"))}>
+          <Wand2 className="h-4 w-4" /> Estúdio de vídeo
         </Link>
         <Link href="/landing-tangent" onClick={() => setOpen(false)} className={link(pathname === "/landing-tangent")}>
           <MousePointerClick className="h-4 w-4" /> Landing Tangent

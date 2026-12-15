@@ -1,0 +1,259 @@
+import "server-only";
+import { sql } from "drizzle-orm";
+import { getDb } from "@/lib/db";
+import { garantirPasta, listarPasta, moverArquivo } from "./drive";
+import { lerNome } from "./nome";
+import { publicarVizard } from "./vizard";
+
+/* Esteira de vídeos automáticos: Drive → worker do PC (Whisper + Remotion) → revisão IA → aprovação → Vizard.
+   Tabelas criadas à mão no Neon: esteira_jobs, esteira_config, esteira_drive. */
+
+export const FLUXOS = { cortes: "Cortes", noticias: "Notícias", react: "Viral" } as const;
+export type Fluxo = keyof typeof FLUXOS;
+export type Fonte = { drive_id: string; nome: string; papel: "principal" | "viral" | "reacao"; mime: string };
+export type Estilo = {
+  cor: string; corTexto: string; fundo: string; fonte: string; logoUrl: string | null;
+  legendaPos: "baixo" | "meio"; cta: string; barraProgresso: boolean; zoom: boolean; reactLayout: "empilhado" | "pip";
+};
+export type Config = { account_slug: string; pastas: Record<string, string>; estilo: Estilo; contas_vizard: string[]; intervalo_dias: number; scan_em: string | null };
+export type Job = {
+  id: string; account_slug: string; fluxo: Fluxo; titulo: string; agendado_para: string | null; status: string;
+  fontes: Fonte[]; parent_id: string | null; corte: { inicio: number; fim: number; titulo?: string } | null; plano: unknown;
+  saida_url: string | null; capa_url: string | null; legenda: string | null; revisao: { nota?: number; problemas?: string[]; resumo?: string } | null;
+  nota_ia: number | null; ajuste: string | null; tentativas: number; vizard: Record<string, { status: string; erro?: string; em?: string }>;
+  erro: string | null; log: string | null; avisado: boolean; created_at: string; updated_at: string;
+};
+
+export const ESTILO_PADRAO: Estilo = {
+  cor: "#3DFF2E", corTexto: "#FFFFFF", fundo: "#0A0A0F", fonte: "Montserrat", logoUrl: null,
+  legendaPos: "baixo", cta: "Siga para mais conteúdos como este", barraProgresso: true, zoom: true, reactLayout: "empilhado",
+};
+
+const rows = <T,>(r: unknown) => ((r as { rows?: unknown[] }).rows ?? (r as unknown[])) as T[];
+const db = () => getDb();
+const VIDEO = /^video\//;
+
+export async function obterConfig(conta: string): Promise<Config> {
+  const r = rows<Config>(await db().execute(sql`SELECT * FROM esteira_config WHERE account_slug = ${conta}`))[0];
+  return {
+    account_slug: conta,
+    pastas: r?.pastas ?? {},
+    estilo: { ...ESTILO_PADRAO, ...(r?.estilo ?? {}) },
+    contas_vizard: r?.contas_vizard ?? [],
+    intervalo_dias: r?.intervalo_dias ?? 1,
+    scan_em: r?.scan_em ?? null,
+  };
+}
+
+export async function salvarConfig(conta: string, d: { pastas?: Record<string, string>; estilo?: Partial<Estilo>; contas_vizard?: string[]; intervalo_dias?: number; scan_em?: boolean }) {
+  const atual = await obterConfig(conta);
+  const pastas = { ...atual.pastas, ...(d.pastas ?? {}) };
+  const estilo = { ...atual.estilo, ...(d.estilo ?? {}) };
+  const contas = d.contas_vizard ?? atual.contas_vizard;
+  const intervalo = d.intervalo_dias ?? atual.intervalo_dias;
+  await db().execute(sql`
+    INSERT INTO esteira_config (account_slug, pastas, estilo, contas_vizard, intervalo_dias, scan_em)
+    VALUES (${conta}, ${JSON.stringify(pastas)}::jsonb, ${JSON.stringify(estilo)}::jsonb, ${JSON.stringify(contas)}::jsonb, ${intervalo}, ${d.scan_em ? new Date().toISOString() : atual.scan_em})
+    ON CONFLICT (account_slug) DO UPDATE SET pastas = EXCLUDED.pastas, estilo = EXCLUDED.estilo, contas_vizard = EXCLUDED.contas_vizard,
+      intervalo_dias = EXCLUDED.intervalo_dias, scan_em = EXCLUDED.scan_em, updated_at = now()`);
+}
+
+/** Cria (uma vez) as subpastas da empresa dentro da pasta raiz: <Empresa>/Cortes, Notícias, Viral, _Processados */
+export async function prepararPastas(conta: string, nomeEmpresa: string) {
+  const raiz = process.env.ESTEIRA_DRIVE_ROOT?.trim();
+  if (!raiz) throw new Error("Falta ESTEIRA_DRIVE_ROOT (id da pasta raiz do Drive) na Vercel.");
+  const cfg = await obterConfig(conta);
+  if (cfg.pastas.empresa && cfg.pastas.cortes && cfg.pastas.noticias && cfg.pastas.react && cfg.pastas.processados) return cfg.pastas;
+  const empresa = await garantirPasta(raiz, nomeEmpresa);
+  const pastas = {
+    empresa,
+    cortes: await garantirPasta(empresa, FLUXOS.cortes),
+    noticias: await garantirPasta(empresa, FLUXOS.noticias),
+    react: await garantirPasta(empresa, FLUXOS.react),
+    processados: await garantirPasta(empresa, "_Processados"),
+  };
+  await salvarConfig(conta, { pastas });
+  return pastas;
+}
+
+async function jaVisto(ids: string[]) {
+  if (!ids.length) return new Set<string>();
+  const r = rows<{ drive_id: string }>(await db().execute(sql`SELECT drive_id FROM esteira_drive WHERE drive_id IN (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})`));
+  return new Set(r.map((x) => x.drive_id));
+}
+
+async function criarJob(conta: string, fluxo: Fluxo, titulo: string, agendado: Date | null, fontes: Fonte[]) {
+  const r = rows<{ id: string }>(await db().execute(sql`
+    INSERT INTO esteira_jobs (account_slug, fluxo, titulo, agendado_para, fontes)
+    VALUES (${conta}, ${fluxo}, ${titulo}, ${agendado ? agendado.toISOString() : null}, ${JSON.stringify(fontes)}::jsonb) RETURNING id`));
+  const id = r[0].id;
+  for (const f of fontes) {
+    await db().execute(sql`INSERT INTO esteira_drive (drive_id, account_slug, fluxo, nome, job_id) VALUES (${f.drive_id}, ${conta}, ${fluxo}, ${f.nome}, ${id}::uuid) ON CONFLICT (drive_id) DO NOTHING`);
+  }
+  return id;
+}
+
+/** Varre as pastas da empresa e cria os jobs novos. Arquivos usados vão para _Processados. */
+export async function sincronizarDrive(conta: string) {
+  const cfg = await obterConfig(conta);
+  const p = cfg.pastas;
+  if (!p.cortes || !p.noticias || !p.react || !p.processados) return { criados: 0, aviso: "pastas ainda não criadas" };
+  let criados = 0;
+  for (const fluxo of ["cortes", "noticias"] as const) {
+    const arqs = (await listarPasta(p[fluxo])).filter((a) => VIDEO.test(a.mimeType));
+    const vistos = await jaVisto(arqs.map((a) => a.id));
+    for (const a of arqs.filter((x) => !vistos.has(x.id))) {
+      const n = lerNome(a.name);
+      await criarJob(conta, fluxo, n.titulo, n.agendado, [{ drive_id: a.id, nome: a.name, papel: "principal", mime: a.mimeType }]);
+      await moverArquivo(a.id, p[fluxo], p.processados).catch(() => {});
+      criados++;
+    }
+  }
+  // React: precisa do par "Viral ..." + "react ..." com o mesmo título e horário
+  const arqs = (await listarPasta(p.react)).filter((a) => VIDEO.test(a.mimeType));
+  const vistos = await jaVisto(arqs.map((a) => a.id));
+  const grupos = new Map<string, { viral?: (typeof arqs)[0]; reacao?: (typeof arqs)[0]; n: ReturnType<typeof lerNome> }>();
+  for (const a of arqs.filter((x) => !vistos.has(x.id))) {
+    const n = lerNome(a.name);
+    const g = grupos.get(n.chave) ?? { n };
+    if (n.papel === "viral") g.viral = a;
+    else g.reacao = a;
+    grupos.set(n.chave, g);
+  }
+  for (const g of grupos.values()) {
+    if (!g.viral || !g.reacao) continue;
+    await criarJob(conta, "react", g.n.titulo, g.n.agendado, [
+      { drive_id: g.viral.id, nome: g.viral.name, papel: "viral", mime: g.viral.mimeType },
+      { drive_id: g.reacao.id, nome: g.reacao.name, papel: "reacao", mime: g.reacao.mimeType },
+    ]);
+    for (const a of [g.viral, g.reacao]) await moverArquivo(a.id, p.react, p.processados).catch(() => {});
+    criados++;
+  }
+  await salvarConfig(conta, { scan_em: true });
+  return { criados };
+}
+
+/** Varre todas as empresas configuradas, no máximo a cada 3 min. */
+export async function sincronizarTudo() {
+  const cfgs = rows<{ account_slug: string; scan_em: string | null }>(
+    await db().execute(sql`SELECT account_slug, scan_em FROM esteira_config WHERE pastas ? 'cortes'`),
+  );
+  const out: Record<string, unknown> = {};
+  for (const c of cfgs) {
+    if (c.scan_em && Date.now() - new Date(c.scan_em).getTime() < 3 * 60_000) continue;
+    out[c.account_slug] = await sincronizarDrive(c.account_slug).catch((e) => ({ erro: String(e instanceof Error ? e.message : e) }));
+  }
+  return out;
+}
+
+/* ---------- fila do worker ---------- */
+
+export async function reivindicar(): Promise<Job | null> {
+  // devolve à fila o que ficou preso (PC desligado no meio)
+  await db().execute(sql`UPDATE esteira_jobs SET status = CASE WHEN ajuste IS NOT NULL THEN 'ajuste' ELSE 'recebido' END
+    WHERE status = 'processando' AND worker_em < now() - interval '60 minutes'`);
+  const r = rows<Job>(await db().execute(sql`
+    UPDATE esteira_jobs SET status = 'processando', worker_em = now(), updated_at = now()
+    WHERE id = (SELECT id FROM esteira_jobs WHERE status IN ('recebido','editar','ajuste')
+      ORDER BY agendado_para ASC NULLS LAST, created_at ASC LIMIT 1 FOR UPDATE SKIP LOCKED)
+    RETURNING *`));
+  return r[0] ?? null;
+}
+
+export async function obterJob(id: string) {
+  return rows<Job>(await db().execute(sql`SELECT * FROM esteira_jobs WHERE id = ${id}::uuid`))[0] ?? null;
+}
+
+export async function atualizarJob(id: string, d: Partial<Pick<Job, "status" | "plano" | "saida_url" | "capa_url" | "legenda" | "revisao" | "nota_ia" | "erro" | "log" | "ajuste" | "agendado_para" | "titulo">> & { tentativas?: number; avisado?: boolean }) {
+  const s: ReturnType<typeof sql>[] = [];
+  const j = (v: unknown) => JSON.stringify(v);
+  if (d.status !== undefined) s.push(sql`status = ${d.status}`);
+  if (d.plano !== undefined) s.push(sql`plano = ${j(d.plano)}::jsonb`);
+  if (d.revisao !== undefined) s.push(sql`revisao = ${j(d.revisao)}::jsonb`);
+  if (d.saida_url !== undefined) s.push(sql`saida_url = ${d.saida_url}`);
+  if (d.capa_url !== undefined) s.push(sql`capa_url = ${d.capa_url}`);
+  if (d.legenda !== undefined) s.push(sql`legenda = ${d.legenda}`);
+  if (d.nota_ia !== undefined) s.push(sql`nota_ia = ${d.nota_ia}`);
+  if (d.erro !== undefined) s.push(sql`erro = ${d.erro}`);
+  if (d.log !== undefined) s.push(sql`log = ${d.log}`);
+  if (d.ajuste !== undefined) s.push(sql`ajuste = ${d.ajuste}`);
+  if (d.titulo !== undefined) s.push(sql`titulo = ${d.titulo}`);
+  if (d.agendado_para !== undefined) s.push(sql`agendado_para = ${d.agendado_para}`);
+  if (d.tentativas !== undefined) s.push(sql`tentativas = ${d.tentativas}`);
+  if (d.avisado !== undefined) s.push(sql`avisado = ${d.avisado}`);
+  if (!s.length) return;
+  await db().execute(sql`UPDATE esteira_jobs SET ${sql.join(s, sql`, `)}, updated_at = now() WHERE id = ${id}::uuid`);
+}
+
+/** Corte: o vídeo longo vira N vídeos filhos. 1º no horário do nome, os demais a cada `intervalo_dias`. */
+export async function dividirCortes(paiId: string, cortes: { inicio: number; fim: number; titulo: string }[]) {
+  const pai = await obterJob(paiId);
+  if (!pai) throw new Error("job não encontrado");
+  const cfg = await obterConfig(pai.account_slug);
+  const base = pai.agendado_para ? new Date(pai.agendado_para).getTime() : null;
+  let i = 0;
+  for (const c of cortes) {
+    const quando = base ? new Date(base + i * cfg.intervalo_dias * 86400_000).toISOString() : null;
+    await db().execute(sql`
+      INSERT INTO esteira_jobs (account_slug, fluxo, titulo, agendado_para, status, fontes, parent_id, corte)
+      VALUES (${pai.account_slug}, 'cortes', ${c.titulo || `${pai.titulo} (${i + 1})`}, ${quando}, 'editar', ${JSON.stringify(pai.fontes)}::jsonb, ${pai.id}::uuid,
+        ${JSON.stringify({ inicio: c.inicio, fim: c.fim, titulo: c.titulo })}::jsonb)`);
+    i++;
+  }
+  await atualizarJob(paiId, { status: "dividido", log: `${cortes.length} cortes criados` });
+}
+
+/* ---------- painel / aprovação ---------- */
+
+export async function painel(conta?: string) {
+  const r = await db().execute(sql`SELECT * FROM esteira_jobs WHERE status <> 'excluido' ${conta ? sql`AND account_slug = ${conta}` : sql``}
+    ORDER BY CASE status WHEN 'aguardando' THEN 0 WHEN 'processando' THEN 1 WHEN 'erro' THEN 2 ELSE 3 END, created_at DESC LIMIT 200`);
+  return rows<Job>(r);
+}
+
+export async function aprovar(id: string, d: { agendado_para: string; legenda: string; titulo?: string }) {
+  await atualizarJob(id, { status: "agendado", agendado_para: d.agendado_para, legenda: d.legenda, ...(d.titulo ? { titulo: d.titulo } : {}), erro: null });
+}
+
+/* ---------- publicação (Vizard) ---------- */
+
+export async function publicarVencidos() {
+  const jobs = rows<Job>(await db().execute(sql`
+    UPDATE esteira_jobs SET status = 'publicando', updated_at = now()
+    WHERE id IN (SELECT id FROM esteira_jobs WHERE status = 'agendado' AND agendado_para <= now() ORDER BY agendado_para LIMIT 5 FOR UPDATE SKIP LOCKED)
+    RETURNING *`));
+  for (const j of jobs) {
+    const cfg = await obterConfig(j.account_slug);
+    const res: Job["vizard"] = { ...(j.vizard ?? {}) };
+    if (!cfg.contas_vizard.length) {
+      await atualizarJob(j.id, { status: "erro", erro: "Nenhuma conta da Vizard escolhida para essa empresa (Estúdio → Configurar)." });
+      continue;
+    }
+    for (const conta of cfg.contas_vizard) {
+      if (res[conta]?.status === "publicado") continue;
+      try {
+        await publicarVizard({ videoUrl: j.saida_url!, socialAccountId: conta, post: j.legenda ?? "", title: j.titulo.slice(0, 95) });
+        res[conta] = { status: "publicado", em: new Date().toISOString() };
+      } catch (e) {
+        res[conta] = { status: "erro", erro: e instanceof Error ? e.message : String(e), em: new Date().toISOString() };
+      }
+    }
+    const erros = Object.values(res).filter((x) => x.status === "erro");
+    await db().execute(sql`UPDATE esteira_jobs SET vizard = ${JSON.stringify(res)}::jsonb, status = ${erros.length ? "erro" : "publicado"},
+      erro = ${erros.length ? erros.map((x) => x.erro).join(" | ").slice(0, 500) : null}, avisado = ${erros.length ? false : true}, updated_at = now() WHERE id = ${j.id}::uuid`);
+  }
+  return jobs.length;
+}
+
+/** Avisos para o WhatsApp (o robô da VPS busca e envia): vídeos aguardando aprovação e erros de publicação. */
+export async function avisosPendentes() {
+  const r = rows<Pick<Job, "id" | "account_slug" | "titulo" | "status" | "erro" | "nota_ia">>(await db().execute(sql`
+    UPDATE esteira_jobs SET avisado = true WHERE id IN (SELECT id FROM esteira_jobs WHERE avisado = false AND status IN ('aguardando','erro') LIMIT 10)
+    RETURNING id, account_slug, titulo, status, erro, nota_ia`));
+  const base = process.env.FAROL_URL ?? "https://empresastanaka.vercel.app";
+  return r.map((j) =>
+    j.status === "aguardando"
+      ? `🎬 Vídeo esperando sua aprovação (${j.account_slug.toUpperCase()}): "${j.titulo}"${j.nota_ia != null ? ` — nota da IA ${j.nota_ia}` : ""}\n${base}/estudio?job=${j.id}`
+      : `⚠️ Erro na esteira de vídeos (${j.account_slug.toUpperCase()}): "${j.titulo}" — ${j.erro ?? "erro"}\n${base}/estudio?job=${j.id}`,
+  );
+}

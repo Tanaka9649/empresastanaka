@@ -1,5 +1,6 @@
 import { NextResponse, after } from "next/server";
 import { processarRedes } from "@/lib/redes";
+import { avisosPendentes, publicarVencidos, sincronizarTudo } from "@/lib/esteira";
 import { atualizarPost, contaAtiva, criarPost, reivindicarVencidos, type Midia } from "@/lib/postagens";
 
 export const runtime = "nodejs";
@@ -14,9 +15,14 @@ export const maxDuration = 300;
  */
 export async function GET() {
   after(() => processarRedes().catch(() => {}));
-  const posts = await reivindicarVencidos(3);
+  after(async () => {
+    await sincronizarTudo().catch(() => {});
+    await publicarVencidos().catch(() => {});
+  });
+  const [posts, avisos] = await Promise.all([reivindicarVencidos(3), avisosPendentes().catch(() => [] as string[])]);
   return NextResponse.json({
     ok: true,
+    avisos,
     posts: posts.map((p) => ({ id: p.id, conta: p.account_slug, ig_user: p.ig_user, formato: p.formato, legenda: p.legenda ?? "", media: p.media, agendado_para: p.agendado_para })),
   });
 }

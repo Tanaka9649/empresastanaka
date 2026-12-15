@@ -1,0 +1,83 @@
+import { NextResponse, after } from "next/server";
+import { workerAutorizado } from "@/lib/esteira/auth";
+import { tokenDrive } from "@/lib/esteira/drive";
+import { escolherCortes, planejar, revisar } from "@/lib/esteira/ia";
+import { atualizarJob, dividirCortes, obterConfig, obterJob, publicarVencidos, reivindicar, sincronizarTudo } from "@/lib/esteira";
+import { contaAtiva } from "@/lib/postagens";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const maxDuration = 120;
+
+/**
+ * Worker do PC (header x-worker-token):
+ *  POST proximo  → varre o Drive, publica vencidos e entrega 1 job + token do Drive + estilo
+ *  POST ia       → {tarefa:"cortes"|"plano"|"revisao", ...}  decisões de IA (Luiz)
+ *  POST imagem   → {busca, tipo} imagem de apoio (Pexels)
+ *  POST status   → {id, ...campos} atualiza o job (concluído, erro, cortes)
+ */
+export async function POST(req: Request, ctx: { params: Promise<{ acao: string }> }) {
+  if (!(await workerAutorizado(req.headers.get("x-worker-token")))) return NextResponse.json({ ok: false, error: "Não autorizado" }, { status: 401 });
+  const { acao } = await ctx.params;
+  const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  try {
+    if (acao === "proximo") {
+      after(async () => {
+        await sincronizarTudo().catch(() => {});
+        await publicarVencidos().catch(() => {});
+      });
+      const job = await reivindicar();
+      if (!job) return NextResponse.json({ ok: true, job: null });
+      const [cfg, conta, drive] = await Promise.all([obterConfig(job.account_slug), contaAtiva(job.account_slug), tokenDrive()]);
+      return NextResponse.json({ ok: true, job, estilo: cfg.estilo, empresa: conta?.nome ?? job.account_slug, driveToken: drive.token });
+    }
+
+    if (acao === "ia") {
+      const t = b.tarefa;
+      const d = b as never;
+      if (t === "cortes") return NextResponse.json({ ok: true, r: await escolherCortes(d) });
+      if (t === "plano") return NextResponse.json({ ok: true, r: await planejar(d) });
+      if (t === "revisao") return NextResponse.json({ ok: true, r: await revisar(d) });
+      return NextResponse.json({ ok: false, error: "tarefa inválida" }, { status: 400 });
+    }
+
+    if (acao === "imagem") {
+      const key = process.env.PEXELS_API_KEY?.trim();
+      const busca = String(b.busca ?? "").slice(0, 80);
+      if (!key || !busca) return NextResponse.json({ ok: true, url: null, motivo: key ? "sem busca" : "PEXELS_API_KEY não configurada" });
+      const r = await fetch(`https://api.pexels.com/v1/search?query=${encodeURIComponent(busca)}&orientation=portrait&per_page=5`, { headers: { Authorization: key }, cache: "no-store" });
+      const j = (await r.json().catch(() => ({}))) as { photos?: { src: { large2x?: string; portrait?: string } }[] };
+      const foto = j.photos?.[0];
+      return NextResponse.json({ ok: true, url: foto ? (foto.src.portrait ?? foto.src.large2x ?? null) : null, fonte: "pexels" });
+    }
+
+    if (acao === "status") {
+      const id = String(b.id ?? "");
+      if (!(await obterJob(id))) return NextResponse.json({ ok: false, error: "job não encontrado" }, { status: 404 });
+      if (Array.isArray(b.cortes)) {
+        await dividirCortes(id, b.cortes as { inicio: number; fim: number; titulo: string }[]);
+        return NextResponse.json({ ok: true });
+      }
+      const campos = b as Parameters<typeof atualizarJob>[1];
+      await atualizarJob(id, {
+        status: campos.status,
+        plano: campos.plano,
+        saida_url: campos.saida_url,
+        capa_url: campos.capa_url,
+        legenda: campos.legenda,
+        revisao: campos.revisao,
+        nota_ia: campos.nota_ia,
+        erro: campos.erro === undefined ? undefined : campos.erro ? String(campos.erro).slice(0, 500) : null,
+        log: campos.log === undefined ? undefined : String(campos.log).slice(-4000),
+        tentativas: campos.tentativas,
+        avisado: campos.status === "aguardando" || campos.status === "erro" ? false : undefined,
+        ajuste: campos.status === "aguardando" ? null : undefined,
+      });
+      return NextResponse.json({ ok: true });
+    }
+
+    return NextResponse.json({ ok: false, error: "ação desconhecida" }, { status: 404 });
+  } catch (e) {
+    return NextResponse.json({ ok: false, error: e instanceof Error ? e.message : String(e) }, { status: 500 });
+  }
+}

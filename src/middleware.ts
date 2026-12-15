@@ -12,6 +12,9 @@ export async function middleware(req: NextRequest) {
   if (/^\/tiktok[A-Za-z0-9]+\.txt$/.test(pathname)) return NextResponse.next();
   if (pathname.startsWith("/tangent/") || pathname === "/api/tangent/evento") return NextResponse.next();
 
+  // Worker de vídeo do PC: autenticado pelo token dentro da própria rota
+  if (pathname.startsWith("/api/esteira/worker/") || pathname === "/api/esteira/upload") return NextResponse.next();
+
   // Webhooks do n8n: autenticados só pelo header secreto
   if (pathname.startsWith("/api/webhooks/")) {
     const expected = process.env.WEBHOOK_SECRET;

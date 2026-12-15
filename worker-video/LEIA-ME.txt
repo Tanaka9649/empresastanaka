@@ -1,0 +1,14 @@
+FAROL PIER7 - EDITOR DE VÍDEOS NO SEU PC
+
+1) Extraia esta pasta em um lugar fixo, por exemplo: C:\FarolWorker
+2) No Farol, abra "Estúdio de vídeo" e clique em "Conectar PC". Copie o token.
+3) Nesta pasta, clique com o botão direito em "instalar.ps1" > "Executar com o PowerShell".
+   (Se o Windows bloquear, abra o PowerShell como administrador e rode:
+    Set-ExecutionPolicy -Scope CurrentUser RemoteSigned   e responda S)
+4) Quando pedir, cole o token.
+
+Pronto. Uma janela minimizada "Farol PIER7 - Editor de videos" fica aberta.
+Ela pega os vídeos da fila, edita e devolve para o Farol. Pode deixar ela lá.
+Se o PC estiver desligado, os vídeos esperam na fila.
+
+Arquivos temporários ficam na pasta "trabalho" e são apagados depois de 7 dias.

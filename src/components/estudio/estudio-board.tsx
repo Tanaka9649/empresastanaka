@@ -1,0 +1,367 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  AlertTriangle, ArrowRight, Bot, CalendarClock, CheckCircle2, Cpu, Download, FolderOpen, KeyRound, Loader2, Palette,
+  RefreshCw, RotateCcw, Scissors, Send, Settings2, ThumbsUp, Trash2, Wand2, X,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+
+type Fonte = { drive_id: string; nome: string; papel: string };
+type Job = {
+  id: string; account_slug: string; fluxo: "cortes" | "noticias" | "react"; titulo: string; agendado_para: string | null; status: string;
+  fontes: Fonte[]; parent_id: string | null; corte: { inicio: number; fim: number } | null; saida_url: string | null; capa_url: string | null;
+  legenda: string | null; revisao: { nota?: number; problemas?: string[]; resumo?: string; atencao?: boolean } | null; nota_ia: number | null;
+  ajuste: string | null; vizard: Record<string, { status: string; erro?: string }>; erro: string | null; log: string | null; created_at: string; updated_at: string;
+};
+type Estilo = { cor: string; corTexto: string; fundo: string; logoUrl: string | null; legendaPos: "baixo" | "meio"; cta: string; barraProgresso: boolean; zoom: boolean; reactLayout: "empilhado" | "pip" };
+type Config = { pastas: Record<string, string>; estilo: Estilo; contas_vizard: string[]; intervalo_dias: number; scan_em: string | null };
+type Status = { drive: boolean; saEmail: string | null; vizard: boolean; pexels: boolean; worker: boolean; ultimoWorker: string | null };
+type ContaVizard = { id: string; platform: string; username?: string; page?: string; status?: string };
+
+const FLUXOS = [
+  { id: "cortes", nome: "Cortes de live/palestra", pasta: "Cortes", icon: Scissors },
+  { id: "noticias", nome: "Notícias", pasta: "Notícias", icon: FolderOpen },
+  { id: "react", nome: "React a virais", pasta: "Viral", icon: Wand2 },
+] as const;
+
+const ETAPAS = [
+  { id: "fonte", nome: "Drive", desc: "pasta da empresa", st: ["recebido"] },
+  { id: "editar", nome: "Editar no PC", desc: "Whisper + Remotion", st: ["processando", "editar", "ajuste"] },
+  { id: "revisao", nome: "Revisão IA", desc: "nota 0–10", st: [] as string[] },
+  { id: "aprovar", nome: "Aprovação", desc: "você + WhatsApp", st: ["aguardando"] },
+  { id: "publicar", nome: "Vizard", desc: "todas as redes", st: ["agendado", "publicando", "publicado"] },
+];
+
+const STATUS: Record<string, { label: string; cls: string }> = {
+  recebido: { label: "Na fila", cls: "bg-muted text-muted-foreground" },
+  editar: { label: "Na fila", cls: "bg-muted text-muted-foreground" },
+  ajuste: { label: "Ajustando", cls: "bg-amber-500/15 text-amber-600" },
+  processando: { label: "Editando no PC…", cls: "bg-sky-500/15 text-sky-600" },
+  dividido: { label: "Dividido em cortes", cls: "bg-muted text-muted-foreground" },
+  aguardando: { label: "Aguardando você", cls: "bg-violet-500/15 text-violet-600" },
+  agendado: { label: "Agendado", cls: "bg-sky-500/15 text-sky-600" },
+  publicando: { label: "Publicando…", cls: "bg-amber-500/15 text-amber-600" },
+  publicado: { label: "Publicado", cls: "bg-emerald-500/15 text-emerald-600" },
+  erro: { label: "Erro", cls: "bg-rose-500/15 text-rose-600" },
+  descartado: { label: "Descartado", cls: "bg-muted text-muted-foreground line-through" },
+};
+
+const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "sem horário");
+const paraInput = (iso: string | null) => {
+  const d = iso ? new Date(iso) : new Date(Date.now() + 3600_000);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+};
+const atras = (iso: string | null) => {
+  if (!iso) return "nunca";
+  const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  return m < 1 ? "agora" : m < 60 ? `há ${m} min` : m < 1440 ? `há ${Math.round(m / 60)} h` : `há ${Math.round(m / 1440)} d`;
+};
+
+export function EstudioBoard({ jobInicial }: { jobInicial?: string }) {
+  const conta = "cp";
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [cfg, setCfg] = useState<Config | null>(null);
+  const [st, setSt] = useState<Status | null>(null);
+  const [carregando, setCarregando] = useState(true);
+  const [aviso, setAviso] = useState<{ tipo: "ok" | "erro"; msg: string } | null>(null);
+  const [ocupado, setOcupado] = useState<string | null>(null);
+  const [config, setConfig] = useState(false);
+  const [token, setToken] = useState<string | null>(null);
+  const [contasVz, setContasVz] = useState<ContaVizard[] | null>(null);
+  const [aberto, setAberto] = useState<string | null>(jobInicial ?? null);
+
+  const carregar = useCallback(async () => {
+    const r = await fetch(`/api/esteira?conta=${conta}`, { cache: "no-store" });
+    const j = await r.json();
+    if (j.ok) {
+      setJobs(j.jobs);
+      setCfg(j.config);
+      setSt(j.status);
+    }
+    setCarregando(false);
+  }, []);
+
+  useEffect(() => {
+    carregar();
+    const t = setInterval(carregar, 20_000);
+    return () => clearInterval(t);
+  }, [carregar]);
+
+  async function acao(nome: string, body: Record<string, unknown> = {}, ok?: string) {
+    setOcupado(nome + (body.id ?? ""));
+    setAviso(null);
+    try {
+      const r = await fetch("/api/esteira", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acao: nome, conta, ...body }) });
+      const j = await r.json();
+      if (!j.ok) throw new Error(j.error ?? "Falhou");
+      if (ok) setAviso({ tipo: "ok", msg: ok });
+      await carregar();
+      return j;
+    } catch (e) {
+      setAviso({ tipo: "erro", msg: e instanceof Error ? e.message : "Falhou" });
+      return null;
+    } finally {
+      setOcupado(null);
+    }
+  }
+
+  const visiveis = jobs.filter((j) => j.status !== "dividido" && j.status !== "descartado");
+  const pendentes = visiveis.filter((j) => j.status === "aguardando");
+  const contagem = useMemo(() => {
+    const c: Record<string, Record<string, number>> = {};
+    for (const f of FLUXOS) c[f.id] = Object.fromEntries(ETAPAS.map((e) => [e.id, 0]));
+    for (const j of visiveis) {
+      const e = ETAPAS.find((x) => x.st.includes(j.status));
+      if (e && c[j.fluxo]) c[j.fluxo][e.id]++;
+    }
+    return c;
+  }, [visiveis]);
+
+  const pcOnline = st?.ultimoWorker ? Date.now() - new Date(st.ultimoWorker).getTime() < 5 * 60_000 : false;
+
+  if (carregando) return <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Carregando…</div>;
+
+  return (
+    <div className="space-y-6">
+      {aviso && (
+        <div className={`flex items-start justify-between gap-3 rounded-lg border px-4 py-3 text-sm ${aviso.tipo === "ok" ? "border-emerald-500/30 bg-emerald-500/10" : "border-rose-500/30 bg-rose-500/10"}`}>
+          <span>{aviso.msg}</span>
+          <button onClick={() => setAviso(null)}><X className="h-4 w-4" /></button>
+        </div>
+      )}
+
+      {/* Situação das conexões */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Situacao ok={!!st?.drive && !!cfg?.pastas.cortes} titulo="Google Drive" texto={!st?.drive ? "falta configurar a service account" : !cfg?.pastas.cortes ? "pastas ainda não criadas" : `varrido ${atras(cfg.scan_em)}`} />
+        <Situacao ok={pcOnline} aviso={!!st?.worker && !pcOnline} titulo="PC (editor)" texto={!st?.worker ? "não conectado" : pcOnline ? "ligado" : `visto ${atras(st.ultimoWorker)}`} icon={Cpu} />
+        <Situacao ok={!!st?.vizard && !!cfg?.contas_vizard.length} titulo="Vizard" texto={!st?.vizard ? "falta a chave da API" : cfg?.contas_vizard.length ? `${cfg.contas_vizard.length} conta(s) escolhida(s)` : "escolha as contas"} icon={Send} />
+        <Situacao ok={!!st?.pexels} aviso={!st?.pexels} titulo="Imagens (Pexels)" texto={st?.pexels ? "ligado" : "opcional: falta a chave"} icon={Palette} />
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" size="sm" onClick={() => setConfig((v) => !v)}><Settings2 className="mr-1.5 h-4 w-4" /> Configurar</Button>
+        <Button variant="outline" size="sm" disabled={!cfg?.pastas.cortes || ocupado === "sincronizar"} onClick={() => acao("sincronizar", {}, "Drive verificado.")}>
+          {ocupado === "sincronizar" ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-1.5 h-4 w-4" />} Verificar Drive agora
+        </Button>
+        {cfg?.pastas.empresa && (
+          <a href={`https://drive.google.com/drive/folders/${cfg.pastas.empresa}`} target="_blank" rel="noreferrer">
+            <Button variant="outline" size="sm"><FolderOpen className="mr-1.5 h-4 w-4" /> Abrir pastas da CP</Button>
+          </a>
+        )}
+      </div>
+
+      {config && cfg && st && (
+        <Configuracao
+          cfg={cfg} st={st} token={token} contasVz={contasVz} ocupado={ocupado}
+          onPastas={() => acao("preparar_pastas", {}, "Pastas criadas no Drive.")}
+          onToken={async () => { const j = await acao("token_worker"); if (j?.token) setToken(j.token); }}
+          onContasVz={async () => { const j = await acao("contas_vizard"); if (j?.contas) setContasVz(j.contas); }}
+          onSalvar={(d) => acao("config", d, "Configuração salva.")}
+        />
+      )}
+
+      {/* Fluxos em blocos */}
+      <div className="space-y-3">
+        {FLUXOS.map((f) => (
+          <div key={f.id} className="overflow-x-auto rounded-xl border bg-[radial-gradient(circle,hsl(var(--muted-foreground)/0.15)_1px,transparent_1px)] [background-size:18px_18px] p-4">
+            <div className="mb-3 flex items-center gap-2 text-sm font-semibold"><f.icon className="h-4 w-4" /> {f.nome} <span className="text-xs font-normal text-muted-foreground">· pasta “{f.pasta}”</span></div>
+            <div className="flex min-w-max items-center">
+              {ETAPAS.map((e, i) => (
+                <div key={e.id} className="flex items-center">
+                  <div className="w-40 rounded-lg border bg-card p-3 shadow-sm">
+                    <div className="text-[10px] uppercase tracking-wide text-muted-foreground">{e.desc}</div>
+                    <div className="text-sm font-semibold">{e.nome}</div>
+                    <div className="mt-1 text-xs text-muted-foreground">{contagem[f.id][e.id] ? `${contagem[f.id][e.id]} vídeo(s)` : "—"}</div>
+                  </div>
+                  {i < ETAPAS.length - 1 && <div className="flex w-8 items-center justify-center text-muted-foreground"><ArrowRight className="h-4 w-4" /></div>}
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Aprovação */}
+      <Card>
+        <CardHeader><CardTitle className="flex items-center gap-2 text-base"><ThumbsUp className="h-4 w-4" /> Aguardando sua aprovação ({pendentes.length})</CardTitle></CardHeader>
+        <CardContent className="space-y-4">
+          {!pendentes.length && <p className="text-sm text-muted-foreground">Nenhum vídeo esperando. Assim que o PC terminar uma edição, ele aparece aqui e você recebe no WhatsApp.</p>}
+          {pendentes.map((j) => <Aprovar key={j.id} job={j} ocupado={ocupado} acao={acao} destacado={aberto === j.id} />)}
+        </CardContent>
+      </Card>
+
+      {/* Esteira */}
+      <Card>
+        <CardHeader><CardTitle className="text-base">Esteira</CardTitle></CardHeader>
+        <CardContent className="divide-y">
+          {!visiveis.length && <p className="text-sm text-muted-foreground">Nada ainda. Coloque um vídeo numa das pastas da CP no Drive.</p>}
+          {visiveis.filter((j) => j.status !== "aguardando").map((j) => {
+            const s = STATUS[j.status] ?? { label: j.status, cls: "bg-muted" };
+            const fl = FLUXOS.find((f) => f.id === j.fluxo);
+            return (
+              <div key={j.id} className="flex flex-wrap items-center gap-3 py-3 text-sm">
+                {j.capa_url ? <img src={j.capa_url} alt="" className="h-14 w-8 rounded object-cover" /> : <div className="flex h-14 w-8 items-center justify-center rounded bg-muted">{fl && <fl.icon className="h-3.5 w-3.5 text-muted-foreground" />}</div>}
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-medium">{j.titulo}</div>
+                  <div className="text-xs text-muted-foreground">{fl?.nome} · {fmt(j.agendado_para)}{j.nota_ia != null ? ` · nota IA ${j.nota_ia}` : ""}</div>
+                  {j.erro && <div className="mt-1 text-xs text-rose-600">{j.erro}</div>}
+                  {j.status === "publicado" && Object.keys(j.vizard ?? {}).length > 0 && <div className="mt-1 text-xs text-emerald-600">Publicado em {Object.keys(j.vizard).length} conta(s)</div>}
+                </div>
+                <span className={`rounded-full px-2 py-0.5 text-xs ${s.cls}`}>{s.label}</span>
+                {j.saida_url && <a href={j.saida_url} target="_blank" rel="noreferrer" className="text-xs underline">ver vídeo</a>}
+                {j.status === "erro" && <Button size="sm" variant="outline" disabled={!!ocupado} onClick={() => acao("tentar_de_novo", { id: j.id }, "Voltou para a fila.")}><RotateCcw className="mr-1 h-3.5 w-3.5" /> Tentar de novo</Button>}
+                {j.status === "agendado" && <Button size="sm" variant="ghost" disabled={!!ocupado} onClick={() => acao("cancelar_agendamento", { id: j.id }, "Voltou para aprovação.")}>Cancelar</Button>}
+              </div>
+            );
+          })}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function Situacao({ ok, aviso, titulo, texto, icon: Icon = FolderOpen }: { ok: boolean; aviso?: boolean; titulo: string; texto: string; icon?: typeof FolderOpen }) {
+  return (
+    <div className="flex items-center gap-3 rounded-lg border p-3">
+      <div className={`flex h-9 w-9 items-center justify-center rounded-lg ${ok ? "bg-emerald-500/15 text-emerald-600" : aviso ? "bg-amber-500/15 text-amber-600" : "bg-rose-500/15 text-rose-600"}`}>
+        {ok ? <CheckCircle2 className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
+      </div>
+      <div><div className="text-sm font-medium">{titulo}</div><div className="text-xs text-muted-foreground">{texto}</div></div>
+    </div>
+  );
+}
+
+function Aprovar({ job, ocupado, acao, destacado }: { job: Job; ocupado: string | null; acao: (n: string, b?: Record<string, unknown>, ok?: string) => Promise<unknown>; destacado: boolean }) {
+  const [legenda, setLegenda] = useState(job.legenda ?? "");
+  const [titulo, setTitulo] = useState(job.titulo);
+  const [quando, setQuando] = useState(paraInput(job.agendado_para));
+  const [ajuste, setAjuste] = useState("");
+  const [pedindo, setPedindo] = useState(false);
+  const r = job.revisao;
+  return (
+    <div className={`grid gap-4 rounded-xl border p-4 md:grid-cols-[220px_1fr] ${destacado ? "ring-2 ring-violet-500" : ""}`}>
+      {job.saida_url ? (
+        <video src={job.saida_url} poster={job.capa_url ?? undefined} controls className="aspect-[9/16] w-full rounded-lg bg-black" />
+      ) : <div className="aspect-[9/16] rounded-lg bg-muted" />}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <input value={titulo} onChange={(e) => setTitulo(e.target.value)} className="min-w-0 flex-1 rounded-md border bg-background px-2 py-1 text-sm font-semibold" />
+          {r?.nota != null && (
+            <span className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-xs ${r.nota >= 7 ? "bg-emerald-500/15 text-emerald-600" : "bg-amber-500/15 text-amber-600"}`}>
+              <Bot className="h-3 w-3" /> Nota IA {r.nota}
+            </span>
+          )}
+        </div>
+        {r?.atencao && <div className="flex items-center gap-1.5 text-xs text-amber-600"><AlertTriangle className="h-3.5 w-3.5" /> A IA tentou 2 vezes e ainda achou problemas: revise com atenção.</div>}
+        {r?.resumo && <p className="text-xs text-muted-foreground">{r.resumo}</p>}
+        {!!r?.problemas?.length && <ul className="list-disc pl-5 text-xs text-muted-foreground">{r.problemas.map((p, i) => <li key={i}>{p}</li>)}</ul>}
+        <label className="block text-xs font-medium">Legenda do post</label>
+        <textarea value={legenda} onChange={(e) => setLegenda(e.target.value)} rows={5} className="w-full rounded-md border bg-background p-2 text-sm" />
+        <div className="flex flex-wrap items-end gap-3">
+          <div>
+            <label className="block text-xs font-medium">Postar em</label>
+            <input type="datetime-local" value={quando} onChange={(e) => setQuando(e.target.value)} className="rounded-md border bg-background px-2 py-1 text-sm" />
+          </div>
+          <Button size="sm" disabled={!!ocupado} onClick={() => acao("aprovar", { id: job.id, legenda, titulo, agendado_para: new Date(quando).toISOString() }, "Aprovado e agendado na Vizard.")}>
+            {ocupado === "aprovar" + job.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <CalendarClock className="mr-1 h-4 w-4" />} Aprovar e agendar
+          </Button>
+          <Button size="sm" variant="outline" disabled={!!ocupado} onClick={() => setPedindo((v) => !v)}><Wand2 className="mr-1 h-4 w-4" /> Pedir ajuste</Button>
+          <Button size="sm" variant="ghost" disabled={!!ocupado} onClick={() => confirm("Descartar este vídeo?") && acao("descartar", { id: job.id }, "Descartado.")}><Trash2 className="mr-1 h-4 w-4" /> Descartar</Button>
+        </div>
+        {pedindo && (
+          <div className="flex gap-2">
+            <input value={ajuste} onChange={(e) => setAjuste(e.target.value)} placeholder="Ex.: começar no trecho da holding, tirar a imagem do meio…" className="min-w-0 flex-1 rounded-md border bg-background px-2 py-1 text-sm" />
+            <Button size="sm" disabled={!ajuste.trim() || !!ocupado} onClick={() => acao("ajuste", { id: job.id, texto: ajuste }, "Pedido enviado: o PC vai refazer.")}>Enviar</Button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Configuracao(p: {
+  cfg: Config; st: Status; token: string | null; contasVz: ContaVizard[] | null; ocupado: string | null;
+  onPastas: () => void; onToken: () => void; onContasVz: () => void; onSalvar: (d: Record<string, unknown>) => void;
+}) {
+  const [estilo, setEstilo] = useState<Estilo>(p.cfg.estilo);
+  const [escolhidas, setEscolhidas] = useState<string[]>(p.cfg.contas_vizard);
+  const [intervalo, setIntervalo] = useState(p.cfg.intervalo_dias);
+  const set = <K extends keyof Estilo>(k: K, v: Estilo[K]) => setEstilo((e) => ({ ...e, [k]: v }));
+  return (
+    <Card>
+      <CardHeader><CardTitle className="text-base">Configuração da CP</CardTitle></CardHeader>
+      <CardContent className="grid gap-6 lg:grid-cols-2">
+        <section className="space-y-2 text-sm">
+          <h3 className="font-semibold">1. Google Drive</h3>
+          {p.st.saEmail ? (
+            <p className="text-xs text-muted-foreground">Compartilhe a pasta raiz como <b>Editor</b> com: <code className="select-all rounded bg-muted px-1">{p.st.saEmail}</code></p>
+          ) : <p className="text-xs text-rose-600">Falta a service account (GOOGLE_SA_JSON) na Vercel.</p>}
+          <Button size="sm" variant="outline" disabled={!p.st.drive || !!p.ocupado} onClick={p.onPastas}><FolderOpen className="mr-1.5 h-4 w-4" /> {p.cfg.pastas.cortes ? "Conferir pastas" : "Criar pastas no Drive"}</Button>
+          {p.cfg.pastas.cortes && <p className="text-xs text-emerald-600">Pastas prontas: CP/Cortes, CP/Notícias, CP/Viral, CP/_Processados</p>}
+        </section>
+
+        <section className="space-y-2 text-sm">
+          <h3 className="font-semibold">2. Editor no seu PC</h3>
+          <a href="/downloads/farol-worker.zip" download><Button size="sm" variant="outline"><Download className="mr-1.5 h-4 w-4" /> Baixar programa do PC</Button></a>
+          <Button size="sm" variant="outline" className="ml-2" disabled={!!p.ocupado} onClick={() => confirm("Gerar um token novo desconecta o PC atual. Continuar?") && p.onToken()}><KeyRound className="mr-1.5 h-4 w-4" /> Conectar PC (gerar token)</Button>
+          {p.token && (
+            <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs">
+              Copie agora (aparece só uma vez) e cole no instalador: <code className="select-all break-all font-mono">{p.token}</code>
+            </div>
+          )}
+          <p className="text-xs text-muted-foreground">Licença do Remotion: grátis para a CP (até 3 pessoas). Para empresas maiores, use a licença “Automators”.</p>
+        </section>
+
+        <section className="space-y-2 text-sm">
+          <h3 className="font-semibold">3. Onde postar (Vizard)</h3>
+          <Button size="sm" variant="outline" disabled={!p.st.vizard || !!p.ocupado} onClick={p.onContasVz}><RefreshCw className="mr-1.5 h-4 w-4" /> Carregar contas da Vizard</Button>
+          {!p.st.vizard && <p className="text-xs text-rose-600">Falta VIZARD_API_KEY na Vercel.</p>}
+          {p.contasVz && (
+            <div className="space-y-1">
+              {p.contasVz.map((c) => (
+                <label key={c.id} className="flex items-center gap-2 text-xs">
+                  <input type="checkbox" checked={escolhidas.includes(c.id)} onChange={(e) => setEscolhidas((s) => (e.target.checked ? [...s, c.id] : s.filter((x) => x !== c.id)))} />
+                  {c.platform} · {c.page || c.username || c.id} {c.status && c.status !== "active" ? <span className="text-rose-600">({c.status})</span> : null}
+                </label>
+              ))}
+            </div>
+          )}
+          {!p.contasVz && !!escolhidas.length && <p className="text-xs text-muted-foreground">{escolhidas.length} conta(s) escolhida(s).</p>}
+          <div className="flex items-center gap-2 text-xs">
+            Cortes de um mesmo vídeo: 1 a cada
+            <input type="number" min={0} max={30} value={intervalo} onChange={(e) => setIntervalo(+e.target.value)} className="w-14 rounded border bg-background px-1 py-0.5" /> dia(s)
+          </div>
+        </section>
+
+        <section className="space-y-2 text-sm">
+          <h3 className="font-semibold">4. Estilo dos vídeos</h3>
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            <label className="flex items-center gap-2">Cor de destaque <input type="color" value={estilo.cor} onChange={(e) => set("cor", e.target.value)} /></label>
+            <label className="flex items-center gap-2">Cor do texto <input type="color" value={estilo.corTexto} onChange={(e) => set("corTexto", e.target.value)} /></label>
+            <label className="flex items-center gap-2">Fundo <input type="color" value={estilo.fundo} onChange={(e) => set("fundo", e.target.value)} /></label>
+            <label className="flex items-center gap-2">Legenda
+              <select value={estilo.legendaPos} onChange={(e) => set("legendaPos", e.target.value as Estilo["legendaPos"])} className="rounded border bg-background px-1">
+                <option value="baixo">embaixo</option><option value="meio">no meio</option>
+              </select>
+            </label>
+            <label className="flex items-center gap-2">React
+              <select value={estilo.reactLayout} onChange={(e) => set("reactLayout", e.target.value as Estilo["reactLayout"])} className="rounded border bg-background px-1">
+                <option value="empilhado">viral em cima, pessoa embaixo</option><option value="pip">pessoa no cantinho</option>
+              </select>
+            </label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={estilo.zoom} onChange={(e) => set("zoom", e.target.checked)} /> Zoom nos destaques</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={estilo.barraProgresso} onChange={(e) => set("barraProgresso", e.target.checked)} /> Barra de progresso</label>
+          </div>
+          <input value={estilo.cta} onChange={(e) => set("cta", e.target.value)} placeholder="Texto do CTA final" className="w-full rounded-md border bg-background px-2 py-1 text-xs" />
+          <input value={estilo.logoUrl ?? ""} onChange={(e) => set("logoUrl", e.target.value || null)} placeholder="Link do logo (PNG transparente), opcional" className="w-full rounded-md border bg-background px-2 py-1 text-xs" />
+        </section>
+
+        <div className="lg:col-span-2">
+          <Button size="sm" disabled={!!p.ocupado} onClick={() => p.onSalvar({ estilo, contas_vizard: escolhidas, intervalo_dias: intervalo })}>Salvar configuração</Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
