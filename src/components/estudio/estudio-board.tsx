@@ -14,7 +14,7 @@ type Fonte = { drive_id: string; nome: string; papel: string };
 type Job = {
   id: string; account_slug: string; fluxo: "cortes" | "noticias" | "react"; titulo: string; agendado_para: string | null; status: string;
   fontes: Fonte[]; parent_id: string | null; corte: { inicio: number; fim: number } | null; saida_url: string | null; capa_url: string | null;
-  legenda: string | null; revisao: { nota?: number; problemas?: string[]; resumo?: string; atencao?: boolean } | null; nota_ia: number | null;
+  legenda: string | null; contas?: string[] | null; revisao: { nota?: number; problemas?: string[]; resumo?: string; atencao?: boolean } | null; nota_ia: number | null;
   ajuste: string | null; vizard: Record<string, { status: string; erro?: string }>; erro: string | null; log: string | null; created_at: string; updated_at: string;
 };
 type Estilo = { cor: string; corTexto: string; fundo: string; logoUrl: string | null; legendaPos: "baixo" | "meio"; cta: string; barraProgresso: boolean; zoom: boolean; reactLayout: "empilhado" | "pip" };
@@ -75,6 +75,7 @@ export function EstudioBoard({ jobInicial }: { jobInicial?: string }) {
   const [contasVz, setContasVz] = useState<ContaVizard[] | null>(null);
   const [aberto, setAberto] = useState<string | null>(jobInicial ?? null);
   const [aba, setAba] = useState<"cortes" | "noticias" | "react">("react");
+  const [contasPadrao, setContasPadrao] = useState<Record<string, string[]>>({});
 
   const carregar = useCallback(async () => {
     const r = await fetch(`/api/esteira?conta=${conta}`, { cache: "no-store" });
@@ -82,11 +83,20 @@ export function EstudioBoard({ jobInicial }: { jobInicial?: string }) {
     if (j.ok) {
       setJobs(j.jobs);
       setCfg(j.config);
+      if (j.contasPadrao) setContasPadrao(j.contasPadrao);
       if (j.papel) setPapel(j.papel);
       setSt(j.status);
     }
     setCarregando(false);
   }, []);
+
+  // contas da Vizard para escolher onde postar na aprovação (carrega uma vez quando há vídeo esperando)
+  const temPendente = jobs.some((j) => j.status === "aguardando");
+  useEffect(() => {
+    if (!temPendente || contasVz) return;
+    fetch("/api/esteira", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acao: "contas_vizard", conta }) })
+      .then((r) => r.json()).then((j) => { if (j.ok && j.contas) setContasVz(j.contas); }).catch(() => {});
+  }, [temPendente, contasVz]);
 
   useEffect(() => {
     carregar();
@@ -178,7 +188,7 @@ export function EstudioBoard({ jobInicial }: { jobInicial?: string }) {
         <CardHeader><CardTitle className="flex items-center gap-2 text-base"><ThumbsUp className="h-4 w-4" /> Aguardando sua aprovação ({pendentes.length})</CardTitle></CardHeader>
         <CardContent className="space-y-4">
           {!pendentes.length && <p className="text-sm text-muted-foreground">Nenhum vídeo esperando. Assim que o PC terminar uma edição, ele aparece aqui e você recebe no WhatsApp.</p>}
-          {pendentes.map((j) => <Aprovar key={j.id} job={j} ocupado={ocupado} acao={acao} destacado={aberto === j.id} />)}
+          {pendentes.map((j) => <Aprovar key={j.id} job={j} ocupado={ocupado} acao={acao} destacado={aberto === j.id} contasVz={contasVz} padrao={contasPadrao[j.fluxo] ?? cfg?.contas_vizard ?? []} />)}
         </CardContent>
       </Card>
 
@@ -224,7 +234,11 @@ function Situacao({ ok, aviso, titulo, texto, icon: Icon = FolderOpen }: { ok: b
   );
 }
 
-function Aprovar({ job, ocupado, acao, destacado }: { job: Job; ocupado: string | null; acao: (n: string, b?: Record<string, unknown>, ok?: string) => Promise<unknown>; destacado: boolean }) {
+function Aprovar({ job, ocupado, acao, destacado, contasVz, padrao }: { job: Job; ocupado: string | null; acao: (n: string, b?: Record<string, unknown>, ok?: string) => Promise<unknown>; destacado: boolean; contasVz: ContaVizard[] | null; padrao: string[] }) {
+  const [contas, setContas] = useState<string[] | null>(job.contas?.length ? job.contas : null);
+  const escolhidas = contas ?? padrao;
+  const ativas = (contasVz ?? []).filter((c) => !c.status || !/not|disconn|expir|inativ/i.test(c.status));
+  const alternar = (id: string) => setContas(escolhidas.includes(id) ? escolhidas.filter((x) => x !== id) : [...escolhidas, id]);
   const [legenda, setLegenda] = useState(job.legenda ?? "");
   const [titulo, setTitulo] = useState(job.titulo);
   const [quando, setQuando] = useState(paraInput(job.agendado_para));
@@ -250,12 +264,31 @@ function Aprovar({ job, ocupado, acao, destacado }: { job: Job; ocupado: string 
         {!!r?.problemas?.length && <ul className="list-disc pl-5 text-xs text-muted-foreground">{r.problemas.map((p, i) => <li key={i}>{p}</li>)}</ul>}
         <label className="block text-xs font-medium">Legenda do post</label>
         <textarea value={legenda} onChange={(e) => setLegenda(e.target.value)} rows={5} className="w-full rounded-md border bg-background p-2 text-sm" />
+        <div>
+          <label className="block text-xs font-medium">Onde postar</label>
+          {contasVz ? (
+            ativas.length ? (
+              <div className="mt-1 flex flex-wrap gap-1.5">
+                {ativas.map((c) => {
+                  const on = escolhidas.includes(c.id);
+                  return (
+                    <button key={c.id} type="button" onClick={() => alternar(c.id)}
+                      className={`h-7 rounded-md border px-2.5 text-xs ${on ? "border-[#39ff14] bg-[#39ff14] font-semibold text-black" : "border-border text-muted-foreground hover:text-foreground"}`}>
+                      {c.platform} · {c.page || c.username || c.id}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : <p className="mt-1 text-xs text-rose-600">Nenhuma conta ativa na Vizard.</p>
+          ) : <p className="mt-1 text-xs text-muted-foreground">Carregando contas da Vizard…</p>}
+          {contasVz && !escolhidas.length && <p className="mt-1 text-xs text-amber-600">Escolha pelo menos uma rede.</p>}
+        </div>
         <div className="flex flex-wrap items-end gap-3">
           <div>
             <label className="block text-xs font-medium">Postar em</label>
             <input type="datetime-local" value={quando} onChange={(e) => setQuando(e.target.value)} className="rounded-md border bg-background px-2 py-1 text-sm" />
           </div>
-          <Button size="sm" disabled={!!ocupado} onClick={() => acao("aprovar", { id: job.id, legenda, titulo, agendado_para: new Date(quando).toISOString() }, "Aprovado e agendado na Vizard.")}>
+          <Button size="sm" disabled={!!ocupado || (!!contasVz && !escolhidas.length)} onClick={() => acao("aprovar", { id: job.id, legenda, titulo, agendado_para: new Date(quando).toISOString(), ...(contasVz ? { contas: escolhidas } : {}) }, "Aprovado e agendado na Vizard.")}>
             {ocupado === "aprovar" + job.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <CalendarClock className="mr-1 h-4 w-4" />} Aprovar e agendar
           </Button>
           <Button size="sm" variant="outline" disabled={!!ocupado} onClick={() => setPedindo((v) => !v)}><Wand2 className="mr-1 h-4 w-4" /> Pedir ajuste</Button>

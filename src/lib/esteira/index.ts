@@ -21,7 +21,7 @@ export type Job = {
   id: string; account_slug: string; fluxo: Fluxo; titulo: string; agendado_para: string | null; status: string;
   fontes: Fonte[]; parent_id: string | null; corte: { inicio: number; fim: number; titulo?: string } | null; plano: unknown;
   saida_url: string | null; capa_url: string | null; legenda: string | null; revisao: { nota?: number; problemas?: string[]; resumo?: string } | null;
-  nota_ia: number | null; ajuste: string | null; tentativas: number; vizard: Record<string, { status: string; erro?: string; em?: string }>;
+  nota_ia: number | null; ajuste: string | null; tentativas: number; contas?: string[] | null; vizard: Record<string, { status: string; erro?: string; em?: string }>;
   erro: string | null; log: string | null; avisado: boolean; created_at: string; updated_at: string;
 };
 
@@ -270,8 +270,31 @@ export async function painel(conta?: string) {
   return rows<Job>(r);
 }
 
-export async function aprovar(id: string, d: { agendado_para: string; legenda: string; titulo?: string }) {
+let colunaContas = false;
+/** Coluna com as contas da Vizard escolhidas na aprovação (criada no primeiro uso). */
+async function garantirColunaContas() {
+  if (colunaContas) return;
+  await db().execute(sql`ALTER TABLE esteira_jobs ADD COLUMN IF NOT EXISTS contas jsonb`);
+  colunaContas = true;
+}
+
+export async function aprovar(id: string, d: { agendado_para: string; legenda: string; titulo?: string; contas?: string[] }) {
+  if (d.contas) {
+    await garantirColunaContas();
+    await db().execute(sql`UPDATE esteira_jobs SET contas = ${JSON.stringify(d.contas)}::jsonb WHERE id = ${id}::uuid`);
+  }
   await atualizarJob(id, { status: "agendado", agendado_para: d.agendado_para, legenda: d.legenda, ...(d.titulo ? { titulo: d.titulo } : {}), erro: null });
+}
+
+/** Contas padrão de cada fluxo: as do bloco Publicar ou, se nenhuma, as da configuração geral. */
+export async function contasPadrao(conta: string) {
+  const cfg = await obterConfig(conta);
+  const out: Record<string, string[]> = {};
+  for (const t of ["cortes", "noticias", "react", "combinar"] as const) {
+    const fl = await fluxoResolvido(conta, t).catch(() => null);
+    out[t] = fl?.publicar?.contas?.length ? fl.publicar.contas : cfg.contas_vizard;
+  }
+  return out;
 }
 
 /** Depois que o PC entrega: aprovação automática (nota ≥ mínimo) ou espera de aprovação manual. */
@@ -298,7 +321,7 @@ export async function publicarVencidos() {
   for (const j of jobs) {
     const cfg = await obterConfig(j.account_slug);
     const fl = await fluxoResolvido(j.account_slug, j.fluxo).catch(() => null);
-    const contas = fl?.publicar?.contas?.length ? fl.publicar.contas : cfg.contas_vizard;
+    const contas = Array.isArray(j.contas) && j.contas.length ? j.contas : fl?.publicar?.contas?.length ? fl.publicar.contas : cfg.contas_vizard;
     const res: Job["vizard"] = { ...(j.vizard ?? {}) };
     if (fl && !fl.publicar) {
       await atualizarJob(j.id, { status: "aprovado_sem_publicar", erro: null });

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { emailServiceAccount, erroServiceAccount } from "@/lib/esteira/drive";
 import { novoTokenWorker, statusWorker } from "@/lib/esteira/auth";
 import { contasVizard } from "@/lib/esteira/vizard";
-import { aprovar, atualizarJob, excluirJob, obterConfig, obterJob, painel, prepararPastas, salvarConfig, sincronizarDrive, type Estilo } from "@/lib/esteira";
+import { aprovar, atualizarJob, contasPadrao, excluirJob, obterConfig, obterJob, painel, prepararPastas, salvarConfig, sincronizarDrive, type Estilo } from "@/lib/esteira";
 import { contaAtiva } from "@/lib/postagens";
 import { fluxoResolvido } from "@/lib/esteira/fluxos";
 import { sessaoAtual, pode, type PapelSessao } from "@/lib/equipe";
@@ -18,12 +18,13 @@ export async function GET(req: Request) {
   const sess = await sessaoAtual();
   if (!sess) return NextResponse.json({ ok: false, error: "Não autorizado" }, { status: 401 });
   const conta = new URL(req.url).searchParams.get("conta") ?? "cp";
-  const [jobs, cfg, w] = await Promise.all([painel(conta), obterConfig(conta), statusWorker()]);
+  const [jobs, cfg, w, padrao] = await Promise.all([painel(conta), obterConfig(conta), statusWorker(), contasPadrao(conta).catch(() => ({}))]);
   return NextResponse.json({
     ok: true,
     papel: sess.papel,
     jobs,
     config: cfg,
+    contasPadrao: padrao,
     status: {
       drive: !!process.env.GOOGLE_SA_JSON && !!process.env.ESTEIRA_DRIVE_ROOT,
       saEmail: emailServiceAccount(),
@@ -72,7 +73,9 @@ export async function POST(req: Request) {
         if (!legenda) return ERR("A legenda está vazia.");
         const fl = await fluxoResolvido(job.account_slug, job.fluxo).catch(() => null);
         const data = fl?.publicar?.quando === "imediato" ? new Date().toISOString() : new Date(quando).toISOString();
-        await aprovar(id, { agendado_para: data, legenda, titulo: b.titulo ? String(b.titulo) : undefined });
+        const contas = Array.isArray(b.contas) ? (b.contas as unknown[]).map(String).filter(Boolean) : undefined;
+        if (contas && !contas.length) return ERR("Escolha pelo menos uma rede para postar.");
+        await aprovar(id, { agendado_para: data, legenda, titulo: b.titulo ? String(b.titulo) : undefined, contas });
         return NextResponse.json({ ok: true });
       }
       case "ajuste": {
