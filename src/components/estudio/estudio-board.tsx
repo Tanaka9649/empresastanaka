@@ -203,6 +203,7 @@ export function EstudioBoard({ jobInicial }: { jobInicial?: string }) {
                 {j.saida_url && <a href={j.saida_url} target="_blank" rel="noreferrer" className="text-xs underline">ver vídeo</a>}
                 {j.status === "erro" && <Button size="sm" variant="outline" disabled={!!ocupado} onClick={() => acao("tentar_de_novo", { id: j.id }, "Voltou para a fila.")}><RotateCcw className="mr-1 h-3.5 w-3.5" /> Tentar de novo</Button>}
                 {j.status === "agendado" && <Button size="sm" variant="ghost" disabled={!!ocupado} onClick={() => acao("cancelar_agendamento", { id: j.id }, "Voltou para aprovação.")}>Cancelar</Button>}
+                <Button size="sm" variant="ghost" title="Excluir da esteira" disabled={!!ocupado} onClick={() => { if (confirm(`Excluir "${j.titulo}" da esteira?${j.status === "agendado" ? " O agendamento será cancelado." : ""} O arquivo original continua no Drive.`)) acao("excluir", { id: j.id }, "Vídeo excluído da esteira."); }}><Trash2 className="h-3.5 w-3.5 text-rose-500" /></Button>
               </div>
             );
           })}

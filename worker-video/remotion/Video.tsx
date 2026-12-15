@@ -29,6 +29,8 @@ export type Estilo = {
   fonte?: string; peso?: number; contorno?: number; corContorno?: string; fundoTexto?: string; opacidadeFundo?: number;
   tamanho?: number; posX?: number; posY?: number; animacao?: "palavra" | "pop" | "nenhuma"; maiusculas?: boolean; italico?: boolean;
   legendas?: boolean; headline?: boolean;
+  palavrasPorVez?: number; destaqueTipo?: "cor" | "caixa" | "maior" | "sublinhado" | "nenhum"; opacidadeOutras?: number; sombra?: boolean;
+  ctaAtivo?: boolean; ctaDuracao?: number; ctaCorTexto?: string; ctaCorFundo?: string; ctaFonte?: string; ctaTamanho?: number; ctaPos?: "topo" | "meio" | "baixo";
   // do bloco de edição
   enquadramento?: "preencher" | "caber"; videoPosX?: number; videoPosY?: number; volumeViral?: number;
 };
@@ -51,14 +53,16 @@ export type Props = {
 const FPS = 30;
 const s = (seg: number) => Math.max(0, Math.round(seg * FPS));
 
-function blocos(palavras: Palavra[]) {
+function blocos(palavras: Palavra[], maxPalavras = 3) {
+  const n = Math.max(1, Math.min(6, Math.round(maxPalavras)));
+  const maxChars = n <= 3 ? 18 : n * 7;
   const out: Palavra[][] = [];
   let atual: Palavra[] = [];
   for (const p of palavras) {
     const prev = atual[atual.length - 1];
     const pausa = prev && p.ini - prev.fim > 0.6;
     const chars = atual.reduce((n, x) => n + x.t.length, 0);
-    if (atual.length && (atual.length >= 3 || pausa || chars + p.t.length > 18 || /[.!?]$/.test(prev?.t ?? ""))) {
+    if (atual.length && (atual.length >= n || pausa || chars + p.t.length > maxChars || /[.!?]$/.test(prev?.t ?? ""))) {
       out.push(atual);
       atual = [];
     }
@@ -71,7 +75,7 @@ function blocos(palavras: Palavra[]) {
 const Legenda: React.FC<{ palavras: Palavra[]; estilo: Estilo; topo: string }> = ({ palavras, estilo, topo }) => {
   const frame = useCurrentFrame();
   const t = frame / FPS;
-  const bs = React.useMemo(() => blocos(palavras), [palavras]);
+  const bs = React.useMemo(() => blocos(palavras, estilo.palavrasPorVez ?? 3), [palavras, estilo.palavrasPorVez]);
   const bloco = bs.find((b) => t >= b[0].ini - 0.05 && t <= b[b.length - 1].fim + 0.25);
   if (!bloco || estilo.legendas === false) return null;
   const anim = estilo.animacao ?? "palavra";
@@ -86,16 +90,21 @@ const Legenda: React.FC<{ palavras: Palavra[]; estilo: Estilo; topo: string }> =
       transform: `scale(${escalaIni + (1 - escalaIni) * entrada})`,
       background: opFundo > 0 ? hexA(estilo.fundoTexto ?? "#000000", opFundo) : undefined, padding: opFundo > 0 ? "14px 24px" : 0, borderRadius: 18 }}>
       {bloco.map((p, i) => {
-        const ativa = anim !== "nenhuma" && t >= p.ini && t <= p.fim + 0.05;
-        return (
-          <span key={i} style={{
-            fontFamily: familia(estilo), fontWeight: estilo.peso ?? 900, fontStyle: estilo.italico ? "italic" : "normal",
-            fontSize: tam, lineHeight: 1.05, textTransform: estilo.maiusculas === false ? "none" : "uppercase",
-            color: ativa ? estilo.cor : estilo.corTexto,
-            WebkitTextStroke: contorno ? `${contorno}px ${estilo.corContorno ?? "rgba(0,0,0,0.85)"}` : undefined, paintOrder: "stroke",
-            textShadow: "0 6px 18px rgba(0,0,0,0.65)",
-          }}>{p.t.replace(/[.,;:]$/, "")}</span>
-        );
+        const tipo = estilo.destaqueTipo ?? "cor";
+        const ativa = tipo !== "nenhum" && anim !== "nenhuma" && t >= p.ini && t <= p.fim + 0.05;
+        const opOutras = tipo === "nenhum" ? 1 : (estilo.opacidadeOutras ?? 100) / 100;
+        const base: React.CSSProperties = {
+          fontFamily: familia(estilo), fontWeight: estilo.peso ?? 900, fontStyle: estilo.italico ? "italic" : "normal",
+          fontSize: tam, lineHeight: 1.05, textTransform: estilo.maiusculas === false ? "none" : "uppercase",
+          color: estilo.corTexto, opacity: ativa ? 1 : opOutras, display: "inline-block",
+          WebkitTextStroke: contorno ? `${contorno}px ${estilo.corContorno ?? "rgba(0,0,0,0.85)"}` : undefined, paintOrder: "stroke",
+          textShadow: estilo.sombra === false ? undefined : "0 6px 18px rgba(0,0,0,0.65)",
+        };
+        if (ativa && tipo === "cor") base.color = estilo.cor;
+        if (ativa && tipo === "caixa") Object.assign(base, { background: estilo.cor, padding: "0 14px", borderRadius: 12, WebkitTextStroke: undefined, textShadow: undefined });
+        if (ativa && tipo === "maior") Object.assign(base, { color: estilo.cor, transform: "scale(1.18)" });
+        if (ativa && tipo === "sublinhado") Object.assign(base, { fontStyle: "italic", textDecoration: "underline", textDecorationColor: estilo.cor, textDecorationThickness: Math.max(6, Math.round(tam * 0.09)), textUnderlineOffset: Math.round(tam * 0.18) });
+        return <span key={i} style={base}>{p.t.replace(/[.,;:]$/, "")}</span>;
       })}
     </div>
   );
@@ -157,7 +166,8 @@ export const VideoEsteira: React.FC<Props> = (p) => {
   const { durationInFrames } = useVideoConfig();
   const { estilo } = p;
   const ganchoFim = s(2.6);
-  const ctaIni = durationInFrames - s(2.8);
+  const ctaIni = durationInFrames - s(Math.max(1, Math.min(10, estilo.ctaDuracao ?? 2.8)));
+  const ctaPos: React.CSSProperties = estilo.ctaPos === "topo" ? { top: 180 } : estilo.ctaPos === "meio" ? { top: "45%" } : { bottom: 220 };
   const react = p.modo === "react" && p.viral;
   const fimReact = react ? s(p.soFalaDe ?? p.duracao) : 0;
   const topoLegenda = react && frame < fimReact ? (estilo.reactLayout === "empilhado" ? "47%" : "62%") : estilo.posY != null ? `${Math.max(5, estilo.posY - 6)}%` : estilo.legendaPos === "meio" ? "45%" : "64%";
@@ -217,10 +227,10 @@ export const VideoEsteira: React.FC<Props> = (p) => {
         <Img src={estilo.logoUrl} style={{ position: "absolute", top: 60, right: 60, height: 90, opacity: 0.92 }} />
       )}
 
-      {!p.capa && frame >= ctaIni && (
-        <div style={{ position: "absolute", bottom: 220, left: 80, right: 80, display: "flex", justifyContent: "center",
+      {!p.capa && estilo.ctaAtivo !== false && !!estilo.cta?.trim() && frame >= ctaIni && (
+        <div style={{ position: "absolute", ...ctaPos, left: 80, right: 80, display: "flex", justifyContent: "center",
           transform: `translateY(${interpolate(frame, [ctaIni, ctaIni + 10], [80, 0], { extrapolateRight: "clamp" })}px)` }}>
-          <div style={{ fontFamily, fontWeight: 900, fontSize: 52, color: "#000", background: estilo.cor, borderRadius: 24, padding: "22px 36px", textAlign: "center" }}>
+          <div style={{ fontFamily: `${estilo.ctaFonte || estilo.fonte || "Montserrat"}, Montserrat, Arial, sans-serif`, fontWeight: 900, fontSize: estilo.ctaTamanho ?? 52, color: estilo.ctaCorTexto ?? "#000", background: estilo.ctaCorFundo ?? estilo.cor, borderRadius: 24, padding: "22px 36px", textAlign: "center" }}>
             {estilo.cta}
           </div>
         </div>

@@ -26,6 +26,19 @@ export type EstiloCfg = {
   barraProgresso: boolean;
   zoom: boolean;
   logoUrl: string | null;
+  // legenda
+  palavrasPorVez: number; // 1-6
+  destaqueTipo: "cor" | "caixa" | "maior" | "sublinhado" | "nenhum";
+  opacidadeOutras: number; // 0-100: palavras que não estão sendo faladas
+  sombra: boolean;
+  // CTA (chamada no final)
+  ctaAtivo: boolean;
+  ctaDuracao: number; // segundos no fim
+  ctaCorTexto: string;
+  ctaCorFundo: string;
+  ctaFonte: string;
+  ctaTamanho: number; // 30-90
+  ctaPos: "topo" | "meio" | "baixo";
 };
 export type EnquadramentoCfg = { enquadramento: "preencher" | "caber"; posX: number; posY: number };
 export type CortesCfg = EnquadramentoCfg & { resultado: "cortes" | "inteiro"; quantidade: number; duracaoMax: number; removerPausas: boolean; removerRepeticoes: boolean };
@@ -46,6 +59,8 @@ export const ESTILO_BASE: EstiloCfg = {
   contorno: 3, corContorno: "#000000", fundoTexto: "#000000", opacidadeFundo: 0, tamanho: 60, posY: 70, posX: 50,
   animacao: "palavra", maiusculas: true, italico: false, headline: true, cta: "Siga para mais conteúdos como este",
   barraProgresso: true, zoom: true, logoUrl: null,
+  palavrasPorVez: 3, destaqueTipo: "cor", opacidadeOutras: 100, sombra: true,
+  ctaAtivo: true, ctaDuracao: 2.8, ctaCorTexto: "#000000", ctaCorFundo: "#3DFF2E", ctaFonte: "Montserrat", ctaTamanho: 52, ctaPos: "baixo",
 };
 const ENQ: EnquadramentoCfg = { enquadramento: "preencher", posX: 50, posY: 50 };
 

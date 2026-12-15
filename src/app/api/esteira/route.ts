@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { emailServiceAccount, erroServiceAccount } from "@/lib/esteira/drive";
 import { novoTokenWorker, statusWorker } from "@/lib/esteira/auth";
 import { contasVizard } from "@/lib/esteira/vizard";
-import { aprovar, atualizarJob, obterConfig, obterJob, painel, prepararPastas, salvarConfig, sincronizarDrive, type Estilo } from "@/lib/esteira";
+import { aprovar, atualizarJob, excluirJob, obterConfig, obterJob, painel, prepararPastas, salvarConfig, sincronizarDrive, type Estilo } from "@/lib/esteira";
 import { contaAtiva } from "@/lib/postagens";
 import { fluxoResolvido } from "@/lib/esteira/fluxos";
 import { sessaoAtual, pode, type PapelSessao } from "@/lib/equipe";
@@ -40,7 +40,7 @@ export async function POST(req: Request) {
   const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const conta = String(b.conta ?? "cp");
   const sess = await sessaoAtual();
-  const precisa: PapelSessao = ["aprovar", "ajuste", "descartar", "tentar_de_novo", "cancelar_agendamento"].includes(String(b.acao)) ? "aprovar" : b.acao === "contas_vizard" ? "ver" : "dono";
+  const precisa: PapelSessao = ["aprovar", "ajuste", "descartar", "excluir", "tentar_de_novo", "cancelar_agendamento"].includes(String(b.acao)) ? "aprovar" : b.acao === "contas_vizard" ? "ver" : "dono";
   if (!sess || !pode(sess.papel, precisa)) return NextResponse.json({ ok: false, error: "Você não tem permissão para isso." }, { status: 403 });
   try {
     switch (b.acao) {
@@ -82,6 +82,9 @@ export async function POST(req: Request) {
         await atualizarJob(id, { status: "ajuste", ajuste: txt.slice(0, 1500), tentativas: 0, erro: null });
         return NextResponse.json({ ok: true });
       }
+      case "excluir":
+        await excluirJob(String(b.id ?? ""));
+        return NextResponse.json({ ok: true });
       case "descartar":
         await atualizarJob(String(b.id ?? ""), { status: "descartado" });
         return NextResponse.json({ ok: true });

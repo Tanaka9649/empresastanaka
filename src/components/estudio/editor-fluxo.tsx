@@ -7,7 +7,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { Plus, Trash2, Save, RotateCcw, X, Power, FolderOpen, Palette, Scissors, Newspaper, Flame, Combine, Minimize2, BadgeCheck, CalendarClock, type LucideIcon } from "lucide-react";
-import { BLOCOS, FONTES, modelo, resolver, type Bloco, type Ligacao, type TipoBloco, type TipoFluxo, type EstiloCfg } from "@/lib/esteira/blocos";
+import { BLOCOS, ESTILO_BASE, FONTES, modelo, resolver, type Bloco, type Ligacao, type TipoBloco, type TipoFluxo, type EstiloCfg } from "@/lib/esteira/blocos";
 
 type Fluxo = { id: string; tipo: TipoFluxo; nome: string; nodes: Bloco[]; edges: Ligacao[]; ativo: boolean; atualizado_por: string | null; updated_at: string };
 type ContaVz = { id: string; platform: string; username: string };
@@ -27,7 +27,10 @@ const deEdges = (e: Edge[]): Ligacao[] => e.map((x) => ({ id: x.id, source: x.so
 function resumo(tipo: TipoBloco, c: Record<string, unknown>, contas: ContaVz[]): string[] {
   switch (tipo) {
     case "drive": return ["Quando um vídeo novo chega na pasta"];
-    case "estilo": return [String(c.nome ?? "Estilo"), `${c.fonte} ${c.peso} · ${c.maiusculas ? "MAIÚSCULAS" : "normal"}`, `Legendas ${c.legendas ? "ligadas" : "desligadas"}`];
+    case "estilo": {
+      const dest: Record<string, string> = { nenhum: "sem destaque", cor: "destaque por cor", caixa: "destaque em caixa", maior: "destaque maior", sublinhado: "destaque sublinhado" };
+      return [String(c.nome ?? "Estilo"), `${c.fonte} ${c.peso} · ${c.maiusculas ? "MAIÚSCULAS" : "normal"}`, c.legendas ? `Legendas · ${dest[String(c.destaqueTipo ?? "cor")]}` : "Legendas desligadas", c.ctaAtivo === false ? "Sem CTA" : "Com CTA"];
+    }
     case "cortes": return [c.resultado === "inteiro" ? "Vídeo inteiro" : `${c.quantidade} cortes de até ${c.duracaoMax}s`, c.removerPausas ? "Remove pausas" : "Mantém pausas", `Enquadramento: ${c.enquadramento}`];
     case "noticia": return [c.imagens ? `Até ${c.maxImagens} imagens de apoio` : "Sem imagens", `Enquadramento: ${c.enquadramento}`];
     case "react": return [c.layout === "pip" ? "Reação em janelinha" : "Viral em cima, reação embaixo", `Volume do viral ${c.volumeViral}%`];
@@ -86,6 +89,10 @@ function Campo({ t, children }: { t: string; children: React.ReactNode }) { retu
 function Num({ t, v, on, min, max, step = 1 }: { t: string; v: unknown; on: (n: number) => void; min: number; max: number; step?: number }) {
   return <Campo t={`${t}: ${v}`}><input type="range" min={min} max={max} step={step} value={Number(v)} onChange={(e) => on(Number(e.target.value))} className="w-full accent-[#39ff14]" /></Campo>;
 }
+function Secao({ t }: { t: string }) { return <div className="border-t border-[#2a2a30] pt-3 text-[11px] font-semibold uppercase tracking-wide text-[#9a9aa3]">{t}</div>; }
+function Opcoes({ t, v, on, ops }: { t: string; v: unknown; on: (s: string) => void; ops: [string, string][] }) {
+  return <Campo t={t}><div className="flex flex-wrap gap-1">{ops.map(([a, b]) => <button key={a} type="button" onClick={() => on(a)} className={`h-7 rounded-md border px-2 text-[11px] ${String(v) === a ? "border-[#39ff14] bg-[#39ff14] text-black" : "border-[#2a2a30] text-white hover:border-[#55555c]"}`}>{b}</button>)}</div></Campo>;
+}
 function Sel({ t, v, on, ops }: { t: string; v: unknown; on: (s: string) => void; ops: [string, string][] }) {
   return <Campo t={t}><select className={inp} value={String(v)} onChange={(e) => on(e.target.value)}>{ops.map(([a, b]) => <option key={a} value={a}>{b}</option>)}</select></Campo>;
 }
@@ -123,25 +130,59 @@ function Painel(p: { n: N; ligacoes: Edge[]; nodes: N[]; contas: ContaVz[]; pode
   const [aba, setAba] = useState<"config" | "visual" | "conexoes">("config");
   const d = BLOCOS[p.n.data.tipo]; const c = p.n.data.config;
   const set = (k: string, v: unknown) => p.onCfg({ ...c, [k]: v });
+  const setVarios = (o: Record<string, unknown>) => p.onCfg({ ...c, ...o });
   const nome = (id: string) => { const x = p.nodes.find((n) => n.id === id); return x ? `${x.data.numero}. ${BLOCOS[x.data.tipo].nome}` : id; };
   const minhas = p.ligacoes.filter((e) => e.source === p.n.id || e.target === p.n.id);
   let form: React.ReactNode = null;
   switch (p.n.data.tipo) {
     case "drive": form = <p className="text-[12px] text-[#9a9aa3]">Este bloco olha a pasta do fluxo no Drive a cada 3 minutos. Combinar trechos: nomeie os arquivos “Início …”, “Meio …”, “Fim …” com o mesmo título.</p>; break;
-    case "estilo": form = (<>
-      <Campo t="Nome do estilo"><input className={inp} value={String(c.nome)} onChange={(e) => set("nome", e.target.value)} /></Campo>
-      <Chk t="Mostrar legendas" v={c.legendas} on={(v) => set("legendas", v)} />
-      <Sel t="Fonte" v={c.fonte} on={(v) => set("fonte", v)} ops={FONTES.map((f) => [f, f])} />
-      <Sel t="Peso" v={c.peso} on={(v) => set("peso", Number(v))} ops={[["400", "Normal"], ["600", "Semi-negrito"], ["700", "Negrito"], ["900", "Extra-negrito"]]} />
-      <div className="grid grid-cols-2 gap-2"><Cor t="Cor do texto" v={c.cor} on={(v) => set("cor", v)} /><Cor t="Cor de destaque" v={c.destaque} on={(v) => set("destaque", v)} /></div>
-      <Num t="Contorno" v={c.contorno} min={0} max={10} on={(v) => set("contorno", v)} /><Cor t="Cor do contorno" v={c.corContorno} on={(v) => set("corContorno", v)} />
-      <Cor t="Fundo do texto" v={c.fundoTexto} on={(v) => set("fundoTexto", v)} /><Num t="Opacidade do fundo %" v={c.opacidadeFundo} min={0} max={100} on={(v) => set("opacidadeFundo", v)} />
-      <Num t="Tamanho" v={c.tamanho} min={30} max={100} on={(v) => set("tamanho", v)} />
-      <Num t="Posição vertical %" v={c.posY} min={10} max={90} on={(v) => set("posY", v)} /><Num t="Posição horizontal %" v={c.posX} min={10} max={90} on={(v) => set("posX", v)} />
-      <Sel t="Animação" v={c.animacao} on={(v) => set("animacao", v)} ops={[["palavra", "Palavra por palavra"], ["pop", "Pop"], ["nenhuma", "Nenhuma"]]} />
-      <div className="grid grid-cols-2 gap-2"><Chk t="MAIÚSCULAS" v={c.maiusculas} on={(v) => set("maiusculas", v)} /><Chk t="Itálico" v={c.italico} on={(v) => set("italico", v)} /><Chk t="Título no topo" v={c.headline} on={(v) => set("headline", v)} /><Chk t="Barra de progresso" v={c.barraProgresso} on={(v) => set("barraProgresso", v)} /><Chk t="Zoom nos destaques" v={c.zoom} on={(v) => set("zoom", v)} /></div>
-      <Campo t="Chamada final (CTA)"><input className={inp} value={String(c.cta)} onChange={(e) => set("cta", e.target.value)} /></Campo>
-    </>); break;
+    case "estilo": {
+      const e = { ...ESTILO_BASE, ...c } as Record<string, unknown>;
+      const posLeg = Number(e.posY) <= 30 ? "topo" : Number(e.posY) <= 58 ? "meio" : "baixo";
+      form = (<>
+      <Campo t="Nome do estilo"><input className={inp} value={String(e.nome)} onChange={(ev) => set("nome", ev.target.value)} /></Campo>
+      <Campo t="Modelos prontos"><div className="flex flex-wrap gap-1">
+        <button type="button" className="h-7 rounded-md border border-[#2a2a30] px-2 text-[11px] text-white hover:border-[#39ff14]" onClick={() => setVarios({ destaqueTipo: "sublinhado", maiusculas: false, opacidadeOutras: 70, peso: 700, palavrasPorVez: 3, cor: "#FFFFFF", contorno: 0 })}>Sublinhado</button>
+        <button type="button" className="h-7 rounded-md border border-[#2a2a30] px-2 text-[11px] text-white hover:border-[#39ff14]" onClick={() => setVarios({ destaqueTipo: "caixa", maiusculas: true, opacidadeOutras: 100, peso: 900, palavrasPorVez: 3, contorno: 0 })}>Caixa colorida</button>
+        <button type="button" className="h-7 rounded-md border border-[#2a2a30] px-2 text-[11px] text-white hover:border-[#39ff14]" onClick={() => setVarios({ destaqueTipo: "cor", maiusculas: true, opacidadeOutras: 100, peso: 900, palavrasPorVez: 2, contorno: 3 })}>Clássico</button>
+        <button type="button" className="h-7 rounded-md border border-[#2a2a30] px-2 text-[11px] text-white hover:border-[#39ff14]" onClick={() => setVarios({ destaqueTipo: "nenhum", animacao: "nenhuma", palavrasPorVez: 5, maiusculas: false, peso: 600 })}>Simples</button>
+      </div></Campo>
+
+      <Secao t="Legenda" />
+      <Chk t="Mostrar legendas" v={e.legendas} on={(v) => set("legendas", v)} />
+      <Sel t="Fonte" v={e.fonte} on={(v) => set("fonte", v)} ops={FONTES.map((f) => [f, f])} />
+      <Sel t="Peso" v={e.peso} on={(v) => set("peso", Number(v))} ops={[["400", "Normal"], ["600", "Semi-negrito"], ["700", "Negrito"], ["900", "Extra-negrito"]]} />
+      <Num t="Palavras por vez" v={e.palavrasPorVez} min={1} max={6} on={(v) => set("palavrasPorVez", v)} />
+      <Num t="Tamanho" v={e.tamanho} min={30} max={100} on={(v) => set("tamanho", v)} />
+      <Opcoes t="Posição" v={posLeg} on={(v) => set("posY", v === "topo" ? 22 : v === "meio" ? 50 : 72)} ops={[["topo", "Topo"], ["meio", "Meio"], ["baixo", "Baixo"]]} />
+      <Num t="Ajuste fino vertical %" v={e.posY} min={10} max={90} on={(v) => set("posY", v)} /><Num t="Posição horizontal %" v={e.posX} min={10} max={90} on={(v) => set("posX", v)} />
+      <Cor t="Cor do texto" v={e.cor} on={(v) => set("cor", v)} />
+      <Num t="Contorno" v={e.contorno} min={0} max={10} on={(v) => set("contorno", v)} /><Cor t="Cor do contorno" v={e.corContorno} on={(v) => set("corContorno", v)} />
+      <Cor t="Fundo do texto" v={e.fundoTexto} on={(v) => set("fundoTexto", v)} /><Num t="Opacidade do fundo %" v={e.opacidadeFundo} min={0} max={100} on={(v) => set("opacidadeFundo", v)} />
+      <Sel t="Animação" v={e.animacao} on={(v) => set("animacao", v)} ops={[["palavra", "Palavra por palavra"], ["pop", "Pop"], ["nenhuma", "Nenhuma"]]} />
+      <div className="grid grid-cols-2 gap-2"><Chk t="MAIÚSCULAS" v={e.maiusculas} on={(v) => set("maiusculas", v)} /><Chk t="Itálico" v={e.italico} on={(v) => set("italico", v)} /><Chk t="Sombra" v={e.sombra} on={(v) => set("sombra", v)} /></div>
+
+      <Secao t="Destaque da palavra falada" />
+      <Opcoes t="Tipo" v={e.destaqueTipo} on={(v) => set("destaqueTipo", v)} ops={[["nenhum", "Sem destaque"], ["cor", "Cor"], ["caixa", "Caixa"], ["maior", "Maior"], ["sublinhado", "Sublinhado"]]} />
+      {e.destaqueTipo !== "nenhum" && <>
+        <Cor t="Cor do destaque" v={e.destaque} on={(v) => set("destaque", v)} />
+        <Num t="Brilho das outras palavras %" v={e.opacidadeOutras} min={20} max={100} step={5} on={(v) => set("opacidadeOutras", v)} />
+      </>}
+
+      <Secao t="Vídeo" />
+      <div className="grid grid-cols-2 gap-2"><Chk t="Título no topo" v={e.headline} on={(v) => set("headline", v)} /><Chk t="Barra de progresso" v={e.barraProgresso} on={(v) => set("barraProgresso", v)} /><Chk t="Zoom nos destaques" v={e.zoom} on={(v) => set("zoom", v)} /></div>
+
+      <Secao t="Chamada final (CTA)" />
+      <Chk t="Mostrar CTA" v={e.ctaAtivo} on={(v) => set("ctaAtivo", v)} />
+      {!!e.ctaAtivo && <>
+        <Campo t="Texto"><input className={inp} value={String(e.cta)} onChange={(ev) => set("cta", ev.target.value)} /></Campo>
+        <Num t="Duração no final (s)" v={e.ctaDuracao} min={1} max={10} step={0.5} on={(v) => set("ctaDuracao", v)} />
+        <div className="grid grid-cols-2 gap-2"><Cor t="Cor do texto" v={e.ctaCorTexto} on={(v) => set("ctaCorTexto", v)} /><Cor t="Cor do fundo" v={e.ctaCorFundo} on={(v) => set("ctaCorFundo", v)} /></div>
+        <Sel t="Fonte" v={e.ctaFonte} on={(v) => set("ctaFonte", v)} ops={FONTES.map((f) => [f, f])} />
+        <Num t="Tamanho" v={e.ctaTamanho} min={30} max={90} on={(v) => set("ctaTamanho", v)} />
+        <Opcoes t="Posição" v={e.ctaPos} on={(v) => set("ctaPos", v)} ops={[["topo", "Topo"], ["meio", "Meio"], ["baixo", "Baixo"]]} />
+      </>}
+    </>); break; }
     case "cortes": form = (<>
       <Sel t="Resultado" v={c.resultado} on={(v) => set("resultado", v)} ops={[["cortes", "Cortes curtos"], ["inteiro", "Vídeo inteiro editado"]]} />
       {c.resultado === "cortes" && <><Num t="Quantidade de cortes" v={c.quantidade} min={1} max={10} on={(v) => set("quantidade", v)} /><Num t="Duração máxima (s)" v={c.duracaoMax} min={15} max={90} step={5} on={(v) => set("duracaoMax", v)} /></>}

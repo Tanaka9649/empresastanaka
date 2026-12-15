@@ -225,7 +225,12 @@ export async function atualizarJob(id: string, d: Partial<Pick<Job, "status" | "
   if (d.tentativas !== undefined) s.push(sql`tentativas = ${d.tentativas}`);
   if (d.avisado !== undefined) s.push(sql`avisado = ${d.avisado}`);
   if (!s.length) return;
-  await db().execute(sql`UPDATE esteira_jobs SET ${sql.join(s, sql`, `)}, updated_at = now() WHERE id = ${id}::uuid`);
+  await db().execute(sql`UPDATE esteira_jobs SET ${sql.join(s, sql`, `)}, updated_at = now() WHERE id = ${id}::uuid AND status <> 'excluido'`);
+}
+
+/** Tira o vídeo (e os cortes dele) da esteira. O arquivo original continua no Drive, em _Processados. */
+export async function excluirJob(id: string) {
+  await db().execute(sql`UPDATE esteira_jobs SET status = 'excluido', updated_at = now() WHERE id = ${id}::uuid OR parent_id = ${id}::uuid`);
 }
 
 /** Corte: o vídeo longo vira N vídeos filhos. 1º no horário do nome, os demais a cada `intervalo_dias`. */
