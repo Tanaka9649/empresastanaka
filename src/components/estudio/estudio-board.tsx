@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  AlertTriangle, Bot, CalendarClock, CheckCircle2, Cpu, Download, FolderOpen, KeyRound, Loader2, Palette,
+  AlertTriangle, Bot, Clapperboard, CalendarClock, CheckCircle2, Cpu, Download, FolderOpen, KeyRound, Loader2, Palette,
   RefreshCw, RotateCcw, Scissors, Send, Settings2, ThumbsUp, Trash2, Wand2, X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -364,121 +364,142 @@ function Configuracao(p: {
   );
 }
 
-/* ---------- canvas de nós (direção visual: editor de fluxos com ilustrações 3D) ---------- */
+/* ---------- canvas de nós no padrão visual do construtor de funis do ZapData ----------
+   Blocos com cabeçalho tingido pela cor do tipo, ícone em quadrado colorido, portas redondas
+   e linhas curvas ligando saída → entrada. Linhas laranja saem das opções de um bloco. */
 
-type Ilustra = "drive" | "estilo" | "react" | "cortes" | "noticia" | "aprovar" | "publicar";
+type TipoBloco = "gatilho" | "estilo" | "acao" | "espera" | "aprovar" | "video" | "publicar";
+const COR_BLOCO: Record<TipoBloco, { cor: string; fundo: string }> = {
+  gatilho: { cor: "#F97316", fundo: "rgba(154,52,18,0.35)" },   // laranja escuro
+  estilo: { cor: "#C026D3", fundo: "rgba(134,25,143,0.30)" },   // roxo (botões)
+  acao: { cor: "#F59E0B", fundo: "rgba(146,64,14,0.35)" },      // laranja
+  espera: { cor: "#14B8A6", fundo: "rgba(17,94,89,0.35)" },     // verde-azulado
+  aprovar: { cor: "#3B82F6", fundo: "rgba(30,58,138,0.35)" },   // azul (texto)
+  video: { cor: "#EC4899", fundo: "rgba(131,24,67,0.35)" },     // rosa
+  publicar: { cor: "#A1A1AA", fundo: "rgba(63,63,70,0.45)" },   // cinza (pixel)
+};
 
-/** Ilustrações em SVG com volume (luz em cima, sombra embaixo), "coladas" no canto do cartão. */
-function Ilustracao({ tipo }: { tipo: Ilustra }) {
-  const base = "pointer-events-none absolute -right-5 -top-9 h-20 w-20 drop-shadow-[0_10px_14px_rgba(0,0,0,0.55)]";
-  const g = (id: string, a: string, b: string) => (
-    <linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={a} /><stop offset="1" stopColor={b} /></linearGradient>
-  );
-  const defs = (
-    <defs>
-      {g("cl", "#ffffff", "#c9ccd3")}{g("es", "#3a3f4b", "#15171c")}{g("az", "#7dd3fc", "#0284c7")}{g("vd", "#6ee7b7", "#059669")}{g("am", "#fde68a", "#f59e0b")}
-    </defs>
-  );
-  switch (tipo) {
-    case "drive":
-      return (<svg viewBox="0 0 80 80" className={`${base} rotate-[8deg]`}>{defs}
-        <path d="M10 22h22l6 7h32v35a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4z" fill="url(#am)" />
-        <path d="M10 33h60v31a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4z" fill="#fbbf24" />
-        <rect x="22" y="40" width="36" height="18" rx="3" fill="url(#es)" /><path d="M37 44l8 5-8 5z" fill="#fff" /></svg>);
-    case "estilo":
-      return (<svg viewBox="0 0 80 80" className={`${base} rotate-[10deg]`}>{defs}
-        <rect x="22" y="6" width="36" height="66" rx="7" fill="url(#cl)" stroke="#9aa0aa" strokeWidth="1.5" />
-        <rect x="26" y="12" width="28" height="40" rx="3" fill="url(#es)" /><path d="M36 25l11 7-11 7z" fill="#fff" />
-        <rect x="27" y="56" width="26" height="4" rx="2" fill="#3a3f4b" /><rect x="27" y="63" width="18" height="4" rx="2" fill="#7c3aed" /></svg>);
-    case "react":
-    case "cortes":
-      return (<svg viewBox="0 0 80 80" className={`${base} -rotate-[14deg]`}>{defs}
-        {[0, 1, 2].map((i) => (
-          <g key={i} transform={`translate(${4 + i * 24} ${22 + i * 6})`}>
-            <rect width="24" height="18" rx="2" fill="url(#cl)" stroke="#8b919c" strokeWidth="1.2" />
-            <rect x="3" y="4" width="18" height="10" rx="1.5" fill="url(#es)" />
-            {[2, 8, 14, 20].map((x) => <rect key={x} x={x} y="1" width="3" height="2" fill="#555b66" />)}
-          </g>
-        ))}</svg>);
-    case "noticia":
-      return (<svg viewBox="0 0 80 80" className={`${base} rotate-[9deg]`}>{defs}
-        <rect x="12" y="14" width="54" height="52" rx="5" fill="url(#cl)" stroke="#9aa0aa" strokeWidth="1.5" />
-        <rect x="18" y="20" width="42" height="7" rx="2" fill="#15171c" />
-        <rect x="18" y="31" width="20" height="16" rx="2" fill="url(#az)" />
-        {[31, 36, 41, 46].map((y) => <rect key={y} x="41" y={y} width="19" height="2.5" rx="1" fill="#8b919c" />)}
-        {[52, 57].map((y) => <rect key={y} x="18" y={y} width="42" height="2.5" rx="1" fill="#8b919c" />)}</svg>);
-    case "aprovar":
-      return (<svg viewBox="0 0 80 80" className={`${base} rotate-[7deg]`}>{defs}
-        <rect x="16" y="10" width="44" height="58" rx="5" fill="url(#cl)" stroke="#9aa0aa" strokeWidth="1.5" />
-        <rect x="28" y="6" width="20" height="9" rx="3" fill="url(#es)" />
-        {[26, 38, 50].map((y) => (<g key={y}><rect x="23" y={y} width="8" height="8" rx="2" fill="url(#vd)" /><path d={`M24.5 ${y + 4}l2 2 3.5-4`} stroke="#fff" strokeWidth="1.6" fill="none" /><rect x="34" y={y + 2.5} width="20" height="3" rx="1.5" fill="#8b919c" /></g>))}</svg>);
-    case "publicar":
-      return (<svg viewBox="0 0 80 80" className={`${base} -rotate-[8deg]`}>{defs}
-        <path d="M6 40L72 12 58 68 40 50z" fill="url(#cl)" stroke="#9aa0aa" strokeWidth="1.5" />
-        <path d="M40 50l32-38-46 34z" fill="#d6d9df" /><path d="M40 50l-6 16 10-12z" fill="#8b919c" />
-        <rect x="44" y="20" width="22" height="14" rx="2" fill="url(#es)" transform="rotate(-22 55 27)" /></svg>);
-  }
-}
+const W = 232; // largura do bloco
 
-function Porta({ cor, lado }: { cor: string; lado: "e" | "d" }) {
-  return <span className={`absolute top-1/2 z-10 h-3 w-3 -translate-y-1/2 rounded-full ring-4 ring-card ${lado === "e" ? "-left-[22px]" : "-right-[22px]"}`} style={{ background: cor }} />;
-}
-
-function No(p: { grupo: string; titulo: string; ilustra: Ilustra; entradas?: [string, string][]; saidas?: [string, string][]; rodape?: React.ReactNode; abrir?: () => void; href?: string | null; destaque?: boolean }) {
-  const abrir = p.href ? (
-    <a href={p.href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground">Abrir <span aria-hidden>↗</span></a>
-  ) : p.abrir ? (
-    <button type="button" onClick={p.abrir} className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground">Abrir <span aria-hidden>↗</span></button>
-  ) : null;
-  return (
-    <div className={`relative min-w-0 flex-1 rounded-[18px] border border-white/10 bg-[#1b1c20] shadow-[0_20px_40px_-20px_rgba(0,0,0,0.8)] ${p.destaque ? "ring-1 ring-violet-400/70" : ""}`}>
-      <Ilustracao tipo={p.ilustra} />
-      <div className="px-4 pb-4 pt-4">
-        <div className="text-[10px] font-medium uppercase tracking-[0.12em] text-white/45">{p.grupo}</div>
-        <div className="mt-1 pr-10 text-[17px] font-semibold leading-tight text-white">{p.titulo}</div>
+function Bloco(p: {
+  x: number; y: number; n: number; tipo: TipoBloco; titulo: string; icon: React.ComponentType<{ className?: string }>;
+  tag?: string; children?: React.ReactNode; opcoes?: string[]; abrir?: () => void; href?: string | null; destaque?: boolean;
+}) {
+  const c = COR_BLOCO[p.tipo];
+  const corpo = (
+    <div className={`absolute rounded-xl border bg-[#1c1c1f] text-left shadow-[0_8px_24px_rgba(0,0,0,0.45)] ${p.destaque ? "border-[#F97316]" : "border-white/10"}`} style={{ left: p.x, top: p.y, width: W }}>
+      {/* número do bloco */}
+      <span className="absolute -left-2.5 -top-2.5 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-[#39FF14] text-[11px] font-bold text-black">{p.n}</span>
+      <div className="flex items-center gap-2 rounded-t-xl px-3 py-2" style={{ background: c.fundo }}>
+        <span className="flex h-6 w-6 items-center justify-center rounded-md text-white" style={{ background: c.cor }}><p.icon className="h-3.5 w-3.5" /></span>
+        <span className="flex-1 truncate text-[13px] font-semibold text-white">{p.titulo}</span>
+        {p.tag && <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-white/70">{p.tag}</span>}
       </div>
-      <div className="space-y-2.5 border-t border-white/10 px-4 py-3 text-[12px] text-white/85">
-        {p.entradas?.map(([n, c]) => (
-          <div key={n} className="relative flex items-center"><Porta cor={c} lado="e" /><span>{n}</span></div>
-        ))}
-        {p.saidas?.map(([n, c]) => (
-          <div key={n} className="relative flex items-center justify-end"><span>{n}</span><Porta cor={c} lado="d" /></div>
-        ))}
-        {p.rodape && <div className="pt-1 text-[11px] text-white/45">{p.rodape}</div>}
-        {abrir && <div className="flex justify-end pt-1">{abrir}</div>}
-      </div>
+      {p.children && <div className="px-3 py-2 text-[12px] leading-snug text-white/70">{p.children}</div>}
+      {p.opcoes && (
+        <div className="border-t border-white/10">
+          {p.opcoes.map((o) => (
+            <div key={o} className="relative border-b border-white/5 px-3 py-1 text-[11px] font-medium text-white/85 last:border-0">
+              {o}
+              <span className="absolute -right-[7px] top-1/2 h-3 w-3 -translate-y-1/2 rounded-full border-2 border-[#F97316] bg-[#1c1c1f]" />
+            </div>
+          ))}
+        </div>
+      )}
+      {/* portas */}
+      <span className="absolute -left-[7px] top-[18px] h-3 w-3 rounded-full border-2 border-white/40 bg-[#1c1c1f]" />
+      {!p.opcoes && <span className="absolute -right-[7px] top-[18px] h-3 w-3 rounded-full border-2 border-white/40 bg-[#1c1c1f]" />}
     </div>
   );
+  if (p.href) return <a href={p.href} target="_blank" rel="noreferrer" title="Abrir no Drive">{corpo}</a>;
+  if (p.abrir) return <button type="button" onClick={p.abrir} className="contents">{corpo}</button>;
+  return corpo;
 }
 
-function Fio({ cor }: { cor: string }) {
-  return <div className="h-px w-7 shrink-0 self-center opacity-80" style={{ backgroundImage: `repeating-linear-gradient(90deg, ${cor} 0 4px, transparent 4px 8px)` }} />;
+/** Linha curva entre dois pontos (saída → entrada). */
+function Curva({ a, b, laranja }: { a: [number, number]; b: [number, number]; laranja?: boolean }) {
+  const dx = Math.max(60, Math.abs(b[0] - a[0]) / 2);
+  return (
+    <path d={`M${a[0]},${a[1]} C${a[0] + dx},${a[1]} ${b[0] - dx},${b[1]} ${b[0]},${b[1]}`}
+      fill="none" stroke={laranja ? "#F97316" : "rgba(255,255,255,0.35)"} strokeWidth={laranja ? 2 : 1.5} />
+  );
 }
 
 export function FluxoCanvas(p: {
   fluxo: (typeof FLUXOS)[number]; cont: Record<string, number>; estilo: Estilo | null; contasVz: number; onAbrirEstilo: () => void; pastaUrl: string | null;
 }) {
-  const roxo = "#c4b5fd", coral = "#fb7185", verde = "#34d399", azul = "#7dd3fc";
-  const n = (k: string) => (p.cont[k] ? `${p.cont[k]} vídeo(s)` : "nenhum agora");
-  const acao = p.fluxo.id === "react" ? { t: "Reagir a virais", i: "react" as const } : p.fluxo.id === "noticias" ? { t: "Notícia com imagens", i: "noticia" as const } : { t: "Cortes para Reels", i: "cortes" as const };
+  const n = (k: string) => (p.cont[k] ? `${p.cont[k]} vídeo(s) agora` : "nenhum vídeo agora");
+  const acao = p.fluxo.id === "react"
+    ? { t: "Reagir a virais", d: "Viral em cima, reação embaixo. Depois da reação, a pessoa ocupa a tela toda." }
+    : p.fluxo.id === "noticias"
+      ? { t: "Notícia com imagens", d: "Fala da pessoa + imagens de apoio escolhidas pela IA nos momentos-chave." }
+      : { t: "Cortes para Reels", d: "A IA escolhe de 1 a 6 trechos de 30 a 90 s com gancho e final fechado." };
+  const opcoesEstilo = [
+    "Legenda animada palavra a palavra",
+    p.estilo?.zoom ? "Zoom nos destaques" : "Sem zoom",
+    `CTA: ${p.estilo?.cta ?? "—"}`.slice(0, 34),
+  ];
+  // posições (canvas de 1120 × 560)
+  const B = {
+    g: { x: 30, y: 70 }, e: { x: 330, y: 20 }, a: { x: 640, y: 40 },
+    r: { x: 330, y: 250 }, ap: { x: 640, y: 250 }, v: { x: 330, y: 400 }, pub: { x: 860, y: 400 },
+  };
+  const saida = (b: { x: number; y: number }, dy = 24): [number, number] => [b.x + W + 6, b.y + dy];
+  const entrada = (b: { x: number; y: number }, dy = 24): [number, number] => [b.x - 6, b.y + dy];
+
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#111214] px-8 pb-10 pt-16">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,rgba(255,255,255,0.09)_1px,transparent_1px)] [background-size:20px_20px]" />
-      <div className="pointer-events-none absolute -left-20 top-0 h-full w-72 rotate-12 bg-white/[0.025]" />
-      <div className="pointer-events-none absolute right-24 top-0 h-full w-40 -rotate-12 bg-white/[0.02]" />
-      <div className="relative flex items-stretch">
-        <No ilustra="drive" grupo="Gatilho · Drive" titulo={`Pasta ${p.fluxo.pasta}`} saidas={[["Vídeo", azul]]} rodape={n("fonte")} href={p.pastaUrl} />
-        <Fio cor={azul} />
-        <No ilustra="estilo" grupo="Estúdio de vídeo" titulo="Estilo de vídeo" saidas={[["Estilo", roxo]]}
-          rodape={p.estilo ? <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ background: p.estilo.cor }} /> legenda animada · CTA</span> : null}
-          abrir={p.onAbrirEstilo} />
-        <Fio cor={roxo} />
-        <No ilustra={acao.i} grupo="Estúdio de vídeo" titulo={acao.t} entradas={[["Estilo de vídeo", roxo]]} saidas={[["Vídeos gerados", coral]]} rodape={n("editar")} />
-        <Fio cor={coral} />
-        <No ilustra="aprovar" grupo="Controle" titulo="Aprovação" entradas={[["Vídeo", coral]]} saidas={[["Aprovado", verde]]} rodape={n("aprovar")} destaque={!!p.cont.aprovar}
-          abrir={() => document.getElementById("aprovacao")?.scrollIntoView({ behavior: "smooth" })} />
-        <Fio cor={verde} />
-        <No ilustra="publicar" grupo="Connections · Vizard" titulo="Publicar" entradas={[["Mídia", verde], ["Legenda", "#94a3b8"]]} rodape={`${p.contasVz} conta(s) · ${n("publicar")}`} abrir={p.onAbrirEstilo} />
+    <div className="overflow-x-auto rounded-2xl border border-white/10 bg-[#121214]">
+      <div className="relative h-[560px] w-[1120px] bg-[radial-gradient(circle,rgba(255,255,255,0.10)_1px,transparent_1px)] [background-size:18px_18px]">
+        <svg className="pointer-events-none absolute inset-0 h-full w-full">
+          <Curva a={saida(B.g)} b={entrada(B.e)} />
+          {[0, 1, 2].map((i) => <Curva key={i} laranja a={[B.e.x + W + 6, B.e.y + 92 + i * 24]} b={entrada(B.a)} />)}
+          <Curva a={saida(B.a)} b={entrada(B.r)} />
+          <Curva a={saida(B.r)} b={entrada(B.ap)} />
+          <Curva a={saida(B.ap)} b={entrada(B.v)} />
+          <Curva a={saida(B.v)} b={entrada(B.pub)} />
+        </svg>
+
+        <Bloco n={1} tipo="gatilho" titulo="Iniciar" icon={FolderOpen} x={B.g.x} y={B.g.y} href={p.pastaUrl}>
+          <div className="mb-2 text-white/50">Quando…</div>
+          <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-2">
+            <div className="text-[12px] font-semibold text-white">Um vídeo chega no Drive</div>
+            <div className="text-[11px] text-white/60">Pasta: CP/{p.fluxo.pasta}{p.fluxo.id === "react" ? " (viral + react)" : ""}</div>
+          </div>
+          <div className="mt-2 rounded-lg border border-dashed border-white/15 py-1.5 text-center text-[11px] text-white/50">Nome com data e hora: “Vídeo Tema 18.12 18h”</div>
+          <div className="mt-2 text-right text-[11px] text-white/40">{n("fonte")}</div>
+        </Bloco>
+
+        <Bloco n={2} tipo="estilo" titulo="Estilo de vídeo" icon={Palette} x={B.e.x} y={B.e.y} opcoes={opcoesEstilo} abrir={p.onAbrirEstilo}>
+          <span className="flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full" style={{ background: p.estilo?.cor ?? "#3DFF2E" }} /> {opcoesEstilo.length} opções aplicadas
+          </span>
+        </Bloco>
+
+        <Bloco n={3} tipo="acao" titulo={acao.t} tag="PC" icon={p.fluxo.icon} x={B.a.x} y={B.a.y}>
+          {acao.d}
+          <div className="mt-1.5 text-[11px] text-white/40">{n("editar")}</div>
+        </Bloco>
+
+        <Bloco n={4} tipo="espera" titulo="Revisão da IA" icon={Bot} x={B.r.x} y={B.r.y}>
+          Nota mínima 7. Abaixo disso refaz sozinho (até 2 vezes).
+        </Bloco>
+
+        <Bloco n={5} tipo="aprovar" titulo="Aprovação" icon={ThumbsUp} x={B.ap.x} y={B.ap.y} destaque={!!p.cont.aprovar}
+          abrir={() => document.getElementById("aprovacao")?.scrollIntoView({ behavior: "smooth" })}>
+          Aviso no WhatsApp. Você aprova, pede ajuste ou descarta.
+          <div className="mt-1.5 text-[11px] text-white/40">{n("aprovar")}</div>
+        </Bloco>
+
+        <Bloco n={6} tipo="video" titulo="Vídeo final" icon={Clapperboard} x={B.v.x} y={B.v.y}>
+          <div className="flex h-20 items-center justify-center rounded-lg bg-[#4a1d33]">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-[#EC4899]">▶</span>
+          </div>
+        </Bloco>
+
+        <Bloco n={7} tipo="publicar" titulo="Publicar · Vizard" icon={Send} x={B.pub.x} y={B.pub.y} abrir={p.onAbrirEstilo}>
+          {p.contasVz ? `${p.contasVz} conta(s) no horário aprovado` : "Escolha as contas da Vizard"}
+          <div className="mt-1.5 text-[11px] text-white/40">{n("publicar")}</div>
+        </Bloco>
       </div>
     </div>
   );
