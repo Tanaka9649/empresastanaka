@@ -131,6 +131,23 @@ function Painel(p: { n: N; ligacoes: Edge[]; nodes: N[]; contas: ContaVz[]; pode
   const d = BLOCOS[p.n.data.tipo]; const c = p.n.data.config;
   const set = (k: string, v: unknown) => p.onCfg({ ...c, [k]: v });
   const setVarios = (o: Record<string, unknown>) => p.onCfg({ ...c, ...o });
+  const ehEstilo = p.n.data.tipo === "estilo";
+  const [modelos, setModelos] = useState<{ id: string; nome: string; config: Record<string, unknown> }[]>([]);
+  const [nomeModelo, setNomeModelo] = useState("");
+  const [msgModelo, setMsgModelo] = useState<string | null>(null);
+  useEffect(() => {
+    if (!ehEstilo) return;
+    fetch("/api/esteira/modelos", { cache: "no-store" }).then((r) => r.json()).then((j) => { if (j.ok) setModelos(j.modelos); }).catch(() => {});
+  }, [ehEstilo]);
+  async function acaoModelo(body: Record<string, unknown>, ok: string) {
+    setMsgModelo(null);
+    try {
+      const r = await fetch("/api/esteira/modelos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const j = await r.json();
+      if (!j.ok) throw new Error(j.error ?? "Falhou");
+      setModelos(j.modelos); setMsgModelo(ok);
+    } catch (err) { setMsgModelo(err instanceof Error ? err.message : "Falhou"); }
+  }
   const nome = (id: string) => { const x = p.nodes.find((n) => n.id === id); return x ? `${x.data.numero}. ${BLOCOS[x.data.tipo].nome}` : id; };
   const minhas = p.ligacoes.filter((e) => e.source === p.n.id || e.target === p.n.id);
   let form: React.ReactNode = null;
@@ -147,6 +164,19 @@ function Painel(p: { n: N; ligacoes: Edge[]; nodes: N[]; contas: ContaVz[]; pode
         <button type="button" className="h-7 rounded-md border border-[#2a2a30] px-2 text-[11px] text-white hover:border-[#39ff14]" onClick={() => setVarios({ destaqueTipo: "cor", maiusculas: true, opacidadeOutras: 100, peso: 900, palavrasPorVez: 2, contorno: 3 })}>Clássico</button>
         <button type="button" className="h-7 rounded-md border border-[#2a2a30] px-2 text-[11px] text-white hover:border-[#39ff14]" onClick={() => setVarios({ destaqueTipo: "nenhum", animacao: "nenhuma", palavrasPorVez: 5, maiusculas: false, peso: 600 })}>Simples</button>
       </div></Campo>
+      <Campo t="Meus modelos (todas as empresas)">
+        {modelos.length ? <div className="flex flex-wrap gap-1">{modelos.map((m) => (
+          <span key={m.id} className="inline-flex h-7 items-center overflow-hidden rounded-md border border-[#2a2a30] text-[11px] text-white">
+            <button type="button" className="h-full px-2 hover:bg-[#1f1f24]" title="Aplicar este modelo" onClick={() => p.onCfg({ ...ESTILO_BASE, ...m.config })}>{m.nome}</button>
+            {p.podeEditar && <button type="button" className="h-full border-l border-[#2a2a30] px-1.5 text-[#9a9aa3] hover:text-rose-400" title="Apagar modelo" onClick={() => { if (confirm(`Apagar o modelo "${m.nome}"?`)) acaoModelo({ acao: "apagar", id: m.id }, "Modelo apagado."); }}><X className="h-3 w-3" /></button>}
+          </span>
+        ))}</div> : <p className="text-[11px] text-[#9a9aa3]">Nenhum modelo salvo ainda.</p>}
+      </Campo>
+      {p.podeEditar && <div className="flex gap-1">
+        <input className={inp} placeholder="Nome do novo modelo" value={nomeModelo} onChange={(ev) => setNomeModelo(ev.target.value)} />
+        <button type="button" disabled={!nomeModelo.trim()} className="h-8 shrink-0 rounded-md bg-[#39ff14] px-2 text-[11px] font-semibold text-black disabled:opacity-40" onClick={() => { const n = nomeModelo.trim(); acaoModelo({ nome: n, config: e }, modelos.some((m) => m.nome === n) ? `Modelo "${n}" atualizado.` : `Modelo "${n}" salvo.`).then(() => setNomeModelo("")); }}>Salvar como modelo</button>
+      </div>}
+      {msgModelo && <p className="text-[11px] text-[#9a9aa3]">{msgModelo}</p>}
 
       <Secao t="Legenda" />
       <Chk t="Mostrar legendas" v={e.legendas} on={(v) => set("legendas", v)} />
