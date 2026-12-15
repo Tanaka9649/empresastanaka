@@ -24,11 +24,11 @@ const fmt = (s: Segmento[], max = 60000) => {
 
 async function perguntar<T>(tarefa: string, prompt: string): Promise<T> {
   const sessao = `esteira-${tarefa}-${Date.now()}`;
-  const txt = await askAgentText("criativo", prompt, sessao);
+  const txt = await askAgentText("criativo", prompt, sessao, 140_000);
   try {
     return extrairJson<T>(txt);
   } catch {
-    const de_novo = await askAgentText("criativo", `${prompt}\n\nIMPORTANTE: responda SOMENTE com o JSON válido, sem texto antes ou depois.`, `${sessao}-2`);
+    const de_novo = await askAgentText("criativo", `${prompt}\n\nIMPORTANTE: responda SOMENTE com o JSON válido, sem texto antes ou depois.`, `${sessao}-2`, 140_000);
     return extrairJson<T>(de_novo);
   }
 }

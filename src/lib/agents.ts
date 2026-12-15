@@ -136,7 +136,7 @@ export async function askAgentStream(agent: AgentId, text: string, sessionId: st
 }
 
 /** Pergunta de TEXTO (sem regras de voz), para tarefas como legendas. */
-export async function askAgentText(agent: AgentId, text: string, sessionId: string) {
+export async function askAgentText(agent: AgentId, text: string, sessionId: string, timeoutMs = 55_000) {
   const base = process.env.HERMES_API_URL?.replace(/\/$/, "");
   const key = process.env[AGENTS[agent].keyVar];
   if (!base || !key) throw new AgentError(`Conexão com o agente não configurada (HERMES_API_URL / ${AGENTS[agent].keyVar} na Vercel).`);
@@ -145,7 +145,7 @@ export async function askAgentText(agent: AgentId, text: string, sessionId: stri
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "X-Hermes-Session-Id": sessionId },
     body: JSON.stringify({ model: "hermes-agent", messages: [{ role: "user", content: text }], stream: false }),
     cache: "no-store",
-    signal: AbortSignal.timeout(55_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!res.ok) throw new AgentError(`O agente respondeu ${res.status}.`);
   const j = (await res.json()) as { choices?: { message?: { content?: string } }[] };

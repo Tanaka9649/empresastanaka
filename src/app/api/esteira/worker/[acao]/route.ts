@@ -8,7 +8,7 @@ import { contaAtiva } from "@/lib/postagens";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 /**
  * Worker do PC (header x-worker-token):
