@@ -19,14 +19,14 @@ export async function contasVizard(): Promise<ContaVizard[]> {
   if (typeof j.code === "number" && j.code !== 2000) throw new VizardError(`Vizard: ${String(j.errMsg ?? ERROS[j.code] ?? j.code)}`);
   // a resposta pode vir em formatos diferentes: aceitamos os mais comuns
   const d = j.data as Record<string, unknown> | unknown[] | undefined;
-  const lista = (Array.isArray(j.accounts) ? j.accounts : Array.isArray(j.socialAccounts) ? j.socialAccounts : Array.isArray(d) ? d
+  const lista = (Array.isArray(j.publishAccounts) ? j.publishAccounts : Array.isArray(j.accounts) ? j.accounts : Array.isArray(j.socialAccounts) ? j.socialAccounts : Array.isArray(d) ? d
     : d && Array.isArray((d as Record<string, unknown>).accounts) ? (d as Record<string, unknown>).accounts
     : d && Array.isArray((d as Record<string, unknown>).socialAccounts) ? (d as Record<string, unknown>).socialAccounts : null) as Record<string, unknown>[] | null;
   if (!lista) throw new VizardError(`Vizard: formato inesperado (campos: ${Object.keys(j).join(", ")})`);
   return lista.map((a) => ({
-    id: String(a.id ?? a.socialAccountId ?? a.accountId ?? ""),
-    platform: String(a.platform ?? a.type ?? a.socialType ?? a.channel ?? ""),
-    username: (a.username ?? a.name ?? a.nickname ?? a.accountName) as string | undefined,
+    id: String(a.id ?? a.socialAccountId ?? a.accountId ?? a.publishAccountId ?? ""),
+    platform: String(a.platform ?? a.type ?? a.socialType ?? a.channel ?? a.platformName ?? ""),
+    username: (a.username ?? a.name ?? a.nickname ?? a.accountName ?? a.displayName) as string | undefined,
     page: (a.page ?? a.pageName) as string | undefined,
     status: a.status as string | undefined,
   })).filter((a) => a.id);

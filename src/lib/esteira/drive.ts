@@ -22,7 +22,7 @@ function sa(): SA {
   const email = raw.match(/"client_email"\s*:\s*"([^"]+)"/)?.[1];
   const chave = raw.match(/"private_key"\s*:\s*"(-----BEGIN[\s\S]+?-----END PRIVATE KEY-----(?:\\n|\n)?)"/)?.[1];
   if (email && chave) return { client_email: email, private_key: chave.replace(/\\n/g, "\n") };
-  throw new DriveError("GOOGLE_SA_JSON inválido: cole o conteúdo inteiro do arquivo .json da chave (começa com { e termina com }).");
+  throw new DriveError(`GOOGLE_SA_JSON inválido: cole o conteúdo inteiro do arquivo .json (começa com { e termina com }). Hoje ele tem ${raw.length} caracteres, começa com "${raw.slice(0, 1)}"${raw.includes("private_key") ? "" : " e não contém a chave privada"}.`);
 }
 
 export const erroServiceAccount = () => {
