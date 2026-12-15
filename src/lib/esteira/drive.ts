@@ -8,21 +8,25 @@ let cache: { token: string; exp: number } | null = null;
 export class DriveError extends Error {}
 
 function sa(): SA {
-  let raw = process.env.GOOGLE_SA_JSON?.trim();
-  if (!raw) throw new DriveError("Drive não configurado: falta GOOGLE_SA_JSON na Vercel.");
-  if ((raw.startsWith("'") && raw.endsWith("'")) || (raw.startsWith('"') && raw.endsWith('"') && !raw.startsWith('"{'))) raw = raw.slice(1, -1);
-  if (!raw.startsWith("{")) {
+  const original = (process.env.GOOGLE_SA_JSON ?? "").replace(/^﻿/, "").trim();
+  if (!original) throw new DriveError("Drive não configurado: falta GOOGLE_SA_JSON na Vercel.");
+  let raw = original;
+  // base64 só se for claramente base64 (sem chaves nem espaços)
+  if (!raw.includes("{") && /^[A-Za-z0-9+/=\s]+$/.test(raw) && !raw.includes("BEGIN")) {
     try { raw = Buffer.from(raw, "base64").toString("utf8"); } catch { /* segue */ }
   }
+  const a = raw.indexOf("{"), b = raw.lastIndexOf("}");
+  if (a >= 0 && b > a) raw = raw.slice(a, b + 1);
   try {
     const j = JSON.parse(raw) as SA;
     if (j.client_email && j.private_key) return { client_email: j.client_email, private_key: j.private_key.replace(/\\n/g, "\n") };
   } catch { /* tenta extrair na mão */ }
-  // colagem com quebras de linha "reais" dentro da chave: extrai os dois campos
   const email = raw.match(/"client_email"\s*:\s*"([^"]+)"/)?.[1];
   const chave = raw.match(/"private_key"\s*:\s*"(-----BEGIN[\s\S]+?-----END PRIVATE KEY-----(?:\\n|\n)?)"/)?.[1];
   if (email && chave) return { client_email: email, private_key: chave.replace(/\\n/g, "\n") };
-  throw new DriveError(`GOOGLE_SA_JSON inválido: cole o conteúdo inteiro do arquivo .json (começa com { e termina com }). Hoje ele tem ${raw.length} caracteres, começa com "${raw.slice(0, 1)}"${raw.includes("private_key") ? "" : " e não contém a chave privada"}.`);
+  if (original.includes("BEGIN PRIVATE KEY") && !original.includes("client_email"))
+    throw new DriveError(`GOOGLE_SA_JSON tem só a chave privada (${original.length} caracteres). Cole o arquivo .json INTEIRO: ele começa com { "type": "service_account" e tem o "client_email".`);
+  throw new DriveError(`GOOGLE_SA_JSON inválido (${original.length} caracteres, começa com "${original.slice(0, 12).replace(/[^\x20-\x7E]/g, "?")}…"). Cole o arquivo .json inteiro, do { até o }.`);
 }
 
 export const erroServiceAccount = () => {
