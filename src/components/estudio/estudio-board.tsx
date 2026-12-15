@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  AlertTriangle, ArrowRight, Bot, CalendarClock, CheckCircle2, Cpu, Download, FolderOpen, KeyRound, Loader2, Palette,
+  AlertTriangle, Bot, CalendarClock, CheckCircle2, Cpu, Download, FolderOpen, KeyRound, Loader2, Palette,
   RefreshCw, RotateCcw, Scissors, Send, Settings2, ThumbsUp, Trash2, Wand2, X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -162,29 +162,16 @@ export function EstudioBoard({ jobInicial }: { jobInicial?: string }) {
         />
       )}
 
-      {/* Fluxos em blocos */}
-      <div className="space-y-3">
+      {/* Fluxos em blocos (canvas de nós) */}
+      <div className="space-y-4">
         {FLUXOS.map((f) => (
-          <div key={f.id} className="overflow-x-auto rounded-xl border bg-[radial-gradient(circle,hsl(var(--muted-foreground)/0.15)_1px,transparent_1px)] [background-size:18px_18px] p-4">
-            <div className="mb-3 flex items-center gap-2 text-sm font-semibold"><f.icon className="h-4 w-4" /> {f.nome} <span className="text-xs font-normal text-muted-foreground">· pasta “{f.pasta}”</span></div>
-            <div className="flex min-w-max items-center">
-              {ETAPAS.map((e, i) => (
-                <div key={e.id} className="flex items-center">
-                  <div className="w-40 rounded-lg border bg-card p-3 shadow-sm">
-                    <div className="text-[10px] uppercase tracking-wide text-muted-foreground">{e.desc}</div>
-                    <div className="text-sm font-semibold">{e.nome}</div>
-                    <div className="mt-1 text-xs text-muted-foreground">{contagem[f.id][e.id] ? `${contagem[f.id][e.id]} vídeo(s)` : "—"}</div>
-                  </div>
-                  {i < ETAPAS.length - 1 && <div className="flex w-8 items-center justify-center text-muted-foreground"><ArrowRight className="h-4 w-4" /></div>}
-                </div>
-              ))}
-            </div>
-          </div>
+          <FluxoCanvas key={f.id} fluxo={f} cont={contagem[f.id]} estilo={cfg?.estilo ?? null} contasVz={cfg?.contas_vizard.length ?? 0}
+            onAbrirEstilo={() => setConfig(true)} pastaUrl={cfg?.pastas[f.id] ? `https://drive.google.com/drive/folders/${cfg.pastas[f.id]}` : null} />
         ))}
       </div>
 
       {/* Aprovação */}
-      <Card>
+      <Card id="aprovacao">
         <CardHeader><CardTitle className="flex items-center gap-2 text-base"><ThumbsUp className="h-4 w-4" /> Aguardando sua aprovação ({pendentes.length})</CardTitle></CardHeader>
         <CardContent className="space-y-4">
           {!pendentes.length && <p className="text-sm text-muted-foreground">Nenhum vídeo esperando. Assim que o PC terminar uma edição, ele aparece aqui e você recebe no WhatsApp.</p>}
@@ -363,5 +350,68 @@ function Configuracao(p: {
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+/* ---------- canvas de nós, no estilo de editor de fluxos ---------- */
+
+function Porta({ cor, lado }: { cor: string; lado: "e" | "d" }) {
+  return <span className={`absolute top-1/2 h-3 w-3 -translate-y-1/2 rounded-full border-2 border-background ${lado === "e" ? "-left-1.5" : "-right-1.5"}`} style={{ background: cor }} />;
+}
+
+function No(p: { grupo: string; titulo: string; entradas?: [string, string][]; saidas?: [string, string][]; rodape?: React.ReactNode; abrir?: () => void; href?: string | null; destaque?: boolean }) {
+  const Abrir = p.href ? (
+    <a href={p.href} target="_blank" rel="noreferrer" className="text-[11px] text-muted-foreground hover:text-foreground">Abrir ↗</a>
+  ) : p.abrir ? (
+    <button type="button" onClick={p.abrir} className="text-[11px] text-muted-foreground hover:text-foreground">Abrir ↗</button>
+  ) : null;
+  return (
+    <div className={`relative w-56 shrink-0 rounded-2xl border bg-card/95 shadow-lg backdrop-blur ${p.destaque ? "ring-2 ring-violet-500/60" : ""}`}>
+      <div className="border-b px-4 pb-3 pt-3">
+        <div className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{p.grupo}</div>
+        <div className="text-base font-semibold">{p.titulo}</div>
+      </div>
+      <div className="space-y-2 px-4 py-3 text-xs">
+        {p.entradas?.map(([n, c]) => (
+          <div key={n} className="relative flex items-center"><Porta cor={c} lado="e" /><span className="pl-2">{n}</span></div>
+        ))}
+        {p.saidas?.map(([n, c]) => (
+          <div key={n} className="relative flex items-center justify-end"><span className="pr-2">{n}</span><Porta cor={c} lado="d" /></div>
+        ))}
+        {p.rodape && <div className="text-muted-foreground">{p.rodape}</div>}
+      </div>
+      {Abrir && <div className="flex justify-end px-4 pb-3">{Abrir}</div>}
+    </div>
+  );
+}
+
+function Fio({ cor }: { cor: string }) {
+  return <div className="h-0.5 w-10 shrink-0 self-center" style={{ backgroundImage: `repeating-linear-gradient(90deg, ${cor} 0 6px, transparent 6px 10px)` }} />;
+}
+
+function FluxoCanvas(p: {
+  fluxo: (typeof FLUXOS)[number]; cont: Record<string, number>; estilo: Estilo | null; contasVz: number; onAbrirEstilo: () => void; pastaUrl: string | null;
+}) {
+  const roxo = "#a78bfa", coral = "#fb7185", verde = "#34d399", azul = "#7dd3fc";
+  const n = (k: string) => (p.cont[k] ? `${p.cont[k]} vídeo(s)` : "nenhum agora");
+  const nomeAcao = p.fluxo.id === "react" ? "Reagir a virais" : p.fluxo.id === "noticias" ? "Notícia com imagens" : "Cortes para Reels";
+  return (
+    <div className="overflow-x-auto rounded-2xl border bg-[radial-gradient(circle,hsl(var(--muted-foreground)/0.18)_1px,transparent_1px)] [background-size:22px_22px] p-6">
+      <div className="mb-4 flex items-center gap-2 text-sm font-semibold"><p.fluxo.icon className="h-4 w-4" /> {p.fluxo.nome}</div>
+      <div className="flex min-w-max items-stretch">
+        <No grupo="Gatilho · Google Drive" titulo={`Pasta ${p.fluxo.pasta}`} saidas={[["Vídeo", azul]]} rodape={n("fonte")} href={p.pastaUrl} />
+        <Fio cor={azul} />
+        <No grupo="Estúdio de vídeo" titulo="Estilo de vídeo" saidas={[["Estilo", roxo]]}
+          rodape={p.estilo ? <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full" style={{ background: p.estilo.cor }} /> legenda animada · CTA</span> : null}
+          abrir={p.onAbrirEstilo} />
+        <Fio cor={roxo} />
+        <No grupo="Estúdio de vídeo · PC" titulo={nomeAcao} entradas={[["Vídeo", azul], ["Estilo de vídeo", roxo]]} saidas={[["Vídeos gerados", coral]]} rodape={n("editar")} />
+        <Fio cor={coral} />
+        <No grupo="Controle · IA + você" titulo="Revisão e aprovação" entradas={[["Vídeo", coral]]} saidas={[["Aprovado", verde]]} rodape={n("aprovar")} destaque={!!p.cont.aprovar}
+          abrir={() => document.getElementById("aprovacao")?.scrollIntoView({ behavior: "smooth" })} />
+        <Fio cor={verde} />
+        <No grupo="Connections · Vizard" titulo="Publicar" entradas={[["Mídia", verde], ["Legenda", "transparent"]]} rodape={`${p.contasVz} conta(s) · ${n("publicar")}`} abrir={p.onAbrirEstilo} />
+      </div>
+    </div>
   );
 }
