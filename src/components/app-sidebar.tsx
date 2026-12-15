@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Banknote, Building2, Calculator, CalendarClock, ChevronDown, Clapperboard, EyeOff, FolderKanban, GraduationCap, Home,
+  Banknote, Calculator, ChevronDown, Clapperboard, EyeOff, FolderKanban, GraduationCap, Home,
   KanbanSquare, LayoutDashboard, LogOut, Menu, MousePointerClick, Presentation, Search, Settings, Users, Wand2, Workflow, X,
 } from "lucide-react";
 import { logout } from "@/app/actions/auth";
@@ -16,8 +16,6 @@ type Item = { href: string; label: string; icon: React.ComponentType<{ className
 
 const MARKETING: Item[] = [
   { href: "/", label: "Hub Central", icon: LayoutDashboard, exato: true },
-  { href: "/escritorio", label: "Escritório dos agentes", icon: Building2 },
-  { href: "/postagens", label: "Postagens", icon: CalendarClock },
   { href: "/conteudos", label: "Conteúdos", icon: KanbanSquare },
   { href: "/videos", label: "Vídeos", icon: Clapperboard },
   { href: "/estudio", label: "Estúdio de vídeo", icon: Wand2 },
@@ -28,9 +26,7 @@ const MARKETING: Item[] = [
 const RAIL: Item[] = [
   { href: "/", label: "Início", icon: Home, exato: true },
   { href: "/estudio", label: "Estúdio", icon: Wand2 },
-  { href: "/postagens", label: "Postar", icon: CalendarClock },
   { href: "/conteudos", label: "Pautas", icon: KanbanSquare },
-  { href: "/escritorio", label: "Agentes", icon: Building2 },
 ];
 
 function companyNav(b: Brand): Item[] {

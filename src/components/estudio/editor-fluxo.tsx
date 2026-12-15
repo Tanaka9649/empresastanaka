@@ -6,7 +6,7 @@ import {
   type Node, type Edge, type NodeChange, type EdgeChange, type Connection, type NodeProps, useReactFlow,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { Plus, Trash2, Save, RotateCcw, X, Power } from "lucide-react";
+import { Plus, Trash2, Save, RotateCcw, X, Power, FolderOpen, Palette, Scissors, Newspaper, Flame, Combine, Minimize2, BadgeCheck, CalendarClock, type LucideIcon } from "lucide-react";
 import { BLOCOS, FONTES, modelo, resolver, type Bloco, type Ligacao, type TipoBloco, type TipoFluxo, type EstiloCfg } from "@/lib/esteira/blocos";
 
 type Fluxo = { id: string; tipo: TipoFluxo; nome: string; nodes: Bloco[]; edges: Ligacao[]; ativo: boolean; atualizado_por: string | null; updated_at: string };
@@ -42,6 +42,11 @@ function resumo(tipo: TipoBloco, c: Record<string, unknown>, contas: ContaVz[]):
   }
 }
 
+const ICONES: Record<TipoBloco, LucideIcon> = {
+  drive: FolderOpen, estilo: Palette, cortes: Scissors, noticia: Newspaper, react: Flame,
+  combinar: Combine, comprimir: Minimize2, aprovacao: BadgeCheck, publicar: CalendarClock,
+};
+
 function BlocoNode({ data, selected }: NodeProps<N>) {
   const d = BLOCOS[data.tipo];
   const contas = (globalThis as { __contasVz?: ContaVz[] }).__contasVz ?? [];
@@ -52,6 +57,7 @@ function BlocoNode({ data, selected }: NodeProps<N>) {
       <div className="relative flex items-center gap-2 rounded-t-lg px-3 py-2" style={{ background: d.fundo, borderBottom: `1px solid ${d.cor}55` }}>
         <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#39ff14] text-[10px] font-bold text-black">{data.numero}</span>
         <span className="font-semibold text-white">{d.nome}</span>
+        {(() => { const Icone = ICONES[data.tipo]; return <Icone className="ml-auto h-4 w-4 shrink-0" style={{ color: d.cor }} />; })()}
       </div>
       <div className="space-y-0.5 px-3 py-2 text-[#9a9aa3]">{linhas.map((l, i) => <div key={i} className="truncate">{l}</div>)}</div>
       {alto > 0 && (
