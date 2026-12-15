@@ -55,9 +55,8 @@ function BlocoNode({ data, selected }: NodeProps<N>) {
   return (
     <div className={`w-[230px] overflow-visible rounded-lg border bg-[#141416] text-[12px] shadow-lg transition ${selected ? "border-[#39ff14] ring-1 ring-[#39ff14]/40" : "border-[#2a2a30]"}`}>
       <div className="relative flex items-center gap-2 rounded-t-lg px-3 py-2" style={{ background: d.fundo, borderBottom: `1px solid ${d.cor}55` }}>
-        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#39ff14] text-[10px] font-bold text-black">{data.numero}</span>
+        {(() => { const Icone = ICONES[data.tipo]; return <span title={`Bloco ${data.numero}`} className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#39ff14]"><Icone className="h-3.5 w-3.5 text-black" strokeWidth={2.5} /></span>; })()}
         <span className="font-semibold text-white">{d.nome}</span>
-        {(() => { const Icone = ICONES[data.tipo]; return <Icone className="ml-auto h-4 w-4 shrink-0" style={{ color: d.cor }} />; })()}
       </div>
       <div className="space-y-0.5 px-3 py-2 text-[#9a9aa3]">{linhas.map((l, i) => <div key={i} className="truncate">{l}</div>)}</div>
       {alto > 0 && (
