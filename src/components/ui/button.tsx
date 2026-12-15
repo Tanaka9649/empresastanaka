@@ -8,13 +8,13 @@ const variants: Record<Variant, string> = {
   primary: "bg-brand text-brand-foreground hover:opacity-90",
   secondary: "bg-muted text-foreground hover:bg-muted/70",
   ghost: "text-foreground hover:bg-muted",
-  outline: "border border-border bg-card text-foreground hover:bg-muted",
+  outline: "border border-border bg-transparent text-foreground hover:bg-white/[0.07]",
   danger: "bg-bad text-white hover:opacity-90",
 };
 const sizes: Record<Size, string> = {
-  sm: "h-8 px-3 text-xs",
-  md: "h-9 px-4 text-sm",
-  icon: "h-9 w-9",
+  sm: "h-7 px-2.5 text-xs",
+  md: "h-8 px-3.5 text-[13px]",
+  icon: "h-8 w-8",
 };
 
 export function buttonClass(variant: Variant = "primary", size: Size = "md", className?: string) {

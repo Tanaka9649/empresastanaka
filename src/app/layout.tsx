@@ -10,12 +10,12 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#f6f7f9" },
-    { media: "(prefers-color-scheme: dark)", color: "#0b0f17" },
+    { media: "(prefers-color-scheme: dark)", color: "#050506" },
   ],
 };
 
 // Aplica o tema salvo antes da pintura (evita "piscar" claro/escuro)
-const themeScript = `(function(){try{var t=localStorage.getItem('tmc-theme');var d=t?t==='dark':window.matchMedia('(prefers-color-scheme: dark)').matches;if(d)document.documentElement.classList.add('dark');}catch(e){}})();`;
+const themeScript = `(function(){try{var t=localStorage.getItem('tmc-theme');var d=t!=='light';if(d)document.documentElement.classList.add('dark');}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -24,7 +24,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body
-        style={{ ["--font-sans" as string]: '"Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' }}
+        style={{ ["--font-sans" as string]: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' }}
         className="min-h-screen font-sans"
       >
         {children}

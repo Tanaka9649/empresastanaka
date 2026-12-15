@@ -22,19 +22,22 @@
   --bad: 185 28 28;
 }
 .dark {
-  --background: 11 15 23;
-  --foreground: 230 233 239;
-  --card: 17 23 34;
-  --muted: 24 31 44;
-  --muted-foreground: 148 160 180;
-  --border: 35 44 60;
-  --input: 46 57 76;
-  --ring: 148 160 180;
-  --ok: 74 222 128;
-  --warn: 250 204 21;
-  --bad: 248 113 113;
+  /* tema escuro no padrão "ClickUp": 3 camadas de cinza, bordas finas, cor só como sinal */
+  --background: 5 5 6;        /* #050506 base */
+  --foreground: 255 255 255;  /* texto 1 */
+  --card: 18 18 20;           /* #121214 painéis e cartões */
+  --muted: 26 26 30;          /* #1A1A1E menus, hover */
+  --muted-foreground: 154 154 163; /* #9A9AA3 texto 2 */
+  --border: 42 42 48;         /* #2A2A30 */
+  --input: 42 42 48;
+  --ring: 177 140 255;        /* #B18CFF */
+  --ok: 61 214 140;
+  --warn: 255 204 77;
+  --bad: 255 133 137;
+  --text-3: #6e6e76;
+  --accent-2: #7c3aed;
+  --accent-2-text: #b18cff;
 }
-
 /* Hub central (Farol PIER7) — grafite neutro */
 [data-brand],
 :root {
@@ -45,10 +48,10 @@
 }
 .dark [data-brand],
 .dark {
-  --brand: #e2e8f0;
-  --brand-strong: #e2e8f0;
-  --brand-foreground: #0b0f17;
-  --brand-soft: color-mix(in srgb, #e2e8f0 10%, transparent);
+  --brand: #39ff14;           /* verde neon PIER7: texto sobre ele sempre preto */
+  --brand-strong: #39ff14;
+  --brand-foreground: #050506;
+  --brand-soft: color-mix(in srgb, #39ff14 10%, transparent);
 }
 
 /* Rasant — azul-marinho #001B40 */
@@ -111,6 +114,7 @@ html { color-scheme: light; }
 html.dark { color-scheme: dark; }
 body {
   @apply bg-background text-foreground antialiased;
+  font-size: 13px;
   font-feature-settings: "tnum" 1, "cv11" 1;
 }
 .num { font-variant-numeric: tabular-nums; }
@@ -128,3 +132,9 @@ body {
   .deck-page { width: 1280px; height: 720px; overflow: hidden; break-after: page; page-break-after: always; }
   .deck-page:last-child { break-after: auto; page-break-after: auto; }
 }
+
+/* barras de rolagem finas e discretas */
+.dark * { scrollbar-width: thin; scrollbar-color: #3a3a40 transparent; }
+.dark ::-webkit-scrollbar { width: 8px; height: 8px; }
+.dark ::-webkit-scrollbar-thumb { background: #3a3a40; border-radius: 999px; }
+.dark ::-webkit-scrollbar-track { background: transparent; }
