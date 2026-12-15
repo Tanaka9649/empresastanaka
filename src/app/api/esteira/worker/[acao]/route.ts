@@ -42,13 +42,23 @@ export async function POST(req: Request, ctx: { params: Promise<{ acao: string }
     }
 
     if (acao === "imagem") {
-      const key = process.env.PEXELS_API_KEY?.trim();
       const busca = String(b.busca ?? "").slice(0, 80);
-      if (!key || !busca) return NextResponse.json({ ok: true, url: null, motivo: key ? "sem busca" : "PEXELS_API_KEY não configurada" });
-      const r = await fetch(`https://api.pexels.com/v1/search?query=${encodeURIComponent(busca)}&orientation=portrait&per_page=5`, { headers: { Authorization: key }, cache: "no-store" });
-      const j = (await r.json().catch(() => ({}))) as { photos?: { src: { large2x?: string; portrait?: string } }[] };
-      const foto = j.photos?.[0];
-      return NextResponse.json({ ok: true, url: foto ? (foto.src.portrait ?? foto.src.large2x ?? null) : null, fonte: "pexels" });
+      if (!busca) return NextResponse.json({ ok: true, url: null, motivo: "sem busca" });
+      const pexels = process.env.PEXELS_API_KEY?.trim();
+      const pixabay = process.env.PIXABAY_API_KEY?.trim();
+      if (pexels) {
+        const r = await fetch(`https://api.pexels.com/v1/search?query=${encodeURIComponent(busca)}&orientation=portrait&per_page=5`, { headers: { Authorization: pexels }, cache: "no-store" });
+        const j = (await r.json().catch(() => ({}))) as { photos?: { src: { large2x?: string; portrait?: string } }[] };
+        const foto = j.photos?.[0];
+        if (foto) return NextResponse.json({ ok: true, url: foto.src.portrait ?? foto.src.large2x ?? null, fonte: "pexels" });
+      }
+      if (pixabay) {
+        const r = await fetch(`https://pixabay.com/api/?key=${pixabay}&q=${encodeURIComponent(busca)}&image_type=photo&orientation=vertical&safesearch=true&per_page=5`, { cache: "no-store" });
+        const j = (await r.json().catch(() => ({}))) as { hits?: { largeImageURL?: string }[] };
+        const url = j.hits?.[0]?.largeImageURL ?? null;
+        if (url) return NextResponse.json({ ok: true, url, fonte: "pixabay" });
+      }
+      return NextResponse.json({ ok: true, url: null, motivo: pexels || pixabay ? "nenhuma imagem encontrada" : "banco de imagens não configurado" });
     }
 
     if (acao === "status") {

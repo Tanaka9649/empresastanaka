@@ -137,7 +137,7 @@ export function EstudioBoard({ jobInicial }: { jobInicial?: string }) {
         <Situacao ok={!!st?.drive && !!cfg?.pastas.cortes} titulo="Google Drive" texto={!st?.drive ? "falta configurar a service account" : !cfg?.pastas.cortes ? "pastas ainda não criadas" : `varrido ${atras(cfg.scan_em)}`} />
         <Situacao ok={pcOnline} aviso={!!st?.worker && !pcOnline} titulo="PC (editor)" texto={!st?.worker ? "não conectado" : pcOnline ? "ligado" : `visto ${atras(st.ultimoWorker)}`} icon={Cpu} />
         <Situacao ok={!!st?.vizard && !!cfg?.contas_vizard.length} titulo="Vizard" texto={!st?.vizard ? "falta a chave da API" : cfg?.contas_vizard.length ? `${cfg.contas_vizard.length} conta(s) escolhida(s)` : "escolha as contas"} icon={Send} />
-        <Situacao ok={!!st?.pexels} aviso={!st?.pexels} titulo="Imagens (Pexels)" texto={st?.pexels ? "ligado" : "opcional: falta a chave"} icon={Palette} />
+        <Situacao ok={!!st?.pexels} aviso={!st?.pexels} titulo="Banco de imagens" texto={st?.pexels ? "ligado" : "opcional: falta a chave"} icon={Palette} />
       </div>
 
       <div className="flex flex-wrap gap-2">

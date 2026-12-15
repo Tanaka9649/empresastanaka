@@ -23,7 +23,7 @@ export async function GET(req: Request) {
       drive: !!process.env.GOOGLE_SA_JSON && !!process.env.ESTEIRA_DRIVE_ROOT,
       saEmail: emailServiceAccount(),
       vizard: !!process.env.VIZARD_API_KEY,
-      pexels: !!process.env.PEXELS_API_KEY,
+      pexels: !!process.env.PEXELS_API_KEY || !!process.env.PIXABAY_API_KEY,
       worker: !!w || !!process.env.ESTEIRA_WORKER_TOKEN,
       ultimoWorker: w?.usado_em ?? null,
     },
