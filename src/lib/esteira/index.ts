@@ -148,29 +148,40 @@ export async function sincronizarDrive(conta: string) {
     }
   }
 
-  // React: precisa do par "Viral ..." + "react ..." com o mesmo título e horário
+  // React: 1 gravação "react …" + 1 ou mais "Viral …" com o mesmo título e horário → 1 vídeo por viral.
+  // O 1º sai no horário do nome; os demais a cada `intervalo_dias`. Espera 3 min sem arquivo novo no grupo
+  // para não separar virais que ainda estão subindo.
   if (!(await ativo("react"))) {
     await salvarConfig(conta, { scan_em: true });
     return { criados };
   }
   const arqs = (await listarPasta(p.react)).filter((a) => VIDEO.test(a.mimeType));
   const vistos = await jaVisto(arqs.map((a) => a.id));
-  const grupos = new Map<string, { viral?: (typeof arqs)[0]; reacao?: (typeof arqs)[0]; n: ReturnType<typeof lerNome> }>();
+  const grupos = new Map<string, { virais: (typeof arqs); reacao?: (typeof arqs)[0]; n: ReturnType<typeof lerNome>; ultimo: number }>();
   for (const a of arqs.filter((x) => !vistos.has(x.id))) {
     const n = lerNome(a.name);
-    const g = grupos.get(n.chave) ?? { n };
-    if (n.papel === "viral") g.viral = a;
-    else g.reacao = a;
+    const g = grupos.get(n.chave) ?? { n, virais: [], ultimo: 0 };
+    if (n.papel === "viral") g.virais.push(a);
+    else if (!g.reacao) g.reacao = a;
+    g.ultimo = Math.max(g.ultimo, a.createdTime ? new Date(a.createdTime).getTime() : 0);
     grupos.set(n.chave, g);
   }
+  const cfgReact = await obterConfig(conta);
   for (const g of grupos.values()) {
-    if (!g.viral || !g.reacao) continue;
-    await criarJob(conta, "react", g.n.titulo, g.n.agendado, [
-      { drive_id: g.viral.id, nome: g.viral.name, papel: "viral", mime: g.viral.mimeType },
-      { drive_id: g.reacao.id, nome: g.reacao.name, papel: "reacao", mime: g.reacao.mimeType },
-    ]);
-    for (const a of [g.viral, g.reacao]) await moverArquivo(a.id, p.react, p.processados).catch(() => {});
-    criados++;
+    if (!g.virais.length || !g.reacao) continue;
+    if (g.ultimo && Date.now() - g.ultimo < 3 * 60_000) continue;
+    const virais = [...g.virais].sort((a, b) => a.name.localeCompare(b.name, "pt-BR", { numeric: true }));
+    const base = g.n.agendado ? g.n.agendado.getTime() : null;
+    for (const [i, v] of virais.entries()) {
+      const quando = base ? new Date(base + i * Math.max(1, cfgReact.intervalo_dias) * 86400_000) : null;
+      const titulo = virais.length > 1 ? `${g.n.titulo} (${i + 1}/${virais.length})` : g.n.titulo;
+      await criarJob(conta, "react", titulo, quando, [
+        { drive_id: v.id, nome: v.name, papel: "viral", mime: v.mimeType },
+        { drive_id: g.reacao.id, nome: g.reacao.name, papel: "reacao", mime: g.reacao.mimeType },
+      ]);
+      criados++;
+    }
+    for (const a of [...virais, g.reacao]) await moverArquivo(a.id, p.react, p.processados).catch(() => {});
   }
   await salvarConfig(conta, { scan_em: true });
   return { criados };

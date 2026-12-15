@@ -18,12 +18,14 @@ const PREFIXOS: [RegExp, Papel][] = [
 ];
 
 export function lerNome(nomeArquivo: string, agora = new Date()): NomeLido {
-  let s = nomeArquivo.replace(/\.[a-z0-9]{2,4}$/i, "").replace(/[_]+/g, " ").replace(/\s+/g, " ").trim();
+  // tira extensão e a numeração de cópias do Windows/Drive: "… (1)", "… (2)"
+  let s = nomeArquivo.replace(/\.[a-z0-9]{2,4}$/i, "").replace(/[_]+/g, " ").replace(/\s*\(\d{1,3}\)\s*$/, "").replace(/\s+/g, " ").trim();
   let papel: Papel = "principal";
   for (const [re, p] of PREFIXOS) {
     if (re.test(s)) {
       papel = p;
-      s = s.replace(re, "").trim();
+      // "Viral 2 Reforma…" / "Viral 2 - Reforma…": o número só diferencia os arquivos
+      s = s.replace(re, "").trim().replace(/^\d{1,3}\s*[-–.)]?\s+/, "");
       break;
     }
   }

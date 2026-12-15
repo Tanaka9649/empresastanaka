@@ -225,6 +225,7 @@ function Painel(p: { n: N; ligacoes: Edge[]; nodes: N[]; contas: ContaVz[]; pode
       <Chk t="Remover pausas" v={c.removerPausas} on={(v) => set("removerPausas", v)} /><Enquadramento c={c} set={set} />
     </>); break;
     case "react": form = (<>
+      <p className="text-[12px] text-[#9a9aa3]">Na pasta Viral: 1 arquivo “react Título 18.12 18h” + quantos “Viral Título 18.12 18h” quiser (pode numerar: “Viral 2 Título…”). Sai 1 vídeo por viral, um a cada dia a partir do horário do nome.</p>
       <Sel t="Layout" v={c.layout} on={(v) => set("layout", v)} ops={[["empilhado", "Viral em cima, reação embaixo"], ["pip", "Viral na tela toda, reação em janelinha"]]} />
       <Num t="Volume do viral %" v={c.volumeViral} min={0} max={100} on={(v) => set("volumeViral", v)} /><Enquadramento c={c} set={set} />
     </>); break;
