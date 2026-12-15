@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Banknote, Building2, Calculator, CalendarClock, ChevronDown, Clapperboard, EyeOff, FolderKanban, GraduationCap, Home,
+  Banknote, Building2, Filter, Calculator, CalendarClock, ChevronDown, Clapperboard, EyeOff, FolderKanban, GraduationCap, Home,
   KanbanSquare, LayoutDashboard, LogOut, Menu, MousePointerClick, Presentation, Search, Settings, Users, Wand2, Workflow, X,
 } from "lucide-react";
 import { logout } from "@/app/actions/auth";
@@ -21,6 +21,7 @@ const MARKETING: Item[] = [
   { href: "/conteudos", label: "Conteúdos", icon: KanbanSquare },
   { href: "/videos", label: "Vídeos", icon: Clapperboard },
   { href: "/estudio", label: "Estúdio de vídeo", icon: Wand2 },
+  { href: "/funil", label: "Funil de postagem", icon: Filter },
   { href: "/landing-tangent", label: "Landing Tangent", icon: MousePointerClick },
 ];
 
