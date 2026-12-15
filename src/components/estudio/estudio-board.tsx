@@ -120,6 +120,8 @@ export function EstudioBoard({ jobInicial }: { jobInicial?: string }) {
   }, [visiveis]);
 
   const pcOnline = st?.ultimoWorker ? Date.now() - new Date(st.ultimoWorker).getTime() < 5 * 60_000 : false;
+  const configIncompleta = !cfg?.pastas.cortes || !cfg?.contas_vizard.length || !st?.ultimoWorker;
+  const mostrarConfig = config || configIncompleta;
 
   if (carregando) return <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Carregando…</div>;
 
@@ -152,7 +154,7 @@ export function EstudioBoard({ jobInicial }: { jobInicial?: string }) {
         )}
       </div>
 
-      {config && cfg && st && (
+      {mostrarConfig && cfg && st && (
         <Configuracao
           cfg={cfg} st={st} token={token} contasVz={contasVz} ocupado={ocupado}
           onPastas={() => acao("preparar_pastas", {}, "Pastas criadas no Drive.")}
@@ -278,7 +280,7 @@ function Configuracao(p: {
   const set = <K extends keyof Estilo>(k: K, v: Estilo[K]) => setEstilo((e) => ({ ...e, [k]: v }));
   return (
     <Card>
-      <CardHeader><CardTitle className="text-base">Configuração da CP</CardTitle></CardHeader>
+      <CardHeader><CardTitle className="text-base">Primeiros passos · Configuração da CP</CardTitle><p className="text-xs text-muted-foreground">Faça os passos 1, 2 e 3 abaixo. Este quadro some sozinho quando tudo estiver pronto (o botão Configurar abre de novo).</p></CardHeader>
       <CardContent className="grid gap-6 lg:grid-cols-2">
         <section className="space-y-2 text-sm">
           <h3 className="font-semibold">1. Google Drive</h3>
