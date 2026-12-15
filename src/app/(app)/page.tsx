@@ -48,7 +48,7 @@ export default async function HubPage() {
   return (
     <>
       <PageHeader
-        title="Tanaka Metrics Control"
+        title="Farol PIER7"
         description={`Visão consolidada de ${perCompany.length === 4 ? "todas as 4 empresas" : perCompany.length === 1 ? "1 empresa" : `${perCompany.length} empresas`} · ${mes}`}
       />
       {hiddenCompanies.length > 0 && (

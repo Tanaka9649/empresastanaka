@@ -1,5 +1,5 @@
 /**
- * Tanaka Metrics Control — schema do banco (Neon PostgreSQL + Drizzle ORM)
+ * Farol PIER7 — schema do banco (Neon PostgreSQL + Drizzle ORM)
  *
  * Convenções (pensadas para leitura direta pelos agentes do Hermes):
  * - Tabelas e colunas em inglês, snake_case. Valores de status em português, minúsculo, sem acento.

@@ -20,12 +20,12 @@ export function TmcMark({ className }: { className?: string }) {
     <span className={cn("inline-flex items-center gap-2.5", className)}>
       <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-foreground text-background">
         <svg viewBox="0 0 64 64" className="h-5 w-5" aria-hidden>
-          <path d="M14 16h36v8H36v26h-8V24H14z" fill="currentColor" />
+          <path d="M32 7l9 7H23z M25 16h14v7H25z M26 25h12l4 31H22z" fill="currentColor" />
         </svg>
       </span>
       <span className="leading-tight">
-        <span className="block text-sm font-semibold tracking-tight">Tanaka Metrics</span>
-        <span className="block text-[11px] text-muted-foreground">Control</span>
+        <span className="block text-sm font-semibold tracking-tight">Farol PIER7</span>
+        <span className="block text-[11px] text-muted-foreground">Marketing</span>
       </span>
     </span>
   );

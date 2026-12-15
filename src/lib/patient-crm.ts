@@ -38,7 +38,7 @@ export async function sendStageToMeta(datasetId: string | null, eventName: strin
         event_time: Math.floor(Date.now() / 1000),
         action_source: "system_generated",
         user_data: userData,
-        custom_data: { event_source: "crm", lead_event_source: "Tanaka Metrics Control" },
+        custom_data: { event_source: "crm", lead_event_source: "Farol PIER7" },
       },
     ],
   };

@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "Tanaka Metrics Control", template: "%s · Tanaka Metrics Control" },
+  title: { default: "Farol PIER7", template: "%s · Farol PIER7" },
   description: "Gestão centralizada das empresas, clientes, CRM e projetos.",
   robots: { index: false, follow: false },
 };

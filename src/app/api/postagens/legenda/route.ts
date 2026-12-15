@@ -11,7 +11,7 @@ export async function POST(req: Request) {
   const conta = b.conta ? await contaAtiva(b.conta) : null;
   if (!conta) return NextResponse.json({ ok: false, error: "Escolha a empresa." }, { status: 400 });
   const prompt =
-    `[Tarefa da plataforma Tanaka Metrics Control: escrever LEGENDA de Instagram para aprovação do Tanaka]\n` +
+    `[Tarefa da plataforma Farol PIER7: escrever LEGENDA de Instagram para aprovação do Tanaka]\n` +
     `Empresa/perfil: ${conta.nome}${conta.ig_user ? ` (@${conta.ig_user})` : ""}\n` +
     `Formato: ${b.formato ?? "auto"}${b.midias ? ` com ${b.midias} mídia(s)` : ""}\n` +
     (b.tema?.trim() ? `Tema/briefing do Tanaka: ${b.tema.trim().slice(0, 1500)}\n` : "") +
