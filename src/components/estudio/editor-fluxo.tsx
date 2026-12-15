@@ -55,7 +55,7 @@ function BlocoNode({ data, selected }: NodeProps<N>) {
   return (
     <div className={`w-[230px] overflow-visible rounded-lg border bg-[#141416] text-[12px] shadow-lg transition ${selected ? "border-[#39ff14] ring-1 ring-[#39ff14]/40" : "border-[#2a2a30]"}`}>
       <div className="relative flex items-center gap-2 rounded-t-lg px-3 py-2" style={{ background: d.fundo, borderBottom: `1px solid ${d.cor}55` }}>
-        {(() => { const Icone = ICONES[data.tipo]; return <span title={`Bloco ${data.numero}`} className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#39ff14]"><Icone className="h-3.5 w-3.5 text-black" strokeWidth={2.5} /></span>; })()}
+        {(() => { const Icone = ICONES[data.tipo]; return <span title={`Bloco ${data.numero}`} className="flex h-5 w-5 shrink-0 items-center justify-center"><Icone className="h-4 w-4 text-white" /></span>; })()}
         <span className="font-semibold text-white">{d.nome}</span>
       </div>
       <div className="space-y-0.5 px-3 py-2 text-[#9a9aa3]">{linhas.map((l, i) => <div key={i} className="truncate">{l}</div>)}</div>
@@ -292,7 +292,7 @@ function Editor({ fluxo, contas, podeEditar, onSalvo }: { fluxo: Fluxo; contas: 
               <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#6b6b73]">{g}</div>
               {ts.map((t) => (
                 <button key={t} onClick={() => adicionar(t)} className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-[#1f1f23]">
-                  <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: BLOCOS[t].cor }} />
+                  {(() => { const Icone = ICONES[t]; return <Icone className="mt-0.5 h-4 w-4 shrink-0 text-white" />; })()}
                   <span><span className="block text-[12px] text-white">{BLOCOS[t].nome}</span><span className="block text-[11px] text-[#9a9aa3]">{BLOCOS[t].desc}</span></span>
                 </button>
               ))}
