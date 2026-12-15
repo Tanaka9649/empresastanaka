@@ -36,7 +36,7 @@ if (-not (Tem "ffmpeg")) {
 
 Write-Host "4/4 Instalando as bibliotecas (pode levar alguns minutos)..." -ForegroundColor Cyan
 python -m pip install --upgrade pip | Out-Null
-python -m pip install faster-whisper
+python -m pip install "av<19" faster-whisper
 npm install --no-audit --no-fund
 
 if (-not (Test-Path ".env")) {
