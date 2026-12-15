@@ -318,10 +318,10 @@ function Configuracao(p: {
           {!p.st.vizard && <p className="text-xs text-rose-600">Falta VIZARD_API_KEY na Vercel.</p>}
           {p.contasVz && (
             <div className="space-y-1">
-              {p.contasVz.map((c) => (
+              {p.contasVz.filter((c) => !c.status || !/not|disconn|expir|inativ/i.test(c.status)).map((c) => (
                 <label key={c.id} className="flex items-center gap-2 text-xs">
                   <input type="checkbox" checked={escolhidas.includes(c.id)} onChange={(e) => setEscolhidas((s) => (e.target.checked ? [...s, c.id] : s.filter((x) => x !== c.id)))} />
-                  {c.platform} · {c.page || c.username || c.id} {c.status && c.status !== "active" ? <span className="text-rose-600">({c.status})</span> : null}
+                  {c.platform} · {c.page || c.username || c.id}
                 </label>
               ))}
             </div>
