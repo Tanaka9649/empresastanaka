@@ -8,16 +8,31 @@ let cache: { token: string; exp: number } | null = null;
 export class DriveError extends Error {}
 
 function sa(): SA {
-  const raw = process.env.GOOGLE_SA_JSON;
+  let raw = process.env.GOOGLE_SA_JSON?.trim();
   if (!raw) throw new DriveError("Drive não configurado: falta GOOGLE_SA_JSON na Vercel.");
+  if ((raw.startsWith("'") && raw.endsWith("'")) || (raw.startsWith('"') && raw.endsWith('"') && !raw.startsWith('"{'))) raw = raw.slice(1, -1);
+  if (!raw.startsWith("{")) {
+    try { raw = Buffer.from(raw, "base64").toString("utf8"); } catch { /* segue */ }
+  }
   try {
     const j = JSON.parse(raw) as SA;
-    if (!j.client_email || !j.private_key) throw new Error();
-    return j;
-  } catch {
-    throw new DriveError("GOOGLE_SA_JSON inválido (cole o JSON inteiro da chave da service account).");
-  }
+    if (j.client_email && j.private_key) return { client_email: j.client_email, private_key: j.private_key.replace(/\\n/g, "\n") };
+  } catch { /* tenta extrair na mão */ }
+  // colagem com quebras de linha "reais" dentro da chave: extrai os dois campos
+  const email = raw.match(/"client_email"\s*:\s*"([^"]+)"/)?.[1];
+  const chave = raw.match(/"private_key"\s*:\s*"(-----BEGIN[\s\S]+?-----END PRIVATE KEY-----(?:\\n|\n)?)"/)?.[1];
+  if (email && chave) return { client_email: email, private_key: chave.replace(/\\n/g, "\n") };
+  throw new DriveError("GOOGLE_SA_JSON inválido: cole o conteúdo inteiro do arquivo .json da chave (começa com { e termina com }).");
 }
+
+export const erroServiceAccount = () => {
+  try {
+    sa();
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+};
 
 export const emailServiceAccount = () => {
   try {

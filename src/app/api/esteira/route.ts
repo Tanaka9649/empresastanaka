@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { emailServiceAccount } from "@/lib/esteira/drive";
+import { emailServiceAccount, erroServiceAccount } from "@/lib/esteira/drive";
 import { novoTokenWorker, statusWorker } from "@/lib/esteira/auth";
 import { contasVizard } from "@/lib/esteira/vizard";
 import { aprovar, atualizarJob, obterConfig, obterJob, painel, prepararPastas, salvarConfig, sincronizarDrive, type Estilo } from "@/lib/esteira";
@@ -22,6 +22,7 @@ export async function GET(req: Request) {
     status: {
       drive: !!process.env.GOOGLE_SA_JSON && !!process.env.ESTEIRA_DRIVE_ROOT,
       saEmail: emailServiceAccount(),
+      saErro: erroServiceAccount(),
       vizard: !!process.env.VIZARD_API_KEY,
       pexels: !!process.env.PEXELS_API_KEY || !!process.env.PIXABAY_API_KEY,
       worker: !!w || !!process.env.ESTEIRA_WORKER_TOKEN,

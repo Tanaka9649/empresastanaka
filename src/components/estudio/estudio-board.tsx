@@ -17,7 +17,7 @@ type Job = {
 };
 type Estilo = { cor: string; corTexto: string; fundo: string; logoUrl: string | null; legendaPos: "baixo" | "meio"; cta: string; barraProgresso: boolean; zoom: boolean; reactLayout: "empilhado" | "pip" };
 type Config = { pastas: Record<string, string>; estilo: Estilo; contas_vizard: string[]; intervalo_dias: number; scan_em: string | null };
-type Status = { drive: boolean; saEmail: string | null; vizard: boolean; pexels: boolean; worker: boolean; ultimoWorker: string | null };
+type Status = { drive: boolean; saEmail: string | null; saErro?: string | null; vizard: boolean; pexels: boolean; worker: boolean; ultimoWorker: string | null };
 type ContaVizard = { id: string; platform: string; username?: string; page?: string; status?: string };
 
 const FLUXOS = [
@@ -295,7 +295,7 @@ function Configuracao(p: {
           <h3 className="font-semibold">1. Google Drive</h3>
           {p.st.saEmail ? (
             <p className="text-xs text-muted-foreground">Compartilhe a pasta raiz como <b>Editor</b> com: <code className="select-all rounded bg-muted px-1">{p.st.saEmail}</code></p>
-          ) : <p className="text-xs text-rose-600">Falta a service account (GOOGLE_SA_JSON) na Vercel.</p>}
+          ) : <p className="text-xs text-rose-600">{p.st.saErro ?? "Falta a service account (GOOGLE_SA_JSON) na Vercel."}</p>}
           <Button size="sm" variant="outline" disabled={!p.st.drive || !!p.ocupado} onClick={p.onPastas}><FolderOpen className="mr-1.5 h-4 w-4" /> {p.cfg.pastas.cortes ? "Conferir pastas" : "Criar pastas no Drive"}</Button>
           {p.cfg.pastas.cortes && <p className="text-xs text-emerald-600">Pastas prontas: CP/Cortes, CP/Notícias, CP/Viral, CP/_Processados</p>}
         </section>
