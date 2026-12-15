@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import {
   CLIENT_COOKIE,
   SESSION_COOKIE,
+  TEAM_COOKIE,
+  createTeamSessionToken,
   SESSION_DAYS,
   createClientSessionToken,
   createSessionToken,
@@ -52,8 +54,27 @@ export async function POST(req: Request) {
     return res;
   }
 
-  // 2) Cliente (acesso só ao CRM de leads dele)
   const db = getDb();
+
+  // 2) Equipe (acesso só ao Estúdio de vídeo)
+  if (login.includes("@")) {
+    const r = await db.execute(sql`SELECT id, nome, papel, ativo, senha_hash FROM usuarios_equipe WHERE email = ${login}`);
+    const m = (((r as unknown as { rows?: unknown[] }).rows ?? []) as { id: string; nome: string; papel: "ver" | "editar" | "aprovar"; ativo: boolean; senha_hash: string }[])[0];
+    if (m) {
+      if (!m.ativo || !verifyPassword(password, m.senha_hash)) {
+        await wait();
+        return NextResponse.json({ ok: false, error: "Usuário ou senha incorretos." }, { status: 401 });
+      }
+      await db.execute(sql`UPDATE usuarios_equipe SET ultimo_login = now() WHERE id = ${m.id}::uuid`);
+      const res = NextResponse.json({ ok: true, next: "/estudio" });
+      res.cookies.set(TEAM_COOKIE, await createTeamSessionToken({ id: m.id, nome: m.nome, papel: m.papel }), cookieOpts);
+      res.cookies.delete(CLIENT_COOKIE);
+      res.cookies.delete(SESSION_COOKIE);
+      return res;
+    }
+  }
+
+  // 3) Cliente (acesso só ao CRM de leads dele)
   const user = await db.query.clientUsers.findFirst({ where: eq(schema.clientUsers.username, login) });
   if (!user || !verifyPassword(password, user.passwordHash)) {
     await wait();

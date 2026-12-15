@@ -5,11 +5,14 @@
  *   "react Reforma tributária 18.12 18h30.mp4" → papel "reacao"
  * Data/hora são de Brasília; o ano é a próxima ocorrência futura (a partir de `agora`).
  */
-export type Papel = "principal" | "viral" | "reacao";
+export type Papel = "principal" | "viral" | "reacao" | "inicio" | "meio" | "fim";
 export type NomeLido = { papel: Papel; titulo: string; chave: string; agendado: Date | null };
 
 const PREFIXOS: [RegExp, Papel][] = [
   [/^viral\b/i, "viral"],
+  [/^in[ií]cio\b/i, "inicio"],
+  [/^meio\b/i, "meio"],
+  [/^(fim|final|encerramento)\b/i, "fim"],
   [/^re(act|a[cç][aã]o)\b/i, "reacao"],
   [/^(v[ií]deo|corte|cortes|not[ií]cia|live|palestra)\b/i, "principal"],
 ];

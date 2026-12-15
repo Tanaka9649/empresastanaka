@@ -4,13 +4,14 @@ import { getDb } from "@/lib/db";
 import { garantirPasta, listarPasta, moverArquivo } from "./drive";
 import { lerNome } from "./nome";
 import { publicarVizard } from "./vizard";
+import { fluxoResolvido } from "./fluxos";
 
 /* Esteira de vídeos automáticos: Drive → worker do PC (Whisper + Remotion) → revisão IA → aprovação → Vizard.
    Tabelas criadas à mão no Neon: esteira_jobs, esteira_config, esteira_drive. */
 
-export const FLUXOS = { cortes: "Cortes", noticias: "Notícias", react: "Viral" } as const;
+export const FLUXOS = { cortes: "Cortes", noticias: "Notícias", react: "Viral", combinar: "Combinar" } as const;
 export type Fluxo = keyof typeof FLUXOS;
-export type Fonte = { drive_id: string; nome: string; papel: "principal" | "viral" | "reacao"; mime: string };
+export type Fonte = { drive_id: string; nome: string; papel: "principal" | "viral" | "reacao" | "inicio" | "meio" | "fim"; mime: string };
 export type Estilo = {
   cor: string; corTexto: string; fundo: string; fonte: string; logoUrl: string | null;
   legendaPos: "baixo" | "meio"; cta: string; barraProgresso: boolean; zoom: boolean; reactLayout: "empilhado" | "pip";
@@ -63,13 +64,14 @@ export async function prepararPastas(conta: string, nomeEmpresa: string) {
   const raiz = process.env.ESTEIRA_DRIVE_ROOT?.trim();
   if (!raiz) throw new Error("Falta ESTEIRA_DRIVE_ROOT (id da pasta raiz do Drive) na Vercel.");
   const cfg = await obterConfig(conta);
-  if (cfg.pastas.empresa && cfg.pastas.cortes && cfg.pastas.noticias && cfg.pastas.react && cfg.pastas.processados) return cfg.pastas;
+  if (cfg.pastas.empresa && cfg.pastas.cortes && cfg.pastas.noticias && cfg.pastas.react && cfg.pastas.combinar && cfg.pastas.processados) return cfg.pastas;
   const empresa = await garantirPasta(raiz, nomeEmpresa);
   const pastas = {
     empresa,
     cortes: await garantirPasta(empresa, FLUXOS.cortes),
     noticias: await garantirPasta(empresa, FLUXOS.noticias),
     react: await garantirPasta(empresa, FLUXOS.react),
+    combinar: await garantirPasta(empresa, FLUXOS.combinar),
     processados: await garantirPasta(empresa, "_Processados"),
   };
   await salvarConfig(conta, { pastas });
@@ -99,7 +101,9 @@ export async function sincronizarDrive(conta: string) {
   const p = cfg.pastas;
   if (!p.cortes || !p.noticias || !p.react || !p.processados) return { criados: 0, aviso: "pastas ainda não criadas" };
   let criados = 0;
+  const ativo = async (t: Fluxo) => (await fluxoResolvido(conta, t))?.ativo !== false;
   for (const fluxo of ["cortes", "noticias"] as const) {
+    if (!(await ativo(fluxo))) continue;
     const arqs = (await listarPasta(p[fluxo])).filter((a) => VIDEO.test(a.mimeType));
     const vistos = await jaVisto(arqs.map((a) => a.id));
     for (const a of arqs.filter((x) => !vistos.has(x.id))) {
@@ -109,7 +113,46 @@ export async function sincronizarDrive(conta: string) {
       criados++;
     }
   }
+  // Combinar: "Início/Meio/Fim Tema 18.12 18h"; o grupo vira job quando os arquivos estão parados há 5 min
+  if (p.combinar && (await ativo("combinar"))) {
+    const arqsC = (await listarPasta(p.combinar)).filter((a) => VIDEO.test(a.mimeType));
+    const vistosC = await jaVisto(arqsC.map((a) => a.id));
+    const gruposC = new Map<string, { n: ReturnType<typeof lerNome>; arqs: { a: (typeof arqsC)[0]; papel: Fonte["papel"] }[] }>();
+    for (const a of arqsC.filter((x) => !vistosC.has(x.id))) {
+      const n = lerNome(a.name);
+      if (!["inicio", "meio", "fim"].includes(n.papel)) continue;
+      const g = gruposC.get(n.chave) ?? { n, arqs: [] };
+      g.arqs.push({ a, papel: n.papel });
+      gruposC.set(n.chave, g);
+    }
+    for (const g of gruposC.values()) {
+      const temInicio = g.arqs.some((x) => x.papel === "inicio");
+      const temFim = g.arqs.some((x) => x.papel === "fim");
+      const parado = g.arqs.every((x) => !x.a.createdTime || Date.now() - new Date(x.a.createdTime).getTime() > 5 * 60_000);
+      if (!temInicio || !temFim || !parado) continue;
+      // monta as combinações Início (+ Meio) + Fim, variando primeiro o que tem mais opções
+      const fonte = (x: (typeof g.arqs)[0]): Fonte => ({ drive_id: x.a.id, nome: x.a.name, papel: x.papel, mime: x.a.mimeType });
+      const ins = g.arqs.filter((x) => x.papel === "inicio"), meios = g.arqs.filter((x) => x.papel === "meio"), fins = g.arqs.filter((x) => x.papel === "fim");
+      const combos: Fonte[][] = [];
+      for (const a of ins) for (const m of meios.length ? meios : [null]) for (const z of fins) combos.push([fonte(a), ...(m ? [fonte(m)] : []), fonte(z)]);
+      const fl = await fluxoResolvido(conta, "combinar");
+      const qtd = Math.max(1, Math.min(12, Number((fl?.acao as { quantidade?: number })?.quantidade) || 4));
+      const escolhidos = combos.sort(() => Math.random() - 0.5).slice(0, qtd);
+      const passo = Math.max(1, cfg.intervalo_dias) * 86400_000;
+      for (const [i, c] of escolhidos.entries()) {
+        const quando = g.n.agendado ? new Date(g.n.agendado.getTime() + i * passo) : null;
+        await criarJob(conta, "combinar", `${g.n.titulo} (${i + 1})`, quando, c);
+      }
+      for (const x of g.arqs) await moverArquivo(x.a.id, p.combinar, p.processados).catch(() => {});
+      criados++;
+    }
+  }
+
   // React: precisa do par "Viral ..." + "react ..." com o mesmo título e horário
+  if (!(await ativo("react"))) {
+    await salvarConfig(conta, { scan_em: true });
+    return { criados };
+  }
   const arqs = (await listarPasta(p.react)).filter((a) => VIDEO.test(a.mimeType));
   const vistos = await jaVisto(arqs.map((a) => a.id));
   const grupos = new Map<string, { viral?: (typeof arqs)[0]; reacao?: (typeof arqs)[0]; n: ReturnType<typeof lerNome> }>();
@@ -215,6 +258,20 @@ export async function aprovar(id: string, d: { agendado_para: string; legenda: s
   await atualizarJob(id, { status: "agendado", agendado_para: d.agendado_para, legenda: d.legenda, ...(d.titulo ? { titulo: d.titulo } : {}), erro: null });
 }
 
+/** Depois que o PC entrega: aprovação automática (nota ≥ mínimo) ou espera de aprovação manual. */
+export async function aposEntrega(id: string) {
+  const j = await obterJob(id);
+  if (!j || j.status !== "aguardando") return;
+  const fl = await fluxoResolvido(j.account_slug, j.fluxo).catch(() => null);
+  if (!fl) return;
+  if (fl.aprovacao.modo === "automatica" && (j.nota_ia ?? 0) >= fl.aprovacao.notaMin) {
+    const quando = fl.publicar?.quando === "imediato" || !j.agendado_para ? new Date().toISOString() : j.agendado_para;
+    await atualizarJob(id, { status: "agendado", agendado_para: quando, avisado: true });
+    return;
+  }
+  if (!fl.aprovacao.avisarWhats) await atualizarJob(id, { avisado: true });
+}
+
 /* ---------- publicação (Vizard) ---------- */
 
 export async function publicarVencidos() {
@@ -224,12 +281,18 @@ export async function publicarVencidos() {
     RETURNING *`));
   for (const j of jobs) {
     const cfg = await obterConfig(j.account_slug);
+    const fl = await fluxoResolvido(j.account_slug, j.fluxo).catch(() => null);
+    const contas = fl?.publicar?.contas?.length ? fl.publicar.contas : cfg.contas_vizard;
     const res: Job["vizard"] = { ...(j.vizard ?? {}) };
-    if (!cfg.contas_vizard.length) {
+    if (fl && !fl.publicar) {
+      await atualizarJob(j.id, { status: "aprovado_sem_publicar", erro: null });
+      continue;
+    }
+    if (!contas.length) {
       await atualizarJob(j.id, { status: "erro", erro: "Nenhuma conta da Vizard escolhida para essa empresa (Estúdio → Configurar)." });
       continue;
     }
-    for (const conta of cfg.contas_vizard) {
+    for (const conta of contas) {
       if (res[conta]?.status === "publicado") continue;
       try {
         await publicarVizard({ videoUrl: j.saida_url!, socialAccountId: conta, post: j.legenda ?? "", title: j.titulo.slice(0, 95) });

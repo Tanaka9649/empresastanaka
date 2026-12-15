@@ -60,3 +60,30 @@ export function safeEqual(a: string, b: string): boolean {
   for (let i = 0; i < len; i++) diff |= (ea[i] ?? 0) ^ (eb[i] ?? 0);
   return diff === 0;
 }
+
+/* ---------- Sessão da equipe (Estúdio de vídeo) ---------- */
+
+export const TEAM_COOKIE = "farol_equipe";
+export type Papel = "ver" | "editar" | "aprovar";
+export type TeamSession = { id: string; nome: string; papel: Papel };
+
+export async function createTeamSessionToken(t: TeamSession) {
+  return new SignJWT({ sub: t.id, role: "equipe", nome: t.nome, papel: t.papel })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime(`${SESSION_DAYS}d`)
+    .sign(secret());
+}
+
+export async function verifyTeamSessionToken(token: string | undefined): Promise<TeamSession | null> {
+  if (!token) return null;
+  try {
+    const { payload } = await jwtVerify(token, secret(), { algorithms: ["HS256"] });
+    if (payload.role !== "equipe" || typeof payload.sub !== "string") return null;
+    const papel = payload.papel as Papel;
+    if (!["ver", "editar", "aprovar"].includes(papel)) return null;
+    return { id: payload.sub, nome: String(payload.nome ?? ""), papel };
+  } catch {
+    return null;
+  }
+}

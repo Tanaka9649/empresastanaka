@@ -2,7 +2,8 @@ import { NextResponse, after } from "next/server";
 import { workerAutorizado } from "@/lib/esteira/auth";
 import { tokenDrive } from "@/lib/esteira/drive";
 import { escolherCortes, planejar, revisar } from "@/lib/esteira/ia";
-import { atualizarJob, dividirCortes, obterConfig, obterJob, publicarVencidos, reivindicar, sincronizarTudo } from "@/lib/esteira";
+import { aposEntrega, atualizarJob, dividirCortes, obterConfig, obterJob, publicarVencidos, reivindicar, sincronizarTudo } from "@/lib/esteira";
+import { fluxoResolvido } from "@/lib/esteira/fluxos";
 import { contaAtiva } from "@/lib/postagens";
 
 export const runtime = "nodejs";
@@ -28,8 +29,23 @@ export async function POST(req: Request, ctx: { params: Promise<{ acao: string }
       });
       const job = await reivindicar();
       if (!job) return NextResponse.json({ ok: true, job: null });
-      const [cfg, conta, drive] = await Promise.all([obterConfig(job.account_slug), contaAtiva(job.account_slug), tokenDrive()]);
-      return NextResponse.json({ ok: true, job, estilo: cfg.estilo, empresa: conta?.nome ?? job.account_slug, driveToken: drive.token });
+      const [cfg, conta, drive, fl] = await Promise.all([obterConfig(job.account_slug), contaAtiva(job.account_slug), tokenDrive(), fluxoResolvido(job.account_slug, job.fluxo)]);
+      // estilo do bloco "Estilo de vídeo" do fluxo; logo vem da configuração geral se o bloco não tiver
+      const b = fl?.estilo;
+      const a = (fl?.acao ?? {}) as Record<string, unknown>;
+      const estilo = {
+        ...cfg.estilo,
+        ...(b ? {
+          cor: b.destaque, corTexto: b.cor, fonte: b.fonte, peso: b.peso, contorno: b.contorno, corContorno: b.corContorno,
+          fundoTexto: b.fundoTexto, opacidadeFundo: b.opacidadeFundo, tamanho: b.tamanho, posX: b.posX, posY: b.posY,
+          animacao: b.animacao, maiusculas: b.maiusculas, italico: b.italico, legendas: b.legendas, headline: b.headline,
+          cta: b.cta, barraProgresso: b.barraProgresso, zoom: b.zoom, logoUrl: b.logoUrl ?? cfg.estilo.logoUrl,
+        } : {}),
+        enquadramento: a.enquadramento ?? "preencher", videoPosX: a.posX ?? 50, videoPosY: a.posY ?? 50,
+        ...(a.layout ? { reactLayout: a.layout } : {}),
+        ...(a.volumeViral != null ? { volumeViral: Number(a.volumeViral) / 100 } : {}),
+      };
+      return NextResponse.json({ ok: true, job, estilo, opts: { acao: fl?.acao ?? null, comprimir: fl?.comprimir ?? null }, empresa: conta?.nome ?? job.account_slug, driveToken: drive.token });
     }
 
     if (acao === "ia") {
@@ -83,6 +99,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ acao: string }
         avisado: campos.status === "aguardando" || campos.status === "erro" ? false : undefined,
         ajuste: campos.status === "aguardando" ? null : undefined,
       });
+      if (campos.status === "aguardando") await aposEntrega(id);
       return NextResponse.json({ ok: true });
     }
 

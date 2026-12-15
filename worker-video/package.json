@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Worker do Farol PIER7: edita os vídeos da esteira no PC (Whisper + Remotion)",
+  "description": "Worker do Farol PIER7: edita os v\u00eddeos da esteira no PC (Whisper + Remotion)",
   "scripts": {
     "start": "node src/worker.mjs",
     "studio": "remotion studio remotion/index.ts"
@@ -16,7 +16,11 @@
     "dotenv": "^16.4.5",
     "react": "19.1.0",
     "react-dom": "19.1.0",
-    "remotion": "4.0.550"
+    "remotion": "4.0.550",
+    "@fontsource/inter": "^5.2.0",
+    "@fontsource/poppins": "^5.2.0",
+    "@fontsource/anton": "^5.2.0",
+    "@fontsource/bebas-neue": "^5.2.0"
   },
   "devDependencies": {
     "@remotion/cli": "4.0.550"

@@ -4,6 +4,8 @@ import { novoTokenWorker, statusWorker } from "@/lib/esteira/auth";
 import { contasVizard } from "@/lib/esteira/vizard";
 import { aprovar, atualizarJob, obterConfig, obterJob, painel, prepararPastas, salvarConfig, sincronizarDrive, type Estilo } from "@/lib/esteira";
 import { contaAtiva } from "@/lib/postagens";
+import { fluxoResolvido } from "@/lib/esteira/fluxos";
+import { sessaoAtual, pode, type PapelSessao } from "@/lib/equipe";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,10 +15,13 @@ const ERR = (e: unknown, status = 400) => NextResponse.json({ ok: false, error: 
 
 /** Painel do Estúdio de vídeo (só o dono). */
 export async function GET(req: Request) {
+  const sess = await sessaoAtual();
+  if (!sess) return NextResponse.json({ ok: false, error: "Não autorizado" }, { status: 401 });
   const conta = new URL(req.url).searchParams.get("conta") ?? "cp";
   const [jobs, cfg, w] = await Promise.all([painel(conta), obterConfig(conta), statusWorker()]);
   return NextResponse.json({
     ok: true,
+    papel: sess.papel,
     jobs,
     config: cfg,
     status: {
@@ -34,6 +39,9 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const conta = String(b.conta ?? "cp");
+  const sess = await sessaoAtual();
+  const precisa: PapelSessao = ["aprovar", "ajuste", "descartar", "tentar_de_novo", "cancelar_agendamento"].includes(String(b.acao)) ? "aprovar" : b.acao === "contas_vizard" ? "ver" : "dono";
+  if (!sess || !pode(sess.papel, precisa)) return NextResponse.json({ ok: false, error: "Você não tem permissão para isso." }, { status: 403 });
   try {
     switch (b.acao) {
       case "preparar_pastas": {
@@ -62,7 +70,9 @@ export async function POST(req: Request) {
         if (!quando || isNaN(Date.parse(quando))) return ERR("Escolha data e hora da postagem.");
         const legenda = String(b.legenda ?? "").trim();
         if (!legenda) return ERR("A legenda está vazia.");
-        await aprovar(id, { agendado_para: new Date(quando).toISOString(), legenda, titulo: b.titulo ? String(b.titulo) : undefined });
+        const fl = await fluxoResolvido(job.account_slug, job.fluxo).catch(() => null);
+        const data = fl?.publicar?.quando === "imediato" ? new Date().toISOString() : new Date(quando).toISOString();
+        await aprovar(id, { agendado_para: data, legenda, titulo: b.titulo ? String(b.titulo) : undefined });
         return NextResponse.json({ ok: true });
       }
       case "ajuste": {

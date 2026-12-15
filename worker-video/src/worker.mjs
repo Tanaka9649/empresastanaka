@@ -170,25 +170,87 @@ async function enviar(arq, nomeDestino, tipo) {
   return r.url;
 }
 
+
+/* -------- edições com ffmpeg (blocos do fluxo) -------- */
+const H264 = ["-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart"];
+
+/** Junta vários vídeos (Início, Meio, Fim) num só, todos em 1080x1920. */
+async function juntar(arqs, saida) {
+  const ent = arqs.flatMap((a) => ["-i", a]);
+  const norm = arqs.map((_, i) => `[${i}:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,fps=30[v${i}];[${i}:a]aresample=48000,aformat=channel_layouts=stereo[a${i}]`).join(";");
+  const cat = arqs.map((_, i) => `[v${i}][a${i}]`).join("") + `concat=n=${arqs.length}:v=1:a=1[v][a]`;
+  await rodar("ffmpeg", ["-y", ...ent, "-filter_complex", `${norm};${cat}`, "-map", "[v]", "-map", "[a]", "-crf", "18", ...H264, saida]);
+  return saida;
+}
+
+/** Tira as pausas longas (> 0,6s sem fala) do trecho [ini, fim]. Devolve o novo arquivo e as palavras com tempos novos. */
+async function tirarPausas(arq, ini, fim, palavras, saida) {
+  const blocos = [];
+  for (const p of palavras) {
+    const a = Math.max(0, p.ini - 0.15), b = p.fim + 0.2;
+    const ult = blocos.at(-1);
+    if (ult && a - ult[1] <= 0.6) ult[1] = Math.max(ult[1], b);
+    else blocos.push([a, b]);
+  }
+  const total = fim - ini;
+  const cortes = blocos.map(([a, b]) => [Math.max(0, a), Math.min(total, b)]).filter(([a, b]) => b - a > 0.1);
+  const ganho = total - cortes.reduce((n, [a, b]) => n + b - a, 0);
+  if (cortes.length < 2 || ganho < 1) return null;
+  const f = cortes.map(([a, b], i) => `[0:v]trim=${(ini + a).toFixed(3)}:${(ini + b).toFixed(3)},setpts=PTS-STARTPTS[v${i}];[0:a]atrim=${(ini + a).toFixed(3)}:${(ini + b).toFixed(3)},asetpts=PTS-STARTPTS[a${i}]`).join(";");
+  const cat = cortes.map((_, i) => `[v${i}][a${i}]`).join("") + `concat=n=${cortes.length}:v=1:a=1[v][a]`;
+  await rodar("ffmpeg", ["-y", "-i", arq, "-filter_complex", `${f};${cat}`, "-map", "[v]", "-map", "[a]", "-crf", "18", ...H264, saida]);
+  // reposiciona as palavras na linha do tempo nova
+  let acum = 0;
+  const novas = [];
+  for (const [a, b] of cortes) {
+    for (const p of palavras) if (p.ini >= a - 0.01 && p.fim <= b + 0.01) novas.push({ t: p.t, ini: +(p.ini - a + acum).toFixed(2), fim: +(p.fim - a + acum).toFixed(2) });
+    acum += b - a;
+  }
+  return { arq: saida, palavras: novas, dur: +acum.toFixed(2), ganho: +ganho.toFixed(1) };
+}
+
+/** Comprime o vídeo final conforme o bloco "Comprimir vídeo". */
+async function comprimir(arq, qualidade) {
+  const crf = { alta: 23, media: 27, leve: 31 }[qualidade] ?? 27;
+  const saida = arq.replace(/\.mp4$/, "-c.mp4");
+  const escala = qualidade === "leve" ? ["-vf", "scale=720:-2"] : [];
+  await rodar("ffmpeg", ["-y", "-i", arq, ...escala, "-crf", String(crf), ...H264, saida]);
+  await fsp.rename(saida, arq);
+}
+
 /* -------- um job -------- */
-async function processar({ job, estilo, empresa, driveToken }) {
+async function processar({ job, estilo, opts, empresa, driveToken }) {
+  const acao = opts?.acao || {};
   log(`▶ ${job.fluxo.toUpperCase()} "${job.titulo}" (${job.id.slice(0, 8)})`);
   const historico = [];
   const anota = (m) => { historico.push(`${new Date().toISOString()} ${m}`); log(m); };
 
-  const principal = job.fontes.find((f) => f.papel === "principal" || f.papel === "reacao");
   const viral = job.fontes.find((f) => f.papel === "viral");
-  const arqPrincipal = await baixarDrive(principal, driveToken);
+  let principal = job.fontes.find((f) => f.papel === "principal" || f.papel === "reacao");
+  let arqPrincipal;
+  if (job.fluxo === "combinar") {
+    const ordem = { inicio: 0, meio: 1, fim: 2 };
+    const partes = [...job.fontes].sort((a, b) => ordem[a.papel] - ordem[b.papel]);
+    const arqs = [];
+    for (const f of partes) arqs.push(await baixarDrive(f, driveToken));
+    arqPrincipal = await juntar(arqs, path.join(TRAB, `${job.id}-junto.mp4`));
+    principal = { drive_id: `combo-${job.id}`, nome: "combo.mp4" };
+    anota(`juntou ${partes.length} trechos`);
+  } else {
+    arqPrincipal = await baixarDrive(principal, driveToken);
+  }
   const arqViral = viral ? await baixarDrive(viral, driveToken) : null;
   const durTotal = await duracao(arqPrincipal);
   const palavrasTodas = await transcrever(arqPrincipal, principal.drive_id);
   anota(`transcrição: ${palavrasTodas.length} palavras`);
 
   // Corte (vídeo longo, ainda sem trecho): só escolhe os trechos e divide
-  if (job.fluxo === "cortes" && !job.corte) {
-    const { r } = await farol("ia", { tarefa: "cortes", empresa, titulo: job.titulo, segmentos: segmentos(palavrasTodas), duracao: durTotal });
+  if (job.fluxo === "cortes" && !job.corte && acao.resultado !== "inteiro") {
+    const max = Number(acao.duracaoMax) || 90;
+    const { r } = await farol("ia", { tarefa: "cortes", empresa, titulo: job.titulo, segmentos: segmentos(palavrasTodas), duracao: durTotal, quantidade: acao.quantidade, duracaoMax: max });
     const cortes = (r.cortes || [])
-      .map((c) => ({ inicio: Math.max(0, +c.inicio), fim: Math.min(durTotal, +c.fim), titulo: String(c.titulo || "") }))
+      .slice(0, Number(acao.quantidade) || 10)
+      .map((c) => ({ inicio: Math.max(0, +c.inicio), fim: Math.min(durTotal, +c.fim, Math.max(0, +c.inicio) + max + 3), titulo: String(c.titulo || "") }))
       .filter((c) => c.fim - c.inicio >= 10);
     if (!cortes.length) throw new Error("A IA não encontrou trechos bons para cortar.");
     await farol("status", { id: job.id, cortes });
@@ -196,10 +258,18 @@ async function processar({ job, estilo, empresa, driveToken }) {
     return;
   }
 
-  const ini = job.corte ? job.corte.inicio : 0;
-  const fim = job.corte ? job.corte.fim : durTotal;
-  const dur = +(fim - ini).toFixed(2);
-  const palavras = recorte(palavrasTodas, ini, fim);
+  let ini = job.corte ? job.corte.inicio : 0;
+  let fim = job.corte ? job.corte.fim : durTotal;
+  let dur = +(fim - ini).toFixed(2);
+  let palavras = recorte(palavrasTodas, ini, fim);
+  // bloco de edição: tirar pausas (não vale para react, que acompanha o viral)
+  if (acao.removerPausas && job.fluxo !== "react" && palavras.length > 3) {
+    const r = await tirarPausas(arqPrincipal, ini, fim, palavras, path.join(TRAB, `${job.id}-sem-pausas.mp4`)).catch((e) => { anota(`não consegui tirar as pausas: ${e.message}`); return null; });
+    if (r) {
+      arqPrincipal = r.arq; palavras = r.palavras; ini = 0; fim = r.dur; dur = r.dur;
+      anota(`pausas removidas: ${r.ganho}s a menos`);
+    }
+  }
   const segs = segmentos(palavras);
   const viralDur = arqViral ? await duracao(arqViral) : null;
 
@@ -212,8 +282,8 @@ async function processar({ job, estilo, empresa, driveToken }) {
     anota(`plano: ${plano.broll?.length || 0} imagens, ${plano.destaques?.length || 0} destaques`);
 
     const broll = [];
-    if (job.fluxo === "noticias") {
-      for (const [i, b] of (plano.broll || []).entries()) {
+    if (job.fluxo === "noticias" && acao.imagens !== false) {
+      for (const [i, b] of (plano.broll || []).slice(0, Number(acao.maxImagens) || 10).entries()) {
         const inicio = Math.max(2.8, +b.inicio);
         const fimB = Math.min(dur - 0.5, Math.max(inicio + 1.5, +b.fim));
         if (fimB <= inicio) continue;
@@ -248,6 +318,7 @@ async function processar({ job, estilo, empresa, driveToken }) {
     const saida = path.join(TRAB, `${job.id}.mp4`);
     const capa = path.join(TRAB, `${job.id}-capa.jpg`);
     await renderizar(props, saida, capa);
+    if (opts?.comprimir) { await comprimir(saida, opts.comprimir.qualidade); anota(`comprimido (${opts.comprimir.qualidade})`); }
     const durFinal = await duracao(saida);
 
     const checagens = {

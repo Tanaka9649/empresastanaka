@@ -1,7 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { CLIENT_COOKIE, SESSION_COOKIE, safeEqual, verifyClientSessionToken, verifySessionToken } from "@/lib/auth";
+import { CLIENT_COOKIE, SESSION_COOKIE, TEAM_COOKIE, safeEqual, verifyClientSessionToken, verifySessionToken, verifyTeamSessionToken } from "@/lib/auth";
 
 const PUBLIC_PATHS = ["/login", "/api/auth/login", "/privacidade", "/termos", "/api/tiktok/callback"];
+
+/** Área da equipe: só o Estúdio de vídeo e as APIs dele (permissões conferidas em cada rota) */
+const isTeamArea = (p: string) => p === "/estudio" || p.startsWith("/estudio/") || p === "/api/esteira" || p === "/api/esteira/fluxos" || p === "/api/auth/logout";
 
 /** Área permitida para o login de cliente: só o CRM de leads dele */
 const isClientArea = (p: string) => p === "/portal" || p.startsWith("/portal/") || p.startsWith("/api/pacientes/");
@@ -34,6 +37,14 @@ export async function middleware(req: NextRequest) {
   // Daqui para baixo: quem não é o dono. Server actions (header next-action) são só do dono.
   if (req.headers.has("next-action")) {
     return NextResponse.json({ ok: false, error: "Não autorizado" }, { status: 401 });
+  }
+
+  const team = await verifyTeamSessionToken(req.cookies.get(TEAM_COOKIE)?.value);
+  if (team) {
+    if (isTeamArea(pathname)) return NextResponse.next();
+    if (pathname === "/api/auth/login") return NextResponse.next();
+    if (pathname.startsWith("/api/")) return NextResponse.json({ ok: false, error: "Não autorizado" }, { status: 401 });
+    return NextResponse.redirect(new URL("/estudio", req.url));
   }
 
   const client = await verifyClientSessionToken(req.cookies.get(CLIENT_COOKIE)?.value);

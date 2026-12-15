@@ -1,4 +1,6 @@
 "use client";
+import { EditorFluxos } from "./editor-fluxo";
+import { EquipeEstudio } from "./equipe";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -63,6 +65,7 @@ export function EstudioBoard({ jobInicial }: { jobInicial?: string }) {
   const conta = "cp";
   const [jobs, setJobs] = useState<Job[]>([]);
   const [cfg, setCfg] = useState<Config | null>(null);
+  const [papel, setPapel] = useState<string>("dono");
   const [st, setSt] = useState<Status | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [aviso, setAviso] = useState<{ tipo: "ok" | "erro"; msg: string } | null>(null);
@@ -79,6 +82,7 @@ export function EstudioBoard({ jobInicial }: { jobInicial?: string }) {
     if (j.ok) {
       setJobs(j.jobs);
       setCfg(j.config);
+      if (j.papel) setPapel(j.papel);
       setSt(j.status);
     }
     setCarregando(false);
@@ -155,7 +159,7 @@ export function EstudioBoard({ jobInicial }: { jobInicial?: string }) {
         )}
       </div>
 
-      {mostrarConfig && cfg && st && (
+      {papel === "dono" && mostrarConfig && cfg && st && (
         <Configuracao
           cfg={cfg} st={st} token={token} contasVz={contasVz} ocupado={ocupado}
           onPastas={() => acao("preparar_pastas", {}, "Pastas criadas no Drive.")}
@@ -165,21 +169,9 @@ export function EstudioBoard({ jobInicial }: { jobInicial?: string }) {
         />
       )}
 
-      {/* Canvas de nós (um por vez, com abas) */}
-      <div>
-        <div className="mb-3 flex flex-wrap gap-2">
-          {FLUXOS.map((f) => (
-            <button key={f.id} type="button" onClick={() => setAba(f.id)}
-              className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition ${aba === f.id ? "border-foreground/40 bg-foreground text-background" : "text-muted-foreground hover:text-foreground"}`}>
-              <f.icon className="h-3.5 w-3.5" /> {f.nome}
-            </button>
-          ))}
-        </div>
-        {FLUXOS.filter((f) => f.id === aba).map((f) => (
-          <FluxoCanvas key={f.id} fluxo={f} cont={contagem[f.id]} estilo={cfg?.estilo ?? null} contasVz={cfg?.contas_vizard.length ?? 0}
-            onAbrirEstilo={() => setConfig(true)} pastaUrl={cfg?.pastas[f.id] ? `https://drive.google.com/drive/folders/${cfg.pastas[f.id]}` : null} />
-        ))}
-      </div>
+      {/* Fluxos editáveis */}
+      <EditorFluxos />
+      {papel === "dono" && <EquipeEstudio />}
 
       {/* Aprovação */}
       <Card id="aprovacao">

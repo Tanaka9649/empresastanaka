@@ -2,13 +2,35 @@ import React from "react";
 import { AbsoluteFill, Img, OffthreadVideo, Sequence, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import "@fontsource/montserrat/latin-700.css";
 import "@fontsource/montserrat/latin-900.css";
+import "@fontsource/montserrat/latin-400.css";
+import "@fontsource/montserrat/latin-600.css";
+import "@fontsource/inter/latin-400.css";
+import "@fontsource/inter/latin-700.css";
+import "@fontsource/inter/latin-900.css";
+import "@fontsource/poppins/latin-400.css";
+import "@fontsource/poppins/latin-700.css";
+import "@fontsource/poppins/latin-900.css";
+import "@fontsource/anton/latin-400.css";
+import "@fontsource/bebas-neue/latin-400.css";
 
 const fontFamily = "Montserrat, Arial, sans-serif";
+const familia = (e: Estilo) => `${e.fonte || "Montserrat"}, Montserrat, Arial, sans-serif`;
+const hexA = (hex: string, a: number) => {
+  const h = hex.replace("#", "");
+  const n = parseInt(h.length === 3 ? h.split("").map((c) => c + c).join("") : h.slice(0, 6), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+};
 
 export type Palavra = { t: string; ini: number; fim: number };
 export type Estilo = {
   cor: string; corTexto: string; fundo: string; logoUrl: string | null;
   legendaPos: "baixo" | "meio"; cta: string; barraProgresso: boolean; zoom: boolean; reactLayout: "empilhado" | "pip";
+  // configuráveis pelo bloco "Estilo de vídeo" (opcionais: sem eles, vale o visual padrão)
+  fonte?: string; peso?: number; contorno?: number; corContorno?: string; fundoTexto?: string; opacidadeFundo?: number;
+  tamanho?: number; posX?: number; posY?: number; animacao?: "palavra" | "pop" | "nenhuma"; maiusculas?: boolean; italico?: boolean;
+  legendas?: boolean; headline?: boolean;
+  // do bloco de edição
+  enquadramento?: "preencher" | "caber"; videoPosX?: number; videoPosY?: number; volumeViral?: number;
 };
 export type Props = {
   modo: "principal" | "react";
@@ -51,17 +73,26 @@ const Legenda: React.FC<{ palavras: Palavra[]; estilo: Estilo; topo: string }> =
   const t = frame / FPS;
   const bs = React.useMemo(() => blocos(palavras), [palavras]);
   const bloco = bs.find((b) => t >= b[0].ini - 0.05 && t <= b[b.length - 1].fim + 0.25);
-  if (!bloco) return null;
-  const entrada = spring({ frame: frame - s(bloco[0].ini), fps: FPS, config: { damping: 14, mass: 0.6 } });
+  if (!bloco || estilo.legendas === false) return null;
+  const anim = estilo.animacao ?? "palavra";
+  const entrada = anim === "nenhuma" ? 1 : spring({ frame: frame - s(bloco[0].ini), fps: FPS, config: { damping: anim === "pop" ? 9 : 14, mass: 0.6 } });
+  const escalaIni = anim === "pop" ? 0.6 : 0.85;
+  const tam = Math.round(82 * ((estilo.tamanho ?? 60) / 60));
+  const contorno = estilo.contorno ?? 3;
+  const opFundo = (estilo.opacidadeFundo ?? 0) / 100;
+  const centroX = estilo.posX ?? 50;
   return (
-    <div style={{ position: "absolute", left: 60, right: 60, top: topo, display: "flex", justifyContent: "center", flexWrap: "wrap", gap: 18, transform: `scale(${0.85 + 0.15 * entrada})` }}>
+    <div style={{ position: "absolute", left: `${centroX - 44}%`, width: "88%", top: topo, display: "flex", justifyContent: "center", flexWrap: "wrap", gap: 18,
+      transform: `scale(${escalaIni + (1 - escalaIni) * entrada})`,
+      background: opFundo > 0 ? hexA(estilo.fundoTexto ?? "#000000", opFundo) : undefined, padding: opFundo > 0 ? "14px 24px" : 0, borderRadius: 18 }}>
       {bloco.map((p, i) => {
-        const ativa = t >= p.ini && t <= p.fim + 0.05;
+        const ativa = anim !== "nenhuma" && t >= p.ini && t <= p.fim + 0.05;
         return (
           <span key={i} style={{
-            fontFamily, fontWeight: 900, fontSize: 82, lineHeight: 1.05, textTransform: "uppercase",
+            fontFamily: familia(estilo), fontWeight: estilo.peso ?? 900, fontStyle: estilo.italico ? "italic" : "normal",
+            fontSize: tam, lineHeight: 1.05, textTransform: estilo.maiusculas === false ? "none" : "uppercase",
             color: ativa ? estilo.cor : estilo.corTexto,
-            WebkitTextStroke: "3px rgba(0,0,0,0.85)", paintOrder: "stroke",
+            WebkitTextStroke: contorno ? `${contorno}px ${estilo.corContorno ?? "rgba(0,0,0,0.85)"}` : undefined, paintOrder: "stroke",
             textShadow: "0 6px 18px rgba(0,0,0,0.65)",
           }}>{p.t.replace(/[.,;:]$/, "")}</span>
         );
@@ -70,7 +101,7 @@ const Legenda: React.FC<{ palavras: Palavra[]; estilo: Estilo; topo: string }> =
   );
 };
 
-const Fonte: React.FC<{ src: string; inicio: number; duracao: number; destaques: Props["destaques"]; zoom: boolean; volume?: number }> = ({ src, inicio, destaques, zoom, volume = 1 }) => {
+const Fonte: React.FC<{ src: string; inicio: number; duracao: number; destaques: Props["destaques"]; zoom: boolean; volume?: number; estilo?: Estilo }> = ({ src, inicio, destaques, zoom, volume = 1, estilo }) => {
   const frame = useCurrentFrame();
   const t = frame / FPS;
   let escala = 1;
@@ -81,9 +112,21 @@ const Fonte: React.FC<{ src: string; inicio: number; duracao: number; destaques:
       }
     }
   }
+  if (estilo?.enquadramento === "caber") {
+    return (
+      <AbsoluteFill style={{ background: "#000" }}>
+        <AbsoluteFill style={{ filter: "blur(40px) brightness(0.55)", transform: "scale(1.2)" }}>
+          <OffthreadVideo src={src} startFrom={s(inicio)} volume={0} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+        </AbsoluteFill>
+        <AbsoluteFill style={{ transform: `scale(${escala})` }}>
+          <OffthreadVideo src={src} startFrom={s(inicio)} volume={volume} style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+        </AbsoluteFill>
+      </AbsoluteFill>
+    );
+  }
   return (
     <AbsoluteFill style={{ transform: `scale(${escala})` }}>
-      <OffthreadVideo src={src} startFrom={s(inicio)} volume={volume} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+      <OffthreadVideo src={src} startFrom={s(inicio)} volume={volume} style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: `${estilo?.videoPosX ?? 50}% ${estilo?.videoPosY ?? 50}%` }} />
     </AbsoluteFill>
   );
 };
@@ -117,7 +160,7 @@ export const VideoEsteira: React.FC<Props> = (p) => {
   const ctaIni = durationInFrames - s(2.8);
   const react = p.modo === "react" && p.viral;
   const fimReact = react ? s(p.soFalaDe ?? p.duracao) : 0;
-  const topoLegenda = react && frame < fimReact ? (estilo.reactLayout === "empilhado" ? "47%" : "62%") : estilo.legendaPos === "meio" ? "45%" : "64%";
+  const topoLegenda = react && frame < fimReact ? (estilo.reactLayout === "empilhado" ? "47%" : "62%") : estilo.posY != null ? `${Math.max(5, estilo.posY - 6)}%` : estilo.legendaPos === "meio" ? "45%" : "64%";
 
   return (
     <AbsoluteFill style={{ background: estilo.fundo }}>
@@ -127,7 +170,7 @@ export const VideoEsteira: React.FC<Props> = (p) => {
             {estilo.reactLayout === "empilhado" ? (
               <AbsoluteFill>
                 <div style={{ position: "absolute", top: 0, left: 0, width: 1080, height: 960, overflow: "hidden" }}>
-                  <OffthreadVideo src={p.viral!} volume={0.55} style={{ width: "100%", height: "100%", objectFit: "cover" }} endAt={s(p.viralDur ?? p.duracao)} />
+                  <OffthreadVideo src={p.viral!} volume={estilo.volumeViral ?? 0.55} style={{ width: "100%", height: "100%", objectFit: "cover" }} endAt={s(p.viralDur ?? p.duracao)} />
                 </div>
                 <div style={{ position: "absolute", top: 960, left: 0, width: 1080, height: 960, overflow: "hidden", borderTop: `8px solid ${estilo.cor}` }}>
                   <Fonte src={p.fonte} inicio={p.inicio} duracao={p.duracao} destaques={[]} zoom={false} />
@@ -135,7 +178,7 @@ export const VideoEsteira: React.FC<Props> = (p) => {
               </AbsoluteFill>
             ) : (
               <AbsoluteFill>
-                <OffthreadVideo src={p.viral!} volume={0.55} style={{ width: "100%", height: "100%", objectFit: "cover" }} endAt={s(p.viralDur ?? p.duracao)} />
+                <OffthreadVideo src={p.viral!} volume={estilo.volumeViral ?? 0.55} style={{ width: "100%", height: "100%", objectFit: "cover" }} endAt={s(p.viralDur ?? p.duracao)} />
                 <div style={{ position: "absolute", right: 40, bottom: 300, width: 400, height: 560, borderRadius: 32, overflow: "hidden", border: `6px solid ${estilo.cor}` }}>
                   <Fonte src={p.fonte} inicio={p.inicio} duracao={p.duracao} destaques={[]} zoom={false} />
                 </div>
@@ -144,12 +187,12 @@ export const VideoEsteira: React.FC<Props> = (p) => {
           </Sequence>
           {fimReact < durationInFrames && (
             <Sequence from={fimReact}>
-              <Fonte src={p.fonte} inicio={p.inicio + (p.soFalaDe ?? 0)} duracao={p.duracao} destaques={p.destaques.map((d) => ({ inicio: d.inicio - (p.soFalaDe ?? 0), fim: d.fim - (p.soFalaDe ?? 0) }))} zoom={estilo.zoom} />
+              <Fonte src={p.fonte} inicio={p.inicio + (p.soFalaDe ?? 0)} duracao={p.duracao} destaques={p.destaques.map((d) => ({ inicio: d.inicio - (p.soFalaDe ?? 0), fim: d.fim - (p.soFalaDe ?? 0) }))} zoom={estilo.zoom} estilo={estilo} />
             </Sequence>
           )}
         </>
       ) : (
-        <Fonte src={p.fonte} inicio={p.inicio} duracao={p.duracao} destaques={p.destaques} zoom={estilo.zoom} />
+        <Fonte src={p.fonte} inicio={p.inicio} duracao={p.duracao} destaques={p.destaques} zoom={estilo.zoom} estilo={estilo} />
       )}
 
       {!p.capa && p.broll.map((b, i) => (
@@ -160,7 +203,7 @@ export const VideoEsteira: React.FC<Props> = (p) => {
 
       <AbsoluteFill style={{ background: "linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 55%, rgba(0,0,0,0.55) 100%)" }} />
 
-      {(p.capa || frame < ganchoFim) && (
+      {(p.capa || (estilo.headline !== false && frame < ganchoFim)) && (
         <div style={{ position: "absolute", top: p.capa ? 300 : 150, left: 70, right: 70, textAlign: "center",
           opacity: p.capa ? 1 : interpolate(frame, [0, 6, ganchoFim - 8, ganchoFim], [0, 1, 1, 0]) }}>
           <span style={{ fontFamily, fontWeight: 900, fontSize: p.capa ? 120 : 76, lineHeight: 1.05, color: "#000", background: estilo.cor,
