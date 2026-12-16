@@ -91,7 +91,7 @@ function Num({ t, v, on, min, max, step = 1 }: { t: string; v: unknown; on: (n: 
 }
 function Secao({ t }: { t: string }) { return <div className="border-t border-[#2a2a30] pt-3 text-[11px] font-semibold uppercase tracking-wide text-[#9a9aa3]">{t}</div>; }
 function Opcoes({ t, v, on, ops }: { t: string; v: unknown; on: (s: string) => void; ops: [string, string][] }) {
-  return <Campo t={t}><div className="flex flex-wrap gap-1">{ops.map(([a, b]) => <button key={a} type="button" onClick={() => on(a)} className={`h-7 rounded-md border px-2 text-[11px] ${String(v) === a ? "border-[#39ff14] bg-[#39ff14] text-black" : "border-[#2a2a30] text-white hover:border-[#55555c]"}`}>{b}</button>)}</div></Campo>;
+  return <Campo t={t}><div className="flex flex-wrap gap-1">{ops.map(([a, b]) => <button key={a} type="button" onClick={() => on(a)} className={`h-7 rounded-md border px-2 text-[11px] ${String(v) === a ? "border-[#39ff14]/50 bg-[#39ff14]/10 text-[#39ff14]" : "border-[#2a2a30] text-white hover:border-[#55555c]"}`}>{b}</button>)}</div></Campo>;
 }
 function Sel({ t, v, on, ops }: { t: string; v: unknown; on: (s: string) => void; ops: [string, string][] }) {
   return <Campo t={t}><select className={inp} value={String(v)} onChange={(e) => on(e.target.value)}>{ops.map(([a, b]) => <option key={a} value={a}>{b}</option>)}</select></Campo>;

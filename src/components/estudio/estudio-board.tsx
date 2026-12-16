@@ -4,7 +4,7 @@ import { EquipeEstudio } from "./equipe";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  AlertTriangle, Bot, Clapperboard, CalendarClock, CheckCircle2, Cpu, Download, FolderOpen, KeyRound, Loader2, Palette,
+  AlertTriangle, Bot, Clapperboard, CalendarClock, Check, CheckCircle2, Cpu, Download, FolderOpen, KeyRound, Loader2, Palette,
   RefreshCw, RotateCcw, Scissors, Send, Settings2, ThumbsUp, Trash2, Wand2, X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -273,8 +273,8 @@ function Aprovar({ job, ocupado, acao, destacado, contasVz, padrao }: { job: Job
                   const on = escolhidas.includes(c.id);
                   return (
                     <button key={c.id} type="button" onClick={() => alternar(c.id)}
-                      className={`h-7 rounded-md border px-2.5 text-xs ${on ? "border-[#39ff14] bg-[#39ff14] font-semibold text-black" : "border-border text-muted-foreground hover:text-foreground"}`}>
-                      {c.platform} · {c.page || c.username || c.id}
+                      className={`inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs transition-colors ${on ? "border-[#39ff14]/50 bg-[#39ff14]/10 text-[#39ff14]" : "border-border text-muted-foreground hover:text-foreground"}`}>
+                      {on && <Check className="h-3 w-3" />}{c.platform} · {c.page || c.username || c.id}
                     </button>
                   );
                 })}

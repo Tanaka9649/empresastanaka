@@ -31,7 +31,7 @@ export default async function ConexoesPage({ searchParams }: { searchParams: Pro
         {[{ slug: "", nome: "Todas as empresas" }, ...empresas].map((e) => (
           <Link key={e.slug || "todas"} href={e.slug ? `/conexoes?empresa=${e.slug}` : "/conexoes"}
             className={cn("h-8 rounded-full border px-3 text-[13px] leading-8 transition-colors",
-              (empresa ?? "") === e.slug ? "border-brand bg-brand font-semibold text-brand-foreground" : "border-border text-muted-foreground hover:text-foreground")}>
+              (empresa ?? "") === e.slug ? "border-[#39ff14]/50 bg-[#39ff14]/10 text-[#39ff14]" : "border-border text-muted-foreground hover:text-foreground")}>
             {e.nome}
           </Link>
         ))}
