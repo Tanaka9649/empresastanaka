@@ -2,14 +2,15 @@ import { NextResponse } from "next/server";
 import { emailServiceAccount, erroServiceAccount } from "@/lib/esteira/drive";
 import { novoTokenWorker, statusWorker } from "@/lib/esteira/auth";
 import { contasVizard } from "@/lib/esteira/vizard";
-import { aprovar, atualizarJob, contasPadrao, excluirJob, obterConfig, obterJob, painel, prepararPastas, salvarConfig, sincronizarDrive, type Estilo } from "@/lib/esteira";
+import { aprovar, atualizarJob, contasPadrao, excluirJob, salvarCapa, obterConfig, obterJob, painel, prepararPastas, salvarConfig, sincronizarDrive, type Estilo } from "@/lib/esteira";
 import { contaAtiva } from "@/lib/postagens";
+import { opcoesCapa } from "@/lib/esteira/ia";
 import { fluxoResolvido } from "@/lib/esteira/fluxos";
 import { sessaoAtual, pode, type PapelSessao } from "@/lib/equipe";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 const ERR = (e: unknown, status = 400) => NextResponse.json({ ok: false, error: e instanceof Error ? e.message : String(e) }, { status });
 
@@ -41,7 +42,7 @@ export async function POST(req: Request) {
   const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const conta = String(b.conta ?? "cp");
   const sess = await sessaoAtual();
-  const precisa: PapelSessao = ["aprovar", "ajuste", "descartar", "excluir", "tentar_de_novo", "cancelar_agendamento"].includes(String(b.acao)) ? "aprovar" : b.acao === "contas_vizard" ? "ver" : "dono";
+  const precisa: PapelSessao = ["aprovar", "ajuste", "descartar", "excluir", "tentar_de_novo", "cancelar_agendamento"].includes(String(b.acao)) ? "aprovar" : b.acao === "contas_vizard" ? "ver" : ["capa_opcoes", "capa_salvar"].includes(String(b.acao)) ? "editar" : "dono";
   if (!sess || !pode(sess.papel, precisa)) return NextResponse.json({ ok: false, error: "Você não tem permissão para isso." }, { status: 403 });
   try {
     switch (b.acao) {
@@ -54,6 +55,25 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: true, token: await novoTokenWorker() });
       case "sincronizar":
         return NextResponse.json({ ok: true, ...(await sincronizarDrive(conta)) });
+      case "capa_opcoes": {
+        const job = await obterJob(String(b.id ?? ""));
+        if (!job) return ERR("Vídeo não encontrado.");
+        const pl = (job.plano ?? {}) as { titulo_capa?: string; destaques?: { inicio: number; fim: number }[] };
+        const c = await contaAtiva(job.account_slug);
+        const opcoes = await opcoesCapa({
+          empresa: c?.nome ?? job.account_slug, titulo: job.titulo, legenda: job.legenda ?? "",
+          duracao: Math.max(1, Number(b.duracao) || 30), destaques: Array.isArray(pl.destaques) ? pl.destaques : [],
+          atual: pl.titulo_capa, pedido: b.pedido ? String(b.pedido).slice(0, 500) : undefined,
+        });
+        if (!opcoes.length) return ERR("A IA não devolveu opções. Tente de novo.");
+        return NextResponse.json({ ok: true, opcoes });
+      }
+      case "capa_salvar": {
+        const url = String(b.url ?? "");
+        if (!/^https:\/\/[a-z0-9.-]+\.public\.blob\.vercel-storage\.com\//i.test(url)) return ERR("Endereço de imagem inválido.");
+        await salvarCapa(String(b.id ?? ""), url, b.layout ?? null);
+        return NextResponse.json({ ok: true });
+      }
       case "contas_vizard":
         return NextResponse.json({ ok: true, contas: await contasVizard() });
       case "config":

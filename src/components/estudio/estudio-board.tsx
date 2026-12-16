@@ -1,5 +1,6 @@
 "use client";
 import { EditorFluxos } from "./editor-fluxo";
+import { CapaControles, type CapaLayout } from "./capa-editor";
 import { EquipeEstudio } from "./equipe";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -14,7 +15,7 @@ type Fonte = { drive_id: string; nome: string; papel: string };
 type Job = {
   id: string; account_slug: string; fluxo: "cortes" | "noticias" | "react"; titulo: string; agendado_para: string | null; status: string;
   fontes: Fonte[]; parent_id: string | null; corte: { inicio: number; fim: number } | null; saida_url: string | null; capa_url: string | null;
-  legenda: string | null; contas?: string[] | null; revisao: { nota?: number; problemas?: string[]; resumo?: string; atencao?: boolean } | null; nota_ia: number | null;
+  legenda: string | null; contas?: string[] | null; plano?: unknown; revisao: { nota?: number; problemas?: string[]; resumo?: string; atencao?: boolean } | null; nota_ia: number | null;
   ajuste: string | null; vizard: Record<string, { status: string; erro?: string }>; erro: string | null; log: string | null; created_at: string; updated_at: string;
 };
 type Estilo = { cor: string; corTexto: string; fundo: string; logoUrl: string | null; legendaPos: "baixo" | "meio"; cta: string; barraProgresso: boolean; zoom: boolean; reactLayout: "empilhado" | "pip" };
@@ -188,7 +189,7 @@ export function EstudioBoard({ jobInicial }: { jobInicial?: string }) {
         <CardHeader><CardTitle className="flex items-center gap-2 text-base"><ThumbsUp className="h-4 w-4" /> Aguardando sua aprovação ({pendentes.length})</CardTitle></CardHeader>
         <CardContent className="space-y-4">
           {!pendentes.length && <p className="text-sm text-muted-foreground">Nenhum vídeo esperando. Assim que o PC terminar uma edição, ele aparece aqui e você recebe no WhatsApp.</p>}
-          {pendentes.map((j) => <Aprovar key={j.id} job={j} ocupado={ocupado} acao={acao} destacado={aberto === j.id} contasVz={contasVz} padrao={contasPadrao[j.fluxo] ?? cfg?.contas_vizard ?? []} />)}
+          {pendentes.map((j) => <Aprovar key={j.id} job={j} ocupado={ocupado} acao={acao} destacado={aberto === j.id} contasVz={contasVz} padrao={contasPadrao[j.fluxo] ?? cfg?.contas_vizard ?? []} conta={conta} logoUrl={cfg?.estilo?.logoUrl ?? null} recarregar={carregar} />)}
         </CardContent>
       </Card>
 
@@ -234,7 +235,8 @@ function Situacao({ ok, aviso, titulo, texto, icon: Icon = FolderOpen }: { ok: b
   );
 }
 
-function Aprovar({ job, ocupado, acao, destacado, contasVz, padrao }: { job: Job; ocupado: string | null; acao: (n: string, b?: Record<string, unknown>, ok?: string) => Promise<unknown>; destacado: boolean; contasVz: ContaVizard[] | null; padrao: string[] }) {
+function Aprovar({ job, ocupado, acao, destacado, contasVz, padrao, conta, logoUrl, recarregar }: { job: Job; ocupado: string | null; acao: (n: string, b?: Record<string, unknown>, ok?: string) => Promise<unknown>; destacado: boolean; contasVz: ContaVizard[] | null; padrao: string[]; conta: string; logoUrl: string | null; recarregar: () => unknown }) {
+  const pl = (job.plano ?? {}) as { titulo_capa?: string; capa_layout?: Partial<CapaLayout> | null };
   const [contas, setContas] = useState<string[] | null>(job.contas?.length ? job.contas : null);
   const escolhidas = contas ?? padrao;
   const ativas = (contasVz ?? []).filter((c) => !c.status || !/not|disconn|expir|inativ/i.test(c.status));
@@ -247,9 +249,13 @@ function Aprovar({ job, ocupado, acao, destacado, contasVz, padrao }: { job: Job
   const r = job.revisao;
   return (
     <div className={`grid gap-4 rounded-xl border p-4 md:grid-cols-[220px_1fr] ${destacado ? "ring-2 ring-violet-500" : ""}`}>
-      {job.saida_url ? (
-        <video src={job.saida_url} poster={job.capa_url ?? undefined} controls className="aspect-[9/16] w-full rounded-lg bg-black" />
-      ) : <div className="aspect-[9/16] rounded-lg bg-muted" />}
+      <div className="space-y-3">
+        {job.saida_url ? (
+          <video src={job.saida_url} poster={job.capa_url ?? undefined} controls className="aspect-[9/16] w-full rounded-lg bg-black" />
+        ) : <div className="aspect-[9/16] rounded-lg bg-muted" />}
+        <CapaControles conta={conta} jobId={job.id} capaUrl={job.capa_url} videoUrl={job.saida_url} logoUrl={logoUrl}
+          tituloCapa={pl.titulo_capa || job.titulo} layoutSalvo={pl.capa_layout ?? null} onMudou={recarregar} />
+      </div>
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <input value={titulo} onChange={(e) => setTitulo(e.target.value)} className="min-w-0 flex-1 rounded-md border bg-background px-2 py-1 text-sm font-semibold" />

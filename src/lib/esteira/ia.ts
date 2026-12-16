@@ -92,3 +92,29 @@ export async function revisar(d: { empresa: string; fluxo: string; titulo: strin
       `Responda só com JSON: {"nota":8,"problemas":["..."],"resumo":"uma frase"}`,
   );
 }
+
+export type OpcaoCapa = { titulo: string; tempo: number; layout: "caixa" | "faixa" | "grande" | "degrade"; posicao: "topo" | "meio" | "baixo"; motivo?: string };
+
+/** 3 ideias diferentes de capa (título curto + momento do vídeo + layout) para o Tanaka escolher. */
+export async function opcoesCapa(d: { empresa: string; titulo: string; legenda: string; duracao: number; destaques: { inicio: number; fim: number }[]; atual?: string; pedido?: string }) {
+  const r = await perguntar<{ opcoes: OpcaoCapa[] }>(
+    "capa",
+    CABECALHO(d.empresa) +
+      `Crie 3 opções BEM DIFERENTES de capa para um vídeo vertical de ${d.duracao.toFixed(1)} s. Tema: "${d.titulo}". Legenda do post: "${d.legenda.slice(0, 600)}".` +
+      (d.atual ? ` Título da capa atual (evite repetir): "${d.atual}".` : "") +
+      (d.destaques.length ? ` Momentos fortes do vídeo (s): ${d.destaques.map((x) => `${x.inicio.toFixed(1)}-${x.fim.toFixed(1)}`).join(", ")}.` : "") +
+      (d.pedido ? `\nPEDIDO DO TANAKA (prioridade): ${d.pedido}` : "") +
+      `\nCada opção: "titulo" (até 6 palavras, chamativo, sem prometer resultado), "tempo" (segundo do vídeo para o fundo, entre 0.5 e ${Math.max(0.5, d.duracao - 0.5).toFixed(1)}), ` +
+      `"layout" (um de: caixa = texto em caixas coloridas; faixa = faixa sólida atravessando a tela; grande = texto enorme com contorno; degrade = texto sobre degradê escuro), ` +
+      `"posicao" (topo, meio ou baixo — evite cobrir o rosto) e "motivo" (1 frase). Use layouts diferentes entre as opções.` +
+      `\nResponda só com JSON: {"opcoes":[{"titulo":"","tempo":1.0,"layout":"caixa","posicao":"topo","motivo":""}]}`,
+  );
+  const lays = ["caixa", "faixa", "grande", "degrade"];
+  return (r.opcoes ?? []).slice(0, 3).map((o) => ({
+    titulo: String(o.titulo ?? "").slice(0, 80),
+    tempo: Math.max(0, Math.min(d.duracao, Number(o.tempo) || 1)),
+    layout: (lays.includes(o.layout) ? o.layout : "caixa") as OpcaoCapa["layout"],
+    posicao: (["topo", "meio", "baixo"].includes(o.posicao) ? o.posicao : "topo") as OpcaoCapa["posicao"],
+    motivo: o.motivo ? String(o.motivo).slice(0, 200) : undefined,
+  }));
+}

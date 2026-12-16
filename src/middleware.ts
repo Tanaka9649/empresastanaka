@@ -4,7 +4,7 @@ import { CLIENT_COOKIE, SESSION_COOKIE, TEAM_COOKIE, safeEqual, verifyClientSess
 const PUBLIC_PATHS = ["/login", "/api/auth/login", "/privacidade", "/termos", "/api/tiktok/callback"];
 
 /** Área da equipe: só o Estúdio de vídeo e as APIs dele (permissões conferidas em cada rota) */
-const isTeamArea = (p: string) => p === "/estudio" || p.startsWith("/estudio/") || p === "/api/esteira" || p === "/api/esteira/fluxos" || p === "/api/auth/logout";
+const isTeamArea = (p: string) => p === "/estudio" || p.startsWith("/estudio/") || p === "/api/esteira" || p === "/api/esteira/fluxos" || p === "/api/esteira/modelos" || p === "/api/esteira/capa-upload" || p === "/api/auth/logout";
 
 /** Área permitida para o login de cliente: só o CRM de leads dele */
 const isClientArea = (p: string) => p === "/portal" || p.startsWith("/portal/") || p.startsWith("/api/pacientes/");

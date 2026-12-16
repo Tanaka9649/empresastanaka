@@ -239,6 +239,13 @@ export async function atualizarJob(id: string, d: Partial<Pick<Job, "status" | "
   await db().execute(sql`UPDATE esteira_jobs SET ${sql.join(s, sql`, `)}, updated_at = now() WHERE id = ${id}::uuid AND status <> 'excluido'`);
 }
 
+/** Troca a capa do vídeo (editada no Farol ou enviada) e guarda o layout para editar de novo depois. */
+export async function salvarCapa(id: string, url: string, layout: unknown) {
+  await db().execute(sql`UPDATE esteira_jobs SET capa_url = ${url},
+    plano = COALESCE(plano, '{}'::jsonb) || jsonb_build_object('capa_layout', ${JSON.stringify(layout ?? null)}::jsonb), updated_at = now()
+    WHERE id = ${id}::uuid AND status <> 'excluido'`);
+}
+
 /** Tira o vídeo (e os cortes dele) da esteira. O arquivo original continua no Drive, em _Processados. */
 export async function excluirJob(id: string) {
   await db().execute(sql`UPDATE esteira_jobs SET status = 'excluido', updated_at = now() WHERE id = ${id}::uuid OR parent_id = ${id}::uuid`);
