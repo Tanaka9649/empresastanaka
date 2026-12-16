@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Banknote, Calculator, ChevronDown, Clapperboard, EyeOff, FolderKanban, GraduationCap, Home,
-  LayoutDashboard, LogOut, Menu, MousePointerClick, Presentation, Search, Settings, Users, Wand2, Workflow, X,
+  LayoutDashboard, LogOut, Plug, Menu, MousePointerClick, Presentation, Search, Settings, Users, Wand2, Workflow, X,
 } from "lucide-react";
 import { logout } from "@/app/actions/auth";
 import { FarolLogo } from "@/components/farol-logo";
@@ -20,6 +20,7 @@ const MARKETING: Item[] = [
   { href: "/videos", label: "Vídeos", icon: Clapperboard },
   { href: "/estudio", label: "Estúdio de vídeo", icon: Wand2 },
   { href: "/landing-tangent", label: "Landing Tangent", icon: MousePointerClick },
+  { href: "/conexoes", label: "Conexões", icon: Plug },
 ];
 
 /** Trilho: atalhos principais (ícone 32px + rótulo 10px) */

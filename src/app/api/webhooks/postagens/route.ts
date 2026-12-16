@@ -1,6 +1,7 @@
 import { NextResponse, after } from "next/server";
 import { processarRedes } from "@/lib/redes";
 import { avisosPendentes, publicarVencidos, sincronizarTudo } from "@/lib/esteira";
+import { registrarPing } from "@/lib/conexoes";
 import { atualizarPost, contaAtiva, criarPost, reivindicarVencidos, type Midia } from "@/lib/postagens";
 
 export const runtime = "nodejs";
@@ -14,6 +15,7 @@ export const maxDuration = 300;
  *  POST {acao:"importar", conta, titulo, formato, agendado_para, status, permalink?, erro?}  (posts pedidos pelo WhatsApp)
  */
 export async function GET() {
+  after(() => registrarPing("vps_postagens").catch(() => {}));
   after(() => processarRedes().catch(() => {}));
   after(async () => {
     await sincronizarTudo().catch(() => {});
