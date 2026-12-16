@@ -8,6 +8,7 @@ import {
   KanbanSquare, LayoutDashboard, LogOut, Menu, MousePointerClick, Presentation, Search, Settings, Users, Wand2, Workflow, X,
 } from "lucide-react";
 import { logout } from "@/app/actions/auth";
+import { FarolLogo } from "@/components/farol-logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { BRAND_LIST, type Brand } from "@/lib/brands";
 import { cn } from "@/lib/utils";
@@ -48,13 +49,6 @@ const COR: Record<string, string> = { rasant: "#7AA7F0", "fecha-mais-solar": "#E
 
 const ativo = (pathname: string, it: Item) => (it.exato ? pathname === it.href : pathname === it.href || pathname.startsWith(it.href + "/"));
 
-function Farol({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 64 64" className={className} aria-hidden>
-      <path d="M32 7l9 7H23z M25 16h14v7H25z M26 25h12l4 31H22z" fill="currentColor" />
-    </svg>
-  );
-}
 
 /* ---------- busca rápida (Ctrl K) ---------- */
 function BuscaRapida({ hidden }: { hidden: string[] }) {
@@ -128,7 +122,7 @@ export function AppSidebar({ hidden = [] }: { hidden?: string[] }) {
   const sidebar = (
     <div className="flex h-full flex-col">
       <div className="flex h-11 items-center justify-between px-3">
-        <span className="text-[16px] font-semibold">Farol PIER7</span>
+        <span className="flex items-center gap-2 text-[16px] font-semibold"><FarolLogo className="h-5 w-5" />Farol PIER7</span>
         <span className="text-[11px] text-text-3">Marketing</span>
       </div>
       <nav className="flex-1 space-y-5 overflow-y-auto px-2 pb-3">
@@ -186,7 +180,7 @@ export function AppSidebar({ hidden = [] }: { hidden?: string[] }) {
           <Menu className="h-4 w-4" />
         </button>
         <Link href="/" className="flex h-7 items-center gap-2 rounded-sm bg-white/[0.07] pl-1 pr-2.5 text-[14px] font-semibold">
-          <span className="flex h-5 w-5 items-center justify-center rounded-[5px] bg-brand text-brand-foreground"><Farol className="h-3.5 w-3.5" /></span>
+          <FarolLogo className="h-5 w-5 text-foreground" />
           Farol PIER7
         </Link>
         <div className="flex flex-1 justify-center"><div className="hidden sm:block"><BuscaRapida hidden={hidden} /></div></div>
