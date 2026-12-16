@@ -12,6 +12,20 @@ function key() {
 
 export type ContaVizard = { id: string; platform: string; username?: string; page?: string; status?: string; expiresAt?: number };
 
+/** A Vizard não usa sempre o mesmo campo para o nome da conta: procura qualquer texto com cara de nome (também um nível abaixo). */
+function acharNome(a: Record<string, unknown>): string | undefined {
+  const chave = /(user|nick|name|handle|title|login|screen|profile)/i;
+  const ignorar = /(id|url|avatar|image|pic|token|type|platform|status|time|date)/i;
+  const olhar = (o: Record<string, unknown>): string | undefined => {
+    for (const [k, v] of Object.entries(o)) if (typeof v === "string" && v.trim() && chave.test(k) && !ignorar.test(k)) return v.trim();
+    return undefined;
+  };
+  const direto = olhar(a);
+  if (direto) return direto;
+  for (const v of Object.values(a)) if (v && typeof v === "object" && !Array.isArray(v)) { const n = olhar(v as Record<string, unknown>); if (n) return n; }
+  return undefined;
+}
+
 export async function contasVizard(): Promise<ContaVizard[]> {
   const r = await fetch(`${BASE}/project/social-accounts`, { headers: { VIZARDAI_API_KEY: key() }, cache: "no-store" });
   const j = (await r.json().catch(() => null)) as Record<string, unknown> | null;
@@ -26,7 +40,7 @@ export async function contasVizard(): Promise<ContaVizard[]> {
   return lista.map((a) => ({
     id: String(a.id ?? a.socialAccountId ?? a.accountId ?? a.publishAccountId ?? ""),
     platform: String(a.platform ?? a.type ?? a.socialType ?? a.channel ?? a.platformName ?? ""),
-    username: (a.username ?? a.name ?? a.nickname ?? a.accountName ?? a.displayName) as string | undefined,
+    username: (a.username ?? a.name ?? a.nickname ?? a.accountName ?? a.displayName ?? acharNome(a)) as string | undefined,
     page: (a.page ?? a.pageName) as string | undefined,
     status: a.status as string | undefined,
   })).filter((a) => a.id);
