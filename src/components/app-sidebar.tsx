@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Banknote, Calculator, ChevronDown, Clapperboard, EyeOff, FolderKanban, GraduationCap, Home,
-  KanbanSquare, LayoutDashboard, LogOut, Menu, MousePointerClick, Presentation, Search, Settings, Users, Wand2, Workflow, X,
+  LayoutDashboard, LogOut, Menu, MousePointerClick, Presentation, Search, Settings, Users, Wand2, Workflow, X,
 } from "lucide-react";
 import { logout } from "@/app/actions/auth";
 import { FarolLogo } from "@/components/farol-logo";
@@ -17,7 +17,6 @@ type Item = { href: string; label: string; icon: React.ComponentType<{ className
 
 const MARKETING: Item[] = [
   { href: "/", label: "Hub Central", icon: LayoutDashboard, exato: true },
-  { href: "/conteudos", label: "Conteúdos", icon: KanbanSquare },
   { href: "/videos", label: "Vídeos", icon: Clapperboard },
   { href: "/estudio", label: "Estúdio de vídeo", icon: Wand2 },
   { href: "/landing-tangent", label: "Landing Tangent", icon: MousePointerClick },
@@ -27,7 +26,6 @@ const MARKETING: Item[] = [
 const RAIL: Item[] = [
   { href: "/", label: "Início", icon: Home, exato: true },
   { href: "/estudio", label: "Estúdio", icon: Wand2 },
-  { href: "/conteudos", label: "Pautas", icon: KanbanSquare },
 ];
 
 function companyNav(b: Brand): Item[] {
