@@ -6,6 +6,14 @@ import { LoginForm } from "./login-form";
 
 export const metadata: Metadata = { title: "Entrar" };
 
+/** Logos das empresas do grupo exibidas no login (versões brancas; no tema claro ficam pretas). */
+const GRUPO = [
+  { nome: "PIER7", src: "/logos/pier7-white.png", altura: 15 },
+  { nome: "CP Desenvolvimento", src: "/logos/cp-white.png", altura: 24 },
+  { nome: "Kore RH", src: "/logos/kore-white.png", altura: 20 },
+  { nome: "DM Empresarial", src: "/logos/dm-white.png", altura: 24 },
+];
+
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const { next } = await searchParams;
   return (
@@ -20,8 +28,12 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <p className="mb-6 mt-1 text-sm text-muted-foreground">Entre para ver suas empresas, clientes e resultados.</p>
           <LoginForm next={next ?? "/"} />
         </div>
-        <div className="mt-8 flex items-center justify-center gap-5 opacity-70">
-          {BRAND_LIST.map((b) => (
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-x-5 gap-y-3 opacity-70">
+          {GRUPO.map((g) => (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img key={g.nome} src={g.src} alt={g.nome} style={{ height: g.altura }} className="w-auto invert dark:invert-0" />
+          ))}
+          {BRAND_LIST.filter((b) => b.slug === "tangent" || b.slug === "realce").map((b) => (
             <BrandLogo key={b.slug} slug={b.slug} height={logoHeight(b.slug, 15)} />
           ))}
         </div>
