@@ -11,6 +11,8 @@ export type Brand = {
   colorDark: string; // destaque no modo escuro
   chart: [string, string]; // cor nos gráficos [claro, escuro] — ajustada para diferenciar marcas lado a lado
   hasCrm: boolean;
+  /** Área Atendimento (atendente de IA no WhatsApp das clínicas) */
+  hasAtendimento?: boolean;
   /** Agente do Hermes padrão para o diagnóstico de IA desta empresa */
   diagnosticAgent: "trafego" | "sdr" | "ceo";
 };
@@ -66,6 +68,7 @@ export const BRANDS: Record<BrandSlug, Brand> = {
     colorDark: "#D98CC2",
     chart: ["#9C4A86", "#C9A2E8"],
     hasCrm: true,
+    hasAtendimento: true,
     diagnosticAgent: "trafego",
   },
 };

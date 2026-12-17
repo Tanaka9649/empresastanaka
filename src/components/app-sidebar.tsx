@@ -5,8 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Banknote, Calculator, ChevronDown, Clapperboard, EyeOff, FolderKanban, GraduationCap, Home,
-  LayoutDashboard, LogOut, Plug, Menu, MousePointerClick, Presentation, Search, Settings, Users, Wand2, Workflow, X,
-} from "lucide-react";
+  LayoutDashboard, LogOut, Plug, Menu, MousePointerClick, Presentation, Search, Settings, Users, Wand2, Workflow, X, MessagesSquare } from "lucide-react";
 import { logout } from "@/app/actions/auth";
 import { FarolLogo } from "@/components/farol-logo";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -39,6 +38,7 @@ function companyNav(b: Brand): Item[] {
   if (b.slug === "rasant") items.push({ href: `${base}/calculadora`, label: "Calculadora", icon: Calculator });
   if (b.slug === "tangent") items.push({ href: `${base}/comunidade`, label: "Comunidade", icon: GraduationCap });
   if (b.hasCrm) items.push({ href: `${base}/crm`, label: "CRM", icon: Workflow });
+  if (b.hasAtendimento) items.push({ href: `${base}/atendimento`, label: "Atendimento", icon: MessagesSquare });
   items.push({ href: `${base}/projetos`, label: "Projetos", icon: FolderKanban });
   items.push({ href: `${base}/apresentacao`, label: "Apresentação comercial", icon: Presentation });
   return items;

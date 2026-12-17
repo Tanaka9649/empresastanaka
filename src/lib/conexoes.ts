@@ -150,5 +150,19 @@ export async function listarConexoes(): Promise<{ conexoes: Conexao[]; empresas:
     visto_em: null, empresas: todas, comoConectar: ["Falta ajustar o postagem_plataforma.py na VPS para enviar os avisos."],
   });
 
+  // WhatsApp das clínicas do Atendimento
+  const clinicas = await db.execute(sql`SELECT company_slug, slug, nome, whatsapp_status, whatsapp_visto_em FROM atend_clinicas ORDER BY created_at`).catch(() => null);
+  for (const c of ((clinicas as unknown as { rows?: { company_slug: string; slug: string; nome: string; whatsapp_status: string; whatsapp_visto_em: string | null }[] })?.rows ?? [])) {
+    const visto = c.whatsapp_visto_em ? new Date(c.whatsapp_visto_em).toISOString() : null;
+    const ligado = c.whatsapp_status === "conectado" && !!visto && min(visto) <= 10;
+    out.push({
+      id: `atend-${c.company_slug}-${c.slug}`, nome: `WhatsApp · ${c.nome}`, uso: "Atendente de IA da clínica: primeiro contato, perguntas e agendamento.",
+      estado: ligado ? "ok" : c.whatsapp_status === "desconectado" ? "desligado" : "atencao",
+      detalhe: ligado ? `Conectado · último sinal ${ha(visto!)}` : c.whatsapp_status === "aguardando_qr" ? "Aguardando a leitura do QR code." : c.whatsapp_status === "conectado" ? "Sem sinal do motor na VPS." : "Desconectado.",
+      visto_em: visto, empresas: todas,
+      comoConectar: [`Abra ${c.company_slug.toUpperCase()} → Atendimento → ${c.nome} → Conexão e gere o QR code.`],
+    });
+  }
+
   return { conexoes: out, empresas };
 }

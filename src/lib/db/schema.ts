@@ -489,3 +489,74 @@ export const clientUsers = pgTable(
   },
   (t) => [uniqueIndex("client_users_username_unique").on(t.username)],
 );
+
+/* ------------------------------------------------------------------ */
+/* Atendimento: atendente de IA no WhatsApp das clínicas               */
+/* ------------------------------------------------------------------ */
+
+export const atendClinicas = pgTable(
+  "atend_clinicas",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companySlug: text("company_slug").notNull(), // empresa do Farol a que a clínica pertence (ex.: realce)
+    slug: text("slug").notNull(),
+    nome: text("nome").notNull(),
+    ativo: boolean("ativo").notNull().default(false), // IA ligada para leads novos
+    whatsappNumero: text("whatsapp_numero"),
+    whatsappStatus: text("whatsapp_status").notNull().default("desconectado"), // desconectado | aguardando_qr | conectado
+    whatsappQr: text("whatsapp_qr"),
+    whatsappVistoEm: timestamp("whatsapp_visto_em", { withTimezone: true }),
+    grupoClinica: text("grupo_clinica"),
+    grupoControle: text("grupo_controle"),
+    config: jsonb("config").notNull().default(sql`'{}'::jsonb`),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("atend_clinicas_slug_unique").on(t.companySlug, t.slug)],
+);
+
+export const atendLeads = pgTable(
+  "atend_leads",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    clinicaId: uuid("clinica_id").notNull().references(() => atendClinicas.id, { onDelete: "cascade" }),
+    nome: text("nome").notNull(),
+    telefone: text("telefone").notNull(), // só dígitos, com 55
+    cidade: text("cidade"),
+    procedimento: text("procedimento"),
+    respostas: jsonb("respostas").notNull().default(sql`'{}'::jsonb`), // respostas do formulário e das perguntas
+    origem: text("origem").notNull().default("formulario"), // formulario | simulado
+    teste: boolean("teste").notNull().default(false),
+    status: text("status").notNull().default("novo"), // novo | contatado | respondeu | qualificado | agendando | agendado | atendente | parou | erro
+    iaPausada: boolean("ia_pausada").notNull().default(false),
+    pausadoPor: text("pausado_por"),
+    etapa: jsonb("etapa").notNull().default(sql`'{}'::jsonb`), // estado da conversa usado pelo motor
+    agendadoPara: text("agendado_para"),
+    contatoEm: timestamp("contato_em", { withTimezone: true }),
+    lembreteEm: timestamp("lembrete_em", { withTimezone: true }),
+    ultimaMsgEm: timestamp("ultima_msg_em", { withTimezone: true }),
+    erro: text("erro"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("atend_leads_clinica_idx").on(t.clinicaId, t.createdAt), index("atend_leads_tel_idx").on(t.clinicaId, t.telefone)],
+);
+
+export const atendMensagens = pgTable(
+  "atend_mensagens",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    leadId: uuid("lead_id").notNull().references(() => atendLeads.id, { onDelete: "cascade" }),
+    direcao: text("direcao").notNull(), // saida | entrada | grupo | sistema
+    autor: text("autor").notNull(), // bot | lead | atendente | sistema
+    texto: text("texto"),
+    midiaUrl: text("midia_url"),
+    waMessageId: text("wa_message_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("atend_msgs_lead_idx").on(t.leadId, t.createdAt)],
+);
+
+export type AtendClinica = typeof atendClinicas.$inferSelect;
+export type AtendLead = typeof atendLeads.$inferSelect;
+export type AtendMensagem = typeof atendMensagens.$inferSelect;
