@@ -32,13 +32,16 @@ export function PainelClinica({ empresa, slug, embutido }: { empresa: string; sl
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [aviso, setAviso] = useState<{ ok: boolean; t: string } | null>(null);
   const [simular, setSimular] = useState(false);
+  const [fila, setFila] = useState(0);
+  const [motor, setMotor] = useState<{ temToken: boolean; ultimoSinal: string | null } | null>(null);
+  const [token, setToken] = useState<string | null>(null);
 
   const carregar = useCallback(async () => {
     const r = await fetch(`/api/atendimento?empresa=${empresa}&clinica=${slug}${leadSel ? `&lead=${leadSel}` : ""}`, { cache: "no-store" });
     const j = await r.json();
     if (!j.ok) return setAviso({ ok: false, t: j.error });
     setC((ant) => (ant && aba === "config" ? { ...j.clinica, config: ant.config, grupoClinica: ant.grupoClinica, grupoControle: ant.grupoControle, nome: ant.nome } : j.clinica));
-    setLeads(j.leads); setNum(j.painel); setMsgs(j.mensagens);
+    setLeads(j.leads); setNum(j.painel); setMsgs(j.mensagens); setFila(j.fila ?? 0); setMotor(j.motor ?? null);
   }, [empresa, slug, leadSel, aba]);
   useEffect(() => { carregar(); const t = setInterval(carregar, 10_000); return () => clearInterval(t); }, [carregar]);
 
@@ -142,6 +145,17 @@ export function PainelClinica({ empresa, slug, embutido }: { empresa: string; sl
           {c.whatsappStatus === "aguardando_qr" && (c.qr
             ? <div className="space-y-2"><img src={c.qr} alt="QR code do WhatsApp" className="h-64 w-64 rounded-lg bg-white p-2" /><p className="text-[12px] text-muted-foreground">No celular da clínica: WhatsApp → Aparelhos conectados → Conectar aparelho.</p></div>
             : <p className="text-[12px] text-amber-400">Esperando o servidor gerar o QR. O motor do WhatsApp na VPS ainda vai ser instalado (próxima etapa).</p>)}
+          <div className="rounded-lg border border-border p-3 text-[12px]">
+            <div className="font-medium">Motor do WhatsApp (VPS)</div>
+            <div className="text-muted-foreground">
+              {!motor?.temToken ? "Ainda não instalado." : motor.ultimoSinal && Date.now() - new Date(motor.ultimoSinal).getTime() < 120_000 ? `Ligado · último sinal ${new Date(motor.ultimoSinal).toLocaleTimeString("pt-BR")}` : `Sem sinal${motor.ultimoSinal ? ` desde ${new Date(motor.ultimoSinal).toLocaleString("pt-BR")}` : ""}.`}
+              {fila > 0 && ` · ${fila} mensagem(ns) na fila`}
+            </div>
+            {token ? (
+              <div className="mt-2 space-y-1"><p className="text-amber-400">Copie agora, ele não aparece de novo. Cole na VPS quando o Claude do navegador pedir (não mande no chat):</p>
+                <code className="block break-all rounded bg-background p-2">{token}</code></div>
+            ) : <Button size="sm" variant="outline" className="mt-2" onClick={async () => { const j = await acao("token_motor"); if (j.ok) setToken(j.token); }}>Gerar token do motor</Button>}
+          </div>
           <div className="flex gap-2">
             {c.whatsappStatus !== "conectado" && <Button size="sm" onClick={() => acao("conectar", {}, "Pedido de conexão enviado.")}><QrCode className="mr-1 h-3.5 w-3.5" /> Gerar QR code</Button>}
             {c.whatsappStatus !== "desconectado" && <Button size="sm" variant="outline" onClick={() => confirm("Desconectar o WhatsApp desta clínica?") && acao("desconectar", {}, "Desconexão pedida.")}>Desconectar</Button>}

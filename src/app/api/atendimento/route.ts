@@ -4,6 +4,7 @@ import { sessaoAtual, pode } from "@/lib/equipe";
 import {
   clientesDaEmpresa, criarClinica, criarLead, excluirLeadTeste, leadsDaClinica, listarClinicas, mensagensDoLead, obterClinica, painel, pausarLead, pedirConexao, salvarClinica,
 } from "@/lib/atendimento";
+import { filaPendente, novoTokenMotor, statusMotor } from "@/lib/atendimento/motor";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,9 +33,9 @@ export async function GET(req: Request) {
   const c = await obterClinica(empresa, slug);
   if (!c) return NextResponse.json({ ok: false, error: "Clínica não encontrada" }, { status: 404 });
   const lead = u.searchParams.get("lead");
-  const [leads, numeros, mensagens] = await Promise.all([leadsDaClinica(c.id), painel(c.id), lead ? mensagensDoLead(lead) : Promise.resolve([])]);
+  const [leads, numeros, mensagens, fila, motor] = await Promise.all([leadsDaClinica(c.id), painel(c.id), lead ? mensagensDoLead(lead) : Promise.resolve([]), filaPendente(c.id), statusMotor()]);
   const { whatsappQr, ...resto } = c;
-  return NextResponse.json({ ok: true, clinica: { ...resto, temQr: !!whatsappQr, qr: whatsappQr }, leads, painel: numeros, mensagens });
+  return NextResponse.json({ ok: true, clinica: { ...resto, temQr: !!whatsappQr, qr: whatsappQr }, leads, painel: numeros, mensagens, fila, motor });
 }
 
 export async function POST(req: Request) {
@@ -76,6 +77,8 @@ export async function POST(req: Request) {
       case "retomar":
         await pausarLead(String(b.lead), b.acao === "pausar", s.nome);
         return NextResponse.json({ ok: true });
+      case "token_motor":
+        return NextResponse.json({ ok: true, token: await novoTokenMotor() });
       case "excluir_teste":
         await excluirLeadTeste(String(b.lead));
         return NextResponse.json({ ok: true });

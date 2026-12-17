@@ -561,3 +561,32 @@ export const atendMensagens = pgTable(
 export type AtendClinica = typeof atendClinicas.$inferSelect;
 export type AtendLead = typeof atendLeads.$inferSelect;
 export type AtendMensagem = typeof atendMensagens.$inferSelect;
+
+/** Fila de mensagens que o motor da VPS envia pelo WhatsApp da clínica. */
+export const atendSaida = pgTable(
+  "atend_saida",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    clinicaId: uuid("clinica_id").notNull().references(() => atendClinicas.id, { onDelete: "cascade" }),
+    leadId: uuid("lead_id").references(() => atendLeads.id, { onDelete: "cascade" }),
+    tipo: text("tipo").notNull(), // lead | grupo
+    destino: text("destino").notNull(), // telefone (só dígitos) ou nome do grupo
+    texto: text("texto"),
+    midiaUrl: text("midia_url"),
+    status: text("status").notNull().default("pendente"), // pendente | enviando | enviado | erro
+    tentativas: integer("tentativas").notNull().default(0),
+    waMessageId: text("wa_message_id"),
+    erro: text("erro"),
+    enviarApos: timestamp("enviar_apos", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("atend_saida_fila_idx").on(t.clinicaId, t.status, t.enviarApos)],
+);
+
+/** Tokens do motor da VPS (guardados só como hash). */
+export const atendTokens = pgTable("atend_tokens", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  hash: text("hash").notNull(),
+  criadoEm: createdAt(),
+  usadoEm: timestamp("usado_em", { withTimezone: true }),
+});
