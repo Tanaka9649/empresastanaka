@@ -23,7 +23,7 @@ export async function middleware(req: NextRequest) {
   // Worker de vídeo do PC: autenticado pelo token dentro da própria rota
   if (pathname.startsWith("/api/esteira/worker/") || pathname === "/api/esteira/upload") return NextResponse.next();
   // motor do Atendimento na VPS: autenticado pelo token próprio dentro da rota
-  if (pathname.startsWith("/api/atendimento/motor/")) return NextResponse.next();
+  if (pathname.startsWith("/api/atendimento/motor/") || pathname === "/downloads/atendimento-motor.zip") return NextResponse.next();
 
   // Webhooks do n8n: autenticados só pelo header secreto
   if (pathname.startsWith("/api/webhooks/")) {
