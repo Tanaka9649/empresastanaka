@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db";
 import { garantirPasta, listarPasta, moverArquivo } from "./drive";
 import { lerNome } from "./nome";
 import { publicarVizard } from "./vizard";
+import { ehUploadPost, publicarUploadPost, separar, statusUploadPost } from "./uploadpost";
 import { fluxoResolvido } from "./fluxos";
 
 /* Esteira de vídeos automáticos: Drive → worker do PC (Whisper + Remotion) → revisão IA → aprovação → Vizard.
@@ -21,7 +22,7 @@ export type Job = {
   id: string; account_slug: string; fluxo: Fluxo; titulo: string; agendado_para: string | null; status: string;
   fontes: Fonte[]; parent_id: string | null; corte: { inicio: number; fim: number; titulo?: string } | null; plano: unknown;
   saida_url: string | null; capa_url: string | null; legenda: string | null; revisao: { nota?: number; problemas?: string[]; resumo?: string } | null;
-  nota_ia: number | null; ajuste: string | null; tentativas: number; contas?: string[] | null; vizard: Record<string, { status: string; erro?: string; em?: string }>;
+  nota_ia: number | null; ajuste: string | null; tentativas: number; contas?: string[] | null; vizard: Record<string, { status: string; erro?: string; em?: string; req?: string; url?: string }>;
   erro: string | null; log: string | null; avisado: boolean; created_at: string; updated_at: string;
 };
 
@@ -318,7 +319,7 @@ export async function aposEntrega(id: string) {
   if (!fl.aprovacao.avisarWhats) await atualizarJob(id, { avisado: true });
 }
 
-/* ---------- publicação (Vizard) ---------- */
+/* ---------- publicação (Vizard e Upload-Post) ---------- */
 
 export async function publicarVencidos() {
   const jobs = rows<Job>(await db().execute(sql`
@@ -338,18 +339,64 @@ export async function publicarVencidos() {
       await atualizarJob(j.id, { status: "erro", erro: "Nenhuma conta da Vizard escolhida para essa empresa (Estúdio → Configurar)." });
       continue;
     }
-    for (const conta of contas) {
-      if (res[conta]?.status === "publicado") continue;
+    const agora = () => new Date().toISOString();
+    // Upload-Post: um envio por perfil, com todas as redes dele juntas (e a capa)
+    const porPerfil: Record<string, string[]> = {};
+    for (const conta of contas) if (ehUploadPost(conta) && res[conta]?.status !== "publicado") (porPerfil[separar(conta).perfil] ??= []).push(conta);
+    for (const [perfil, ids] of Object.entries(porPerfil)) {
       try {
-        await publicarVizard({ videoUrl: j.saida_url!, socialAccountId: conta, post: j.legenda ?? "", title: j.titulo.slice(0, 95) });
-        res[conta] = { status: "publicado", em: new Date().toISOString() };
+        const { requestId } = await publicarUploadPost({
+          perfil, redes: ids.map((i) => separar(i).rede), videoUrl: j.saida_url!, titulo: j.titulo, legenda: j.legenda ?? "",
+          capaUrl: j.capa_url, requestId: `${j.id.slice(0, 8)}-${perfil}-${Date.now()}`,
+        });
+        for (const i of ids) res[i] = { status: "enviado", req: requestId, em: agora() };
       } catch (e) {
-        res[conta] = { status: "erro", erro: e instanceof Error ? e.message : String(e), em: new Date().toISOString() };
+        for (const i of ids) res[i] = { status: "erro", erro: e instanceof Error ? e.message : String(e), em: agora() };
       }
     }
-    const erros = Object.values(res).filter((x) => x.status === "erro");
-    await db().execute(sql`UPDATE esteira_jobs SET vizard = ${JSON.stringify(res)}::jsonb, status = ${erros.length ? "erro" : "publicado"},
-      erro = ${erros.length ? erros.map((x) => x.erro).join(" | ").slice(0, 500) : null}, avisado = ${erros.length ? false : true}, updated_at = now() WHERE id = ${j.id}::uuid`);
+    for (const conta of contas) {
+      if (ehUploadPost(conta) || res[conta]?.status === "publicado") continue;
+      try {
+        await publicarVizard({ videoUrl: j.saida_url!, socialAccountId: conta, post: j.legenda ?? "", title: j.titulo.slice(0, 95) });
+        res[conta] = { status: "publicado", em: agora() };
+      } catch (e) {
+        res[conta] = { status: "erro", erro: e instanceof Error ? e.message : String(e), em: agora() };
+      }
+    }
+    await gravarResultado(j.id, res);
+  }
+  return jobs.length;
+}
+
+/** Salva o resultado por conta. Enquanto alguma conta do Upload-Post estiver processando, o vídeo fica "publicando". */
+async function gravarResultado(id: string, res: Job["vizard"]) {
+  const vals = Object.values(res);
+  const erros = vals.filter((x) => x.status === "erro");
+  const status = vals.some((x) => x.status === "enviado") ? "publicando" : erros.length ? "erro" : "publicado";
+  await db().execute(sql`UPDATE esteira_jobs SET vizard = ${JSON.stringify(res)}::jsonb, status = ${status},
+    erro = ${erros.length ? erros.map((x) => x.erro).join(" | ").slice(0, 500) : null}, avisado = ${status === "erro" ? false : true}, updated_at = now() WHERE id = ${id}::uuid`);
+}
+
+/** Confere no Upload-Post os envios que ainda estão processando (roda junto com o robô, a cada ~3 min). */
+export async function conferirUploadPost() {
+  const jobs = rows<Job>(await db().execute(sql`
+    SELECT * FROM esteira_jobs WHERE status = 'publicando' AND vizard::text LIKE '%"enviado"%' AND updated_at < now() - interval '1 minute'
+    ORDER BY updated_at LIMIT 10`));
+  for (const j of jobs) {
+    const res: Job["vizard"] = { ...(j.vizard ?? {}) };
+    const reqs = [...new Set(Object.values(res).filter((x) => x.status === "enviado" && x.req).map((x) => x.req!))];
+    for (const req of reqs) {
+      try {
+        const st = await statusUploadPost(req);
+        for (const [conta, v] of Object.entries(res)) {
+          if (v.req !== req || v.status !== "enviado") continue;
+          const r = st.redes.find((x) => x.rede === separar(conta).rede) ?? st.redes.find((x) => x.rede === "*");
+          if (r && r.status !== "enviado") res[conta] = { ...v, status: r.status, erro: r.erro, url: r.url, em: new Date().toISOString() };
+          else if (!r && st.final) res[conta] = { ...v, status: "erro", erro: "o Upload-Post não devolveu resultado dessa rede", em: new Date().toISOString() };
+        }
+      } catch { /* tenta de novo na próxima rodada */ }
+    }
+    await gravarResultado(j.id, res);
   }
   return jobs.length;
 }

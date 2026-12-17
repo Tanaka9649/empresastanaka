@@ -34,7 +34,7 @@ const ETAPAS = [
   { id: "editar", nome: "Editar no PC", desc: "Whisper + Remotion", st: ["processando", "editar", "ajuste"] },
   { id: "revisao", nome: "Revisão IA", desc: "nota 0–10", st: [] as string[] },
   { id: "aprovar", nome: "Aprovação", desc: "você + WhatsApp", st: ["aguardando"] },
-  { id: "publicar", nome: "Vizard", desc: "todas as redes", st: ["agendado", "publicando", "publicado"] },
+  { id: "publicar", nome: "Publicação", desc: "todas as redes", st: ["agendado", "publicando", "publicado"] },
 ];
 
 const STATUS: Record<string, { label: string; cls: string }> = {
@@ -154,7 +154,7 @@ export function EstudioBoard({ jobInicial }: { jobInicial?: string }) {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Situacao ok={!!st?.drive && !!cfg?.pastas.cortes} titulo="Google Drive" texto={!st?.drive ? "falta configurar a service account" : !cfg?.pastas.cortes ? "pastas ainda não criadas" : `varrido ${atras(cfg.scan_em)}`} />
         <Situacao ok={pcOnline} aviso={!!st?.worker && !pcOnline} titulo="PC (editor)" texto={!st?.worker ? "não conectado" : pcOnline ? "ligado" : `visto ${atras(st.ultimoWorker)}`} icon={Cpu} />
-        <Situacao ok={!!st?.vizard && !!cfg?.contas_vizard.length} titulo="Vizard" texto={!st?.vizard ? "falta a chave da API" : cfg?.contas_vizard.length ? `${cfg.contas_vizard.length} conta(s) escolhida(s)` : "escolha as contas"} icon={Send} />
+        <Situacao ok={!!st?.vizard && !!cfg?.contas_vizard.length} titulo="Publicação" texto={!st?.vizard ? "falta a chave da Vizard ou do Upload-Post" : cfg?.contas_vizard.length ? `${cfg.contas_vizard.length} conta(s) escolhida(s)` : "escolha as contas"} icon={Send} />
         <Situacao ok={!!st?.pexels} aviso={!st?.pexels} titulo="Banco de imagens" texto={st?.pexels ? "ligado" : "opcional: falta a chave"} icon={Palette} />
       </div>
 
@@ -285,8 +285,8 @@ function Aprovar({ job, ocupado, acao, destacado, contasVz, padrao, conta, logoU
                   );
                 })}
               </div>
-            ) : <p className="mt-1 text-xs text-rose-600">Nenhuma conta ativa na Vizard.</p>
-          ) : <p className="mt-1 text-xs text-muted-foreground">Carregando contas da Vizard…</p>}
+            ) : <p className="mt-1 text-xs text-rose-600">Nenhuma conta de rede ativa.</p>
+          ) : <p className="mt-1 text-xs text-muted-foreground">Carregando contas das redes…</p>}
           {contasVz && !escolhidas.length && <p className="mt-1 text-xs text-amber-600">Escolha pelo menos uma rede.</p>}
         </div>
         <div className="flex flex-wrap items-end gap-3">
@@ -294,7 +294,7 @@ function Aprovar({ job, ocupado, acao, destacado, contasVz, padrao, conta, logoU
             <label className="block text-xs font-medium">Postar em</label>
             <input type="datetime-local" value={quando} onChange={(e) => setQuando(e.target.value)} className="rounded-md border bg-background px-2 py-1 text-sm" />
           </div>
-          <Button size="sm" disabled={!!ocupado || (!!contasVz && !escolhidas.length)} onClick={() => acao("aprovar", { id: job.id, legenda, titulo, agendado_para: new Date(quando).toISOString(), ...(contasVz ? { contas: escolhidas } : {}) }, "Aprovado e agendado na Vizard.")}>
+          <Button size="sm" disabled={!!ocupado || (!!contasVz && !escolhidas.length)} onClick={() => acao("aprovar", { id: job.id, legenda, titulo, agendado_para: new Date(quando).toISOString(), ...(contasVz ? { contas: escolhidas } : {}) }, "Aprovado e agendado.")}>
             {ocupado === "aprovar" + job.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <CalendarClock className="mr-1 h-4 w-4" />} Aprovar e agendar
           </Button>
           <Button size="sm" variant="outline" disabled={!!ocupado} onClick={() => setPedindo((v) => !v)}><Wand2 className="mr-1 h-4 w-4" /> Pedir ajuste</Button>
@@ -345,9 +345,9 @@ function Configuracao(p: {
         </section>
 
         <section className="space-y-2 text-sm">
-          <h3 className="font-semibold">3. Onde postar (Vizard)</h3>
-          <Button size="sm" variant="outline" disabled={!p.st.vizard || !!p.ocupado} onClick={p.onContasVz}><RefreshCw className="mr-1.5 h-4 w-4" /> Carregar contas da Vizard</Button>
-          {!p.st.vizard && <p className="text-xs text-rose-600">Falta VIZARD_API_KEY na Vercel.</p>}
+          <h3 className="font-semibold">3. Onde postar</h3>
+          <Button size="sm" variant="outline" disabled={!p.st.vizard || !!p.ocupado} onClick={p.onContasVz}><RefreshCw className="mr-1.5 h-4 w-4" /> Carregar contas das redes</Button>
+          {!p.st.vizard && <p className="text-xs text-rose-600">Falta VIZARD_API_KEY ou UPLOAD_POST_API_KEY na Vercel.</p>}
           {p.contasVz && (
             <div className="space-y-1">
               {p.contasVz.filter((c) => !c.status || !/not|disconn|expir|inativ/i.test(c.status)).map((c) => (
@@ -529,7 +529,7 @@ export function FluxoCanvas(p: {
         </Bloco>
 
         <Bloco n={7} tipo="publicar" titulo="Publicar · Vizard" icon={Send} x={B.pub.x} y={B.pub.y} abrir={p.onAbrirEstilo}>
-          {p.contasVz ? `${p.contasVz} conta(s) no horário aprovado` : "Escolha as contas da Vizard"}
+          {p.contasVz ? `${p.contasVz} conta(s) no horário aprovado` : "Escolha as contas das redes"}
           <div className="mt-1.5 text-[11px] text-white/40">{n("publicar")}</div>
         </Bloco>
       </div>

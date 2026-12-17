@@ -1,6 +1,6 @@
 import { NextResponse, after } from "next/server";
 import { processarRedes } from "@/lib/redes";
-import { avisosPendentes, publicarVencidos, sincronizarTudo } from "@/lib/esteira";
+import { avisosPendentes, conferirUploadPost, publicarVencidos, sincronizarTudo } from "@/lib/esteira";
 import { registrarPing } from "@/lib/conexoes";
 import { atualizarPost, contaAtiva, criarPost, reivindicarVencidos, type Midia } from "@/lib/postagens";
 
@@ -20,6 +20,7 @@ export async function GET() {
   after(async () => {
     await sincronizarTudo().catch(() => {});
     await publicarVencidos().catch(() => {});
+    await conferirUploadPost().catch(() => {});
   });
   const [posts, avisos] = await Promise.all([reivindicarVencidos(3), avisosPendentes().catch(() => [] as string[])]);
   return NextResponse.json({

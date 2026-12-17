@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { emailServiceAccount, erroServiceAccount } from "@/lib/esteira/drive";
 import { novoTokenWorker, statusWorker } from "@/lib/esteira/auth";
 import { contasVizard } from "@/lib/esteira/vizard";
+import { contasUploadPost, uploadPostAtivo } from "@/lib/esteira/uploadpost";
 import { aprovar, atualizarJob, contasPadrao, excluirJob, salvarCapa, obterConfig, obterJob, painel, prepararPastas, salvarConfig, sincronizarDrive, type Estilo } from "@/lib/esteira";
 import { contaAtiva } from "@/lib/postagens";
 import { opcoesCapa } from "@/lib/esteira/ia";
@@ -30,7 +31,8 @@ export async function GET(req: Request) {
       drive: !!process.env.GOOGLE_SA_JSON && !!process.env.ESTEIRA_DRIVE_ROOT,
       saEmail: emailServiceAccount(),
       saErro: erroServiceAccount(),
-      vizard: !!process.env.VIZARD_API_KEY,
+      vizard: !!process.env.VIZARD_API_KEY || uploadPostAtivo(),
+      uploadpost: uploadPostAtivo(),
       pexels: !!process.env.PEXELS_API_KEY || !!process.env.PIXABAY_API_KEY,
       worker: !!w || !!process.env.ESTEIRA_WORKER_TOKEN,
       ultimoWorker: w?.usado_em ?? null,
@@ -75,7 +77,13 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: true });
       }
       case "contas_vizard":
-        return NextResponse.json({ ok: true, contas: await contasVizard() });
+        {
+          // Vizard e Upload-Post juntos; se um falhar, o outro ainda aparece
+          const [vz, up] = await Promise.allSettled([process.env.VIZARD_API_KEY ? contasVizard() : Promise.resolve([]), uploadPostAtivo() ? contasUploadPost() : Promise.resolve([])]);
+          const contas = [...(vz.status === "fulfilled" ? vz.value : []), ...(up.status === "fulfilled" ? up.value : [])];
+          if (!contas.length && (vz.status === "rejected" || up.status === "rejected")) throw (vz.status === "rejected" ? vz.reason : (up as PromiseRejectedResult).reason);
+          return NextResponse.json({ ok: true, contas });
+        }
       case "config":
         await salvarConfig(conta, {
           estilo: b.estilo as Partial<Estilo> | undefined,

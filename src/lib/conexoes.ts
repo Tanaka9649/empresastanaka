@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db";
 import { emailServiceAccount, erroServiceAccount } from "@/lib/esteira/drive";
 import { statusWorker } from "@/lib/esteira/auth";
 import { contasVizard } from "@/lib/esteira/vizard";
+import { contasUploadPost, uploadPostAtivo } from "@/lib/esteira/uploadpost";
 import { contasPadrao } from "@/lib/esteira";
 
 /** Tela Conexões: o estado de cada integração que o Farol usa. Só leitura. */
@@ -86,6 +87,27 @@ export async function listarConexoes(): Promise<{ conexoes: Conexao[]; empresas:
     detalhe: !vzChave ? "Falta VIZARD_API_KEY na Vercel." : vzErro ? vzErro : `${contas.length} conta(s) de rede conectada(s)`,
     visto_em: vzChave && !vzErro ? new Date().toISOString() : null, empresas: todas, contas,
     comoConectar: ["Conecte as redes dentro da Vizard (Social accounts).", "Elas aparecem aqui e no bloco Publicar sozinhas."],
+  });
+
+  // Upload-Post
+  const upChave = uploadPostAtivo();
+  let contasUp: Conexao["contas"] = [];
+  let upErro: string | null = null;
+  if (upChave) {
+    try {
+      const padrao = Object.fromEntries(await Promise.all(todas.map(async (s) => [s, await contasPadrao(s).catch(() => ({}))] as const)));
+      contasUp = (await contasUploadPost()).map((c) => ({
+        nome: `${(c.username ?? c.id).replace(" · Upload-Post", "")}${c.status === "expired" ? " (reconectar)" : ""}`, rede: c.platform,
+        empresas: todas.filter((s) => Object.values((padrao[s] ?? {}) as Record<string, string[]>).some((l) => l.includes(c.id))),
+      }));
+    } catch (e) { upErro = e instanceof Error ? e.message : String(e); }
+  }
+  out.push({
+    id: "uploadpost", nome: "Upload-Post", uso: "Publica os vídeos aprovados com a capa do Farol no Instagram, Facebook, YouTube e TikTok.",
+    estado: !upChave || upErro ? "desligado" : contasUp.length ? "ok" : "atencao",
+    detalhe: !upChave ? "Ainda não ligado: falta UPLOAD_POST_API_KEY na Vercel." : upErro ? upErro : `${contasUp.length} conta(s) de rede conectada(s)`,
+    visto_em: upChave && !upErro ? new Date().toISOString() : null, empresas: todas, contas: contasUp,
+    comoConectar: ["No Upload-Post, crie um perfil por marca (cp, pier7, dm, cleber) e conecte as redes de cada um.", "Cole a chave da API na Vercel (UPLOAD_POST_API_KEY).", "As contas aparecem aqui e na aprovação do Estúdio sozinhas."],
   });
 
   // PC (editor)
