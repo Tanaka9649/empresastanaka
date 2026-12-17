@@ -1,7 +1,7 @@
 import "server-only";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
-import { atendClinicas, atendLeads, atendMensagens } from "@/lib/db/schema";
+import { atendClinicas, atendLeads, atendMensagens, clients, companies } from "@/lib/db/schema";
 import { comPadrao, normalizarTelefone, type ConfigClinica } from "./config";
 
 const slugify = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "clinica";
@@ -15,12 +15,17 @@ export async function obterClinica(empresa: string, slug: string) {
   return c ? { ...c, config: comPadrao(c.config as Partial<ConfigClinica>) } : null;
 }
 
-export async function criarClinica(empresa: string, nome: string) {
+/** Clientes da empresa (as clínicas), para ativar o Atendimento a partir do cadastro de clientes. */
+export async function clientesDaEmpresa(empresa: string) {
+  return getDb().select({ id: clients.id, nome: clients.name }).from(clients).innerJoin(companies, eq(companies.id, clients.companyId)).where(eq(companies.slug, empresa)).orderBy(clients.name);
+}
+
+export async function criarClinica(empresa: string, nome: string, clientId?: string | null) {
   const base = slugify(nome);
   const existentes = (await listarClinicas(empresa)).map((c) => c.slug);
   let slug = base;
   for (let i = 2; existentes.includes(slug); i++) slug = `${base}-${i}`;
-  const [c] = await getDb().insert(atendClinicas).values({ companySlug: empresa, slug, nome: nome.trim().slice(0, 80), config: comPadrao(null) }).returning();
+  const [c] = await getDb().insert(atendClinicas).values({ companySlug: empresa, clientId: clientId || null, slug, nome: nome.trim().slice(0, 80), config: comPadrao(null) }).returning();
   return c;
 }
 

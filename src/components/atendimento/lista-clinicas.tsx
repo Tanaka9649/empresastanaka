@@ -6,17 +6,20 @@ import { useEffect, useState } from "react";
 import { MessagesSquare, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-type C = { id: string; slug: string; nome: string; ativo: boolean; whatsappStatus: string };
+type C = { id: string; slug: string; nome: string; ativo: boolean; whatsappStatus: string; clientId: string | null };
+type Cli = { id: string; nome: string };
 
 export function ListaClinicas({ empresa }: { empresa: string }) {
   const [lista, setLista] = useState<C[] | null>(null);
   const [nome, setNome] = useState("");
+  const [clientes, setClientes] = useState<Cli[]>([]);
+  const [cliente, setCliente] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const router = useRouter();
-  useEffect(() => { fetch(`/api/atendimento?empresa=${empresa}`).then((r) => r.json()).then((j) => j.ok ? setLista(j.clinicas) : setErro(j.error)); }, [empresa]);
+  useEffect(() => { fetch(`/api/atendimento?empresa=${empresa}`).then((r) => r.json()).then((j) => { if (!j.ok) return setErro(j.error); setLista(j.clinicas); setClientes(j.clientes ?? []); }); }, [empresa]);
 
   const criar = async () => {
-    const r = await fetch("/api/atendimento", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acao: "criar_clinica", empresa, nome }) });
+    const r = await fetch("/api/atendimento", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acao: "criar_clinica", empresa, nome: cliente ? "" : nome, clientId: cliente || null }) });
     const j = await r.json();
     if (!j.ok) return setErro(j.error);
     router.push(`/${empresa}/atendimento/${j.slug}`);
@@ -24,9 +27,14 @@ export function ListaClinicas({ empresa }: { empresa: string }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-2">
-        <input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Nome da clínica" className="h-8 w-64 rounded-md border border-border bg-background px-2 text-[13px] outline-none focus:border-foreground/40" />
-        <Button size="sm" onClick={criar} disabled={!nome.trim()}><Plus className="mr-1 h-3.5 w-3.5" /> Nova clínica</Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <select value={cliente} onChange={(e) => setCliente(e.target.value)} className="h-8 w-64 rounded-md border border-border bg-background px-2 text-[13px] outline-none">
+          <option value="">Escolha um cliente da empresa…</option>
+          {clientes.filter((x) => !lista?.some((c) => c.clientId === x.id)).map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}
+        </select>
+        {!cliente && <><span className="text-[12px] text-muted-foreground">ou</span>
+          <input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Nome de uma clínica avulsa" className="h-8 w-56 rounded-md border border-border bg-background px-2 text-[13px] outline-none focus:border-foreground/40" /></>}
+        <Button size="sm" onClick={criar} disabled={!cliente && !nome.trim()}><Plus className="mr-1 h-3.5 w-3.5" /> Ativar Atendimento</Button>
       </div>
       {erro && <p className="text-[12px] text-red-400">{erro}</p>}
       {!lista ? <div className="h-24 animate-pulse rounded-xl border border-border bg-card" /> : !lista.length ? (

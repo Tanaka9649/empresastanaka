@@ -1,0 +1,2 @@
+ALTER TABLE "atend_clinicas" ADD COLUMN "client_id" uuid;--> statement-breakpoint
+ALTER TABLE "atend_clinicas" ADD CONSTRAINT "atend_clinicas_client_id_clients_id_fk" FOREIGN KEY ("client_id") REFERENCES "public"."clients"("id") ON DELETE set null ON UPDATE no action;

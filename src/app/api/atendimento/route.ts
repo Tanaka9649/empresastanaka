@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { isBrandSlug } from "@/lib/brands";
 import { sessaoAtual, pode } from "@/lib/equipe";
 import {
-  criarClinica, criarLead, excluirLeadTeste, leadsDaClinica, listarClinicas, mensagensDoLead, obterClinica, painel, pausarLead, pedirConexao, salvarClinica,
+  clientesDaEmpresa, criarClinica, criarLead, excluirLeadTeste, leadsDaClinica, listarClinicas, mensagensDoLead, obterClinica, painel, pausarLead, pedirConexao, salvarClinica,
 } from "@/lib/atendimento";
 
 export const runtime = "nodejs";
@@ -20,7 +20,10 @@ export async function GET(req: Request) {
   const empresa = u.searchParams.get("empresa") ?? "";
   if (!isBrandSlug(empresa)) return NextResponse.json({ ok: false, error: "empresa inválida" }, { status: 400 });
   const slug = u.searchParams.get("clinica");
-  if (!slug) return NextResponse.json({ ok: true, clinicas: await listarClinicas(empresa) });
+  if (!slug) {
+    const [clinicas, clientes] = await Promise.all([listarClinicas(empresa), clientesDaEmpresa(empresa)]);
+    return NextResponse.json({ ok: true, clinicas, clientes });
+  }
   const c = await obterClinica(empresa, slug);
   if (!c) return NextResponse.json({ ok: false, error: "Clínica não encontrada" }, { status: 404 });
   const lead = u.searchParams.get("lead");
@@ -38,9 +41,16 @@ export async function POST(req: Request) {
   try {
     switch (b.acao) {
       case "criar_clinica": {
-        const nome = String(b.nome ?? "").trim();
-        if (!nome) throw new Error("Dê um nome para a clínica.");
-        const c = await criarClinica(empresa, nome);
+        let nome = String(b.nome ?? "").trim();
+        const clientId = b.clientId ? String(b.clientId) : null;
+        if (clientId) {
+          const cli = (await clientesDaEmpresa(empresa)).find((x) => x.id === clientId);
+          if (!cli) throw new Error("Cliente não encontrado nesta empresa.");
+          if ((await listarClinicas(empresa)).some((x) => x.clientId === clientId)) throw new Error("Esse cliente já tem Atendimento.");
+          nome = nome || cli.nome;
+        }
+        if (!nome) throw new Error("Escolha um cliente ou dê um nome para a clínica.");
+        const c = await criarClinica(empresa, nome, clientId);
         return NextResponse.json({ ok: true, slug: c.slug });
       }
       case "salvar":

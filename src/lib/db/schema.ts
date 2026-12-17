@@ -499,6 +499,7 @@ export const atendClinicas = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     companySlug: text("company_slug").notNull(), // empresa do Farol a que a clínica pertence (ex.: realce)
+    clientId: uuid("client_id").references(() => clients.id, { onDelete: "set null" }), // a clínica como cliente da empresa
     slug: text("slug").notNull(),
     nome: text("nome").notNull(),
     ativo: boolean("ativo").notNull().default(false), // IA ligada para leads novos
