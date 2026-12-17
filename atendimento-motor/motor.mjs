@@ -15,6 +15,9 @@ if (!TOKEN) { console.error("Falta ATEND_TOKEN"); process.exit(1); }
 fs.mkdirSync(DADOS, { recursive: true });
 
 const log = (...a) => console.log(new Date().toISOString(), ...a);
+// um erro solto do WhatsApp não pode derrubar o processo (o s6 religaria em loop e o WhatsApp bloqueia)
+process.on("uncaughtException", (e) => log("erro não tratado:", e?.message || e));
+process.on("unhandledRejection", (e) => log("promessa rejeitada:", e?.message || e));
 const silencioso = pino({ level: "silent" });
 const sessoes = new Map(); // clinicaId -> { sock, status, qr, numero, grupos: Map(nome->jid), enviados: Set }
 
@@ -36,12 +39,35 @@ const citadoDe = (m) => { const q = m?.extendedTextMessage?.contextInfo?.quotedM
 // número real de quem mandou (o WhatsApp novo pode usar @lid)
 const numeroDe = (key) => soDigitos(key.senderPn || key.participantPn || key.remoteJidAlt || key.participantAlt || (key.remoteJid?.endsWith("@g.us") ? key.participant : key.remoteJid));
 
-async function atualizarGrupos(s) {
+// lista de grupos: guardada em disco e pedida ao WhatsApp no máximo a cada 30 min (com espera crescente se der rate-overlimit)
+const arqGrupos = (id) => path.join(DADOS, `grupos-${id}.json`);
+function carregarGrupos(id, s) {
   try {
-    const gs = await s.sock.groupFetchAllParticipating();
-    s.grupos = new Map(Object.values(gs).map((g) => [chaveGrupo(g.subject), g.id]));
-    s.nomesGrupo = new Map(Object.values(gs).map((g) => [g.id, g.subject.trim()]));
-  } catch (e) { log("grupos:", e.message); }
+    const lista = JSON.parse(fs.readFileSync(arqGrupos(id), "utf8"));
+    s.grupos = new Map(lista.map((g) => [chaveGrupo(g.nome), g.id]));
+    s.nomesGrupo = new Map(lista.map((g) => [g.id, g.nome]));
+    s.gruposEm = lista.length ? fs.statSync(arqGrupos(id)).mtimeMs : 0;
+  } catch { s.gruposEm = 0; }
+}
+async function atualizarGrupos(s, forcar = false) {
+  const agora = Date.now();
+  if (s.gruposEspera && agora < s.gruposEspera) return;
+  if (!forcar && s.gruposEm && agora - s.gruposEm < 30 * 60_000) return;
+  if (!s.sock) return;
+  try {
+    const gs = await comPrazo(s.sock.groupFetchAllParticipating(), 30000, "lista de grupos demorou");
+    const lista = Object.values(gs).map((g) => ({ id: g.id, nome: String(g.subject || "").trim() }));
+    s.grupos = new Map(lista.map((g) => [chaveGrupo(g.nome), g.id]));
+    s.nomesGrupo = new Map(lista.map((g) => [g.id, g.nome]));
+    s.gruposEm = agora; s.gruposFalhas = 0; s.gruposEspera = 0;
+    fs.writeFileSync(arqGrupos(s.id), JSON.stringify(lista));
+    log(`[${s.nome}] ${lista.length} grupos carregados`);
+  } catch (e) {
+    s.gruposFalhas = (s.gruposFalhas || 0) + 1;
+    const espera = Math.min(60, 2 ** s.gruposFalhas) * 30_000; // 1 min, 2, 4… até 30 min
+    s.gruposEspera = agora + espera;
+    log(`[${s.nome}] grupos: ${e.message} — tento de novo em ${Math.round(espera / 60000)} min`);
+  }
 }
 
 async function iniciar(clinicaId, nome) {
@@ -49,22 +75,34 @@ async function iniciar(clinicaId, nome) {
   const pasta = path.join(DADOS, clinicaId);
   const { state, saveCreds } = await useMultiFileAuthState(pasta);
   const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
-  const sock = makeWASocket({ auth: state, logger: silencioso, version, browser: Browsers.ubuntu("Farol PIER7"), markOnlineOnConnect: false, syncFullHistory: false });
+  const sock = makeWASocket({
+    auth: state, logger: silencioso, version, browser: Browsers.ubuntu("Farol PIER7"), markOnlineOnConnect: false, syncFullHistory: false,
+    shouldSyncHistoryMessage: () => false, getMessage: async () => undefined, // sem histórico; pedidos de reenvio não derrubam
+  });
   const s = sessoes.get(clinicaId) ?? { status: "aguardando_qr", qr: null, numero: null, grupos: new Map(), nomesGrupo: new Map(), enviados: new Set(), nome };
-  s.sock = sock;
+  s.id = clinicaId; s.nome = nome || s.nome; s.sock = sock;
+  if (!s.gruposEm) carregarGrupos(clinicaId, s);
   sessoes.set(clinicaId, s);
   sock.ev.on("creds.update", saveCreds);
   sock.ev.on("connection.update", async (u) => {
     if (u.qr) { s.status = "aguardando_qr"; s.qr = await QRCode.toDataURL(u.qr, { margin: 1, width: 320 }); log(`[${nome}] QR novo`); }
-    if (u.connection === "open") { s.status = "conectado"; s.qr = null; s.numero = soDigitos(sock.user?.id); log(`[${nome}] conectado ${s.numero}`); await atualizarGrupos(s); }
+    if (u.connection === "open") {
+      s.status = "conectado"; s.qr = null; s.numero = soDigitos(sock.user?.id); s.quedas = 0; log(`[${nome}] conectado ${s.numero}`);
+      setTimeout(() => atualizarGrupos(s).catch(() => {}), 15000); // não pede grupos logo na conexão
+    }
     if (u.connection === "close") {
       const code = u.lastDisconnect?.error?.output?.statusCode;
       s.sock = null;
       if (code === DisconnectReason.loggedOut) { log(`[${nome}] deslogado`); s.status = "desconectado"; s.qr = null; fs.rmSync(pasta, { recursive: true, force: true }); }
-      else { log(`[${nome}] caiu (${code}), reconectando`); setTimeout(() => iniciar(clinicaId, nome).catch((e) => log(e.message)), 3000); }
+      else {
+        s.quedas = (s.quedas || 0) + 1;
+        const espera = Math.min(300, 5 * 2 ** (s.quedas - 1)) * 1000; // 5 s, 10, 20… até 5 min
+        log(`[${nome}] caiu (${code}), reconectando em ${espera / 1000}s`);
+        setTimeout(() => iniciar(clinicaId, nome).catch((e) => log(e.message)), espera);
+      }
     }
   });
-  sock.ev.on("groups.update", () => atualizarGrupos(s));
+  sock.ev.on("groups.update", () => { s.gruposEm = 0; });
   sock.ev.on("messages.upsert", async ({ messages, type }) => {
     if (type !== "notify") return;
     for (const msg of messages) {
@@ -85,7 +123,8 @@ async function tratar(clinicaId, s, msg) {
     return;
   }
   if (grupo) {
-    const nome = s.nomesGrupo.get(jid) || (await atualizarGrupos(s), s.nomesGrupo.get(jid));
+    let nome = s.nomesGrupo.get(jid);
+    if (!nome) { await atualizarGrupos(s, true); nome = s.nomesGrupo.get(jid); }
     if (!nome) return;
     await farol("recebido", { clinicaId, grupo: nome, de: numeroDe(msg.key), texto, citado: citadoDe(msg.message), waMessageId: msg.key.id });
     return;
@@ -116,7 +155,7 @@ async function enviar(m) {
   if (m.tipo === "grupo") {
     const k = chaveGrupo(m.destino);
     jid = s.grupos.get(k);
-    if (!jid) { await atualizarGrupos(s); jid = s.grupos.get(k) || [...s.grupos.entries()].find(([n]) => n.includes(k) || k.includes(n))?.[1]; }
+    if (!jid) { await atualizarGrupos(s, true); jid = s.grupos.get(k) || [...s.grupos.entries()].find(([n]) => n.includes(k) || k.includes(n))?.[1]; }
     if (!jid) {
       const nomes = [...(s.nomesGrupo?.values() || [])].slice(0, 15).join(" | ");
       log(`[${s.nome}] grupo "${m.destino}" não encontrado. Grupos deste WhatsApp: ${nomes || "(nenhum carregado)"}`);
@@ -166,7 +205,7 @@ async function ciclo() {
 
 log(`Motor do Atendimento ligado (${FAROL}).`);
 // reabre as sessões que já estavam conectadas antes de reiniciar
-for (const id of fs.readdirSync(DADOS)) if (fs.existsSync(path.join(DADOS, id, "creds.json"))) sessoes.set(id, { status: "conectado", grupos: new Map(), nomesGrupo: new Map(), enviados: new Set(), nome: id });
+for (const id of fs.readdirSync(DADOS)) if (!id.endsWith(".json") && fs.existsSync(path.join(DADOS, id, "creds.json"))) sessoes.set(id, { id, status: "conectado", grupos: new Map(), nomesGrupo: new Map(), enviados: new Set(), nome: id });
 for (;;) {
   try { await ciclo(); } catch (e) { log(e.message); }
   await new Promise((r) => setTimeout(r, INTERVALO));
