@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { garantirColunaArea } from "@/lib/equipe";
 import { eq, sql } from "drizzle-orm";
 import {
   CLIENT_COOKIE,
@@ -58,8 +59,9 @@ export async function POST(req: Request) {
 
   // 2) Equipe (acesso só ao Estúdio de vídeo)
   if (login.includes("@")) {
-    const r = await db.execute(sql`SELECT id, nome, papel, ativo, senha_hash FROM usuarios_equipe WHERE email = ${login}`);
-    const m = (((r as unknown as { rows?: unknown[] }).rows ?? []) as { id: string; nome: string; papel: "ver" | "editar" | "aprovar"; ativo: boolean; senha_hash: string }[])[0];
+    await garantirColunaArea();
+    const r = await db.execute(sql`SELECT id, nome, papel, area, ativo, senha_hash FROM usuarios_equipe WHERE email = ${login}`);
+    const m = (((r as unknown as { rows?: unknown[] }).rows ?? []) as { id: string; nome: string; papel: "ver" | "editar" | "aprovar"; area: string; ativo: boolean; senha_hash: string }[])[0];
     if (m) {
       if (!m.ativo || !verifyPassword(password, m.senha_hash)) {
         await wait();
@@ -67,7 +69,7 @@ export async function POST(req: Request) {
       }
       await db.execute(sql`UPDATE usuarios_equipe SET ultimo_login = now() WHERE id = ${m.id}::uuid`);
       const res = NextResponse.json({ ok: true, next: "/estudio" });
-      res.cookies.set(TEAM_COOKIE, await createTeamSessionToken({ id: m.id, nome: m.nome, papel: m.papel }), cookieOpts);
+      res.cookies.set(TEAM_COOKIE, await createTeamSessionToken({ id: m.id, nome: m.nome, papel: m.papel, area: m.area === "marketing" ? "marketing" : "estudio" }), cookieOpts);
       res.cookies.delete(CLIENT_COOKIE);
       res.cookies.delete(SESSION_COOKIE);
       return res;

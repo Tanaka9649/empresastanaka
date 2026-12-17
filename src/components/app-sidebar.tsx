@@ -50,17 +50,18 @@ const ativo = (pathname: string, it: Item) => (it.exato ? pathname === it.href :
 
 
 /* ---------- busca rápida (Ctrl K) ---------- */
-function BuscaRapida({ hidden }: { hidden: string[] }) {
+function BuscaRapida({ hidden, itens, restrito }: { hidden: string[]; itens: Item[]; restrito: boolean }) {
   const router = useRouter();
   const [q, setQ] = useState("");
   const [aberta, setAberta] = useState(false);
   const ref = useRef<HTMLInputElement>(null);
   const todos = useMemo(() => {
-    const out: { href: string; label: string; grupo: string }[] = MARKETING.map((m) => ({ href: m.href, label: m.label, grupo: "Marketing" }));
+    const out: { href: string; label: string; grupo: string }[] = itens.map((m) => ({ href: m.href, label: m.label, grupo: "Marketing" }));
+    if (restrito) return out;
     for (const b of BRAND_LIST.filter((x) => !hidden.includes(x.slug))) for (const it of companyNav(b)) out.push({ href: it.href, label: `${b.name} · ${it.label}`, grupo: "Empresas" });
     out.push({ href: "/configuracoes", label: "Configurações", grupo: "Conta" });
     return out;
-  }, [hidden]);
+  }, [hidden, itens, restrito]);
   const achados = q.trim() ? todos.filter((t) => t.label.toLowerCase().includes(q.toLowerCase())).slice(0, 8) : [];
 
   useEffect(() => {
@@ -106,8 +107,21 @@ function BuscaRapida({ hidden }: { hidden: string[] }) {
   );
 }
 
-export function AppSidebar({ hidden = [] }: { hidden?: string[] }) {
+const MKT_EQUIPE = ["/videos", "/estudio", "/landing-tangent", "/conexoes"];
+
+export function AppSidebar({ hidden = [], restrito = false, area = "tudo", nome = "Guilherme Tanaka" }: { hidden?: string[]; restrito?: boolean; area?: "tudo" | "marketing" | "estudio"; nome?: string }) {
   const pathname = usePathname();
+  const router = useRouter();
+  // equipe: "marketing" vê o marketing (sem Hub, empresas e configurações); "estudio" só o Estúdio
+  const marketing = !restrito ? MARKETING : MARKETING.filter((m) => (area === "marketing" ? MKT_EQUIPE : ["/estudio"]).includes(m.href));
+  const rail = !restrito ? RAIL : RAIL.filter((r) => r.href !== "/");
+  const inicio = restrito ? "/estudio" : "/";
+  const iniciais = nome.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]?.toUpperCase()).join("") || "?";
+  async function sair() {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    router.push("/login");
+    router.refresh();
+  }
   const [open, setOpen] = useState(false);
   const activeSlug = BRAND_LIST.find((b) => pathname === `/${b.slug}` || pathname.startsWith(`/${b.slug}/`))?.slug;
 
@@ -127,14 +141,14 @@ export function AppSidebar({ hidden = [] }: { hidden?: string[] }) {
       <nav className="flex-1 space-y-5 overflow-y-auto px-2 pb-3">
         <div className="space-y-0.5">
           <p className="flex h-7 items-center px-2 text-[12px] font-medium text-muted-foreground">Marketing</p>
-          {MARKETING.map((m) => (
+          {marketing.map((m) => (
             <Link key={m.href} href={m.href} onClick={() => setOpen(false)} className={item(ativo(pathname, m))}>
               <m.icon className="h-4 w-4 shrink-0" /> <span className="truncate">{m.label}</span>
             </Link>
           ))}
         </div>
 
-        <div className="space-y-0.5">
+        {!restrito && <div className="space-y-0.5">
           <p className="flex h-7 items-center justify-between px-2 text-[12px] font-medium text-muted-foreground">
             Empresas
             {hidden.length > 0 && (
@@ -161,13 +175,13 @@ export function AppSidebar({ hidden = [] }: { hidden?: string[] }) {
               </div>
             );
           })}
-        </div>
+        </div>}
       </nav>
-      <div className="border-t border-border p-2">
+      {!restrito && <div className="border-t border-border p-2">
         <Link href="/configuracoes" onClick={() => setOpen(false)} className={item(pathname.startsWith("/configuracoes"))}>
           <Settings className="h-4 w-4" /> Configurações
         </Link>
-      </div>
+      </div>}
     </div>
   );
 
@@ -178,25 +192,31 @@ export function AppSidebar({ hidden = [] }: { hidden?: string[] }) {
         <button type="button" onClick={() => setOpen(true)} aria-label="Abrir menu" className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-white/[0.07] lg:hidden">
           <Menu className="h-4 w-4" />
         </button>
-        <Link href="/" className="flex h-7 items-center gap-2 rounded-sm bg-white/[0.07] pl-1 pr-2.5 text-[14px] font-semibold">
+        <Link href={inicio} className="flex h-7 items-center gap-2 rounded-sm bg-white/[0.07] pl-1 pr-2.5 text-[14px] font-semibold">
           <FarolLogo className="h-6 w-6 text-foreground" />
           Farol PIER7
         </Link>
-        <div className="flex flex-1 justify-center"><div className="hidden sm:block"><BuscaRapida hidden={hidden} /></div></div>
+        <div className="flex flex-1 justify-center"><div className="hidden sm:block"><BuscaRapida hidden={hidden} itens={marketing} restrito={restrito} /></div></div>
         <div className="flex items-center gap-1 pr-1">
           <ThemeToggle className="h-7 w-7 border-0 bg-transparent text-muted-foreground hover:bg-white/[0.07]" />
-          <form action={logout}>
-            <button type="submit" title="Sair" className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-white/[0.07] hover:text-foreground">
+          {restrito ? (
+            <button type="button" onClick={sair} title="Sair" className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-white/[0.07] hover:text-foreground">
               <LogOut className="h-4 w-4" />
             </button>
-          </form>
-          <span className="ml-1 flex h-6 w-6 items-center justify-center rounded-full bg-[#2563eb] text-[11px] font-semibold text-white" title="Guilherme Tanaka">GT</span>
+          ) : (
+            <form action={logout}>
+              <button type="submit" title="Sair" className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-white/[0.07] hover:text-foreground">
+                <LogOut className="h-4 w-4" />
+              </button>
+            </form>
+          )}
+          <span className="ml-1 flex h-6 w-6 items-center justify-center rounded-full bg-[#2563eb] text-[11px] font-semibold text-white" title={nome}>{iniciais}</span>
         </div>
       </header>
 
       {/* Trilho (52px) */}
       <aside className="fixed bottom-1.5 left-1.5 top-10 z-20 hidden w-[52px] flex-col items-center gap-1 rounded-lg bg-card py-2 lg:flex">
-        {RAIL.map((r) => {
+        {rail.map((r) => {
           const on = ativo(pathname, r);
           return (
             <Link key={r.href} href={r.href} className="group flex w-full flex-col items-center gap-0.5 py-1" title={r.label}>
@@ -208,10 +228,12 @@ export function AppSidebar({ hidden = [] }: { hidden?: string[] }) {
             </Link>
           );
         })}
+{!restrito && (
         <Link href="/configuracoes" className="group mt-auto flex w-full flex-col items-center gap-0.5 py-1" title="Configurações">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground group-hover:bg-white/[0.07] group-hover:text-foreground"><Settings className="h-4 w-4" /></span>
           <span className="text-[10px] font-semibold text-muted-foreground">Ajustes</span>
         </Link>
+        )}
       </aside>
 
       {/* Barra lateral (256px) */}

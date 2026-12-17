@@ -65,10 +65,11 @@ export function safeEqual(a: string, b: string): boolean {
 
 export const TEAM_COOKIE = "farol_equipe";
 export type Papel = "ver" | "editar" | "aprovar";
-export type TeamSession = { id: string; nome: string; papel: Papel };
+export type AreaEquipe = "estudio" | "marketing";
+export type TeamSession = { id: string; nome: string; papel: Papel; area?: AreaEquipe };
 
 export async function createTeamSessionToken(t: TeamSession) {
-  return new SignJWT({ sub: t.id, role: "equipe", nome: t.nome, papel: t.papel })
+  return new SignJWT({ sub: t.id, role: "equipe", nome: t.nome, papel: t.papel, area: t.area ?? "estudio" })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(`${SESSION_DAYS}d`)
@@ -82,7 +83,7 @@ export async function verifyTeamSessionToken(token: string | undefined): Promise
     if (payload.role !== "equipe" || typeof payload.sub !== "string") return null;
     const papel = payload.papel as Papel;
     if (!["ver", "editar", "aprovar"].includes(papel)) return null;
-    return { id: payload.sub, nome: String(payload.nome ?? ""), papel };
+    return { id: payload.sub, nome: String(payload.nome ?? ""), papel, area: payload.area === "marketing" ? "marketing" : "estudio" };
   } catch {
     return null;
   }
