@@ -27,6 +27,9 @@ async function farol(acao, body) {
   return j;
 }
 
+// nome de grupo comparável: sem acento, sem emoji, minúsculo, espaços únicos
+const chaveGrupo = (n) => String(n || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim().toLowerCase();
+const comPrazo = (p, ms, msg) => Promise.race([p, new Promise((_, r) => setTimeout(() => r(new Error(msg)), ms))]);
 const soDigitos = (jid) => String(jid || "").split("@")[0].split(":")[0].replace(/\D/g, "");
 const textoDe = (m) => m?.conversation || m?.extendedTextMessage?.text || m?.imageMessage?.caption || m?.videoMessage?.caption || m?.buttonsResponseMessage?.selectedDisplayText || m?.listResponseMessage?.title || null;
 const citadoDe = (m) => { const q = m?.extendedTextMessage?.contextInfo?.quotedMessage || m?.imageMessage?.contextInfo?.quotedMessage; return q ? textoDe(q) : null; };
@@ -36,7 +39,7 @@ const numeroDe = (key) => soDigitos(key.senderPn || key.participantPn || key.rem
 async function atualizarGrupos(s) {
   try {
     const gs = await s.sock.groupFetchAllParticipating();
-    s.grupos = new Map(Object.values(gs).map((g) => [g.subject.trim().toLowerCase(), g.id]));
+    s.grupos = new Map(Object.values(gs).map((g) => [chaveGrupo(g.subject), g.id]));
     s.nomesGrupo = new Map(Object.values(gs).map((g) => [g.id, g.subject.trim()]));
   } catch (e) { log("grupos:", e.message); }
 }
@@ -111,16 +114,21 @@ async function enviar(m) {
   if (!s?.sock || s.status !== "conectado") return farol("enviado", { id: m.id, erro: "WhatsApp da clínica desconectado" });
   let jid, numeroReal = null;
   if (m.tipo === "grupo") {
-    jid = s.grupos.get(String(m.destino).trim().toLowerCase());
-    if (!jid) { await atualizarGrupos(s); jid = s.grupos.get(String(m.destino).trim().toLowerCase()); }
-    if (!jid) return farol("enviado", { id: m.id, erro: `grupo "${m.destino}" não encontrado nesse WhatsApp` });
+    const k = chaveGrupo(m.destino);
+    jid = s.grupos.get(k);
+    if (!jid) { await atualizarGrupos(s); jid = s.grupos.get(k) || [...s.grupos.entries()].find(([n]) => n.includes(k) || k.includes(n))?.[1]; }
+    if (!jid) {
+      const nomes = [...(s.nomesGrupo?.values() || [])].slice(0, 15).join(" | ");
+      log(`[${s.nome}] grupo "${m.destino}" não encontrado. Grupos deste WhatsApp: ${nomes || "(nenhum carregado)"}`);
+      return farol("enviado", { id: m.id, erro: `grupo "${m.destino}" não encontrado. Grupos vistos: ${nomes || "nenhum"}` });
+    }
   } else {
     // confere qual formato do número existe no WhatsApp (com ou sem o 9)
     const d = String(m.destino).replace(/\D/g, "");
     const variantes = [d];
     if (d.length === 13 && d[4] === "9") variantes.push(d.slice(0, 4) + d.slice(5));
     if (d.length === 12) variantes.push(d.slice(0, 4) + "9" + d.slice(4));
-    const r = await s.sock.onWhatsApp(...variantes.map((v) => `${v}@s.whatsapp.net`)).catch(() => []);
+    const r = await comPrazo(s.sock.onWhatsApp(...variantes.map((v) => `${v}@s.whatsapp.net`)), 20000, "consulta do número demorou").catch((e) => { log(`[${s.nome}] onWhatsApp:`, e.message); return []; });
     const ok = (r || []).find((x) => x.exists);
     if (!ok) return farol("enviado", { id: m.id, erro: "número não tem WhatsApp" });
     jid = ok.jid; numeroReal = soDigitos(ok.jid);
@@ -129,7 +137,7 @@ async function enviar(m) {
     await s.sock.sendPresenceUpdate("composing", jid).catch(() => {});
     await new Promise((r) => setTimeout(r, Math.min(6000, 800 + (m.texto?.length || 0) * 35)));
     const conteudo = m.midiaUrl ? { image: { url: m.midiaUrl }, caption: m.texto || undefined } : { text: m.texto || "" };
-    const res = await s.sock.sendMessage(jid, conteudo);
+    const res = await comPrazo(s.sock.sendMessage(jid, conteudo), 30000, "envio demorou mais de 30s");
     await s.sock.sendPresenceUpdate("paused", jid).catch(() => {});
     if (!res?.key?.id) return farol("enviado", { id: m.id, erro: "WhatsApp não confirmou o envio" });
     s.enviados.add(res.key.id);
@@ -137,6 +145,7 @@ async function enviar(m) {
     await farol("enviado", { id: m.id, waMessageId: res.key.id, numeroReal });
     log(`[${s.nome}] enviado ${m.tipo} ${m.tipo === "grupo" ? m.destino : numeroReal}`);
   } catch (e) {
+    log(`[${s.nome}] falha ao enviar ${m.tipo}:`, e.message);
     await farol("enviado", { id: m.id, erro: e.message });
   }
 }
@@ -149,7 +158,10 @@ async function ciclo() {
     if (x.quer === "conectado" && !s?.sock) await iniciar(x.clinicaId, x.nome).catch((e) => log("iniciar:", e.message));
     if (x.quer === "desconectado" && s && s.status !== "desconectado") await parar(x.clinicaId);
   }
-  for (const m of r.enviar || []) await enviar(m).catch((e) => log("enviar:", e.message));
+  for (const m of r.enviar || []) {
+    log(`→ enviar ${m.tipo} para ${m.tipo === "grupo" ? m.destino : String(m.destino).slice(0, 4) + "…" + String(m.destino).slice(-4)}`);
+    await enviar(m).catch((e) => log("enviar:", e.message));
+  }
 }
 
 log(`Motor do Atendimento ligado (${FAROL}).`);
