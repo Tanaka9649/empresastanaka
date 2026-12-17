@@ -19,6 +19,11 @@ export async function GET(req: Request) {
   const u = new URL(req.url);
   const empresa = u.searchParams.get("empresa") ?? "";
   if (!isBrandSlug(empresa)) return NextResponse.json({ ok: false, error: "empresa inválida" }, { status: 400 });
+  const doCliente = u.searchParams.get("cliente");
+  if (doCliente) {
+    const c = (await listarClinicas(empresa)).find((x) => x.clientId === doCliente);
+    return NextResponse.json({ ok: true, slug: c?.slug ?? null });
+  }
   const slug = u.searchParams.get("clinica");
   if (!slug) {
     const [clinicas, clientes] = await Promise.all([listarClinicas(empresa), clientesDaEmpresa(empresa)]);

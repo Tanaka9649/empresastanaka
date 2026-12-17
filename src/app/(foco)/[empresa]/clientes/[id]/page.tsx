@@ -1,3 +1,4 @@
+import { AtendimentoCliente } from "@/components/atendimento/atendimento-cliente";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, asc, desc, eq, ne } from "drizzle-orm";
@@ -76,6 +77,7 @@ export default async function ClientDetailPage({ params, searchParams }: { param
           </div>
         )}
         {aba === "leads" && <PatientsTab client={client} />}
+        {aba === "atendimento" && <AtendimentoCliente empresa={brand.slug} clientId={id} />}
         {aba === "trafego" && <MetaTab slug={brand.slug} clientId={id} period={period} hasAccount={!!client.metaAdAccountId} />}
         {aba === "formularios" && <FormsTab slug={brand.slug} clientId={id} clientName={client.name} period={period} />}
         {aba === "vendas" && <BlingTab slug={brand.slug} clientId={id} clientName={client.name} period={period} hasRef={!!client.blingAccountRef} />}

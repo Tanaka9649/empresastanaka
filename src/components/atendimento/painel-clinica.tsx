@@ -23,7 +23,7 @@ const lbl = "mb-1 block text-[12px] font-medium text-muted-foreground";
 const fmtTel = (t: string) => t.replace(/^55(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3");
 const DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
-export function PainelClinica({ empresa, slug }: { empresa: string; slug: string }) {
+export function PainelClinica({ empresa, slug, embutido }: { empresa: string; slug: string; embutido?: boolean }) {
   const [c, setC] = useState<Clinica | null>(null);
   const [leads, setLeads] = useState<Lead[]>([]);
   const [num, setNum] = useState<Painel | null>(null);
@@ -56,8 +56,8 @@ export function PainelClinica({ empresa, slug }: { empresa: string; slug: string
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
-        <Link href={`/${empresa}/atendimento`} className="text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /></Link>
-        <h1 className="text-xl font-semibold">{c.nome}</h1>
+        {!embutido && <Link href={`/${empresa}/atendimento`} className="text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /></Link>}
+        {embutido ? <h2 className="text-[15px] font-semibold">Atendente de IA no WhatsApp</h2> : <h1 className="text-xl font-semibold">{c.nome}</h1>}
         <span className={`rounded-full border px-2 py-0.5 text-[11px] ${c.whatsappStatus === "conectado" ? "border-emerald-800 text-emerald-400" : "border-border text-muted-foreground"}`}>
           WhatsApp {c.whatsappStatus === "conectado" ? "conectado" : c.whatsappStatus === "aguardando_qr" ? "aguardando QR" : "desconectado"}
         </span>
