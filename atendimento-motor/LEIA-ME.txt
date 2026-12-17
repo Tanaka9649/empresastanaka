@@ -1,0 +1,13 @@
+Motor de WhatsApp do Atendimento — Farol PIER7
+
+Precisa de Node 20+. Variáveis:
+  ATEND_TOKEN  token gerado no Farol (cliente → Atendimento (IA) → Conexão → Gerar token do motor)
+  FAROL_URL    https://empresastanaka.vercel.app (padrão)
+  DATA_DIR     pasta onde ficam as sessões do WhatsApp (precisa persistir entre reinícios)
+
+Instalar e rodar:
+  npm install --omit=dev
+  ATEND_TOKEN=... DATA_DIR=/caminho/persistente node motor.mjs
+
+O motor não decide nada: só conecta o WhatsApp por QR, entrega ao Farol o que chega
+e envia o que o Farol mandar. Só fala com leads; ignora qualquer outra conversa.
