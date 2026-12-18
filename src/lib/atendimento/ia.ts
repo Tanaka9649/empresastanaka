@@ -78,3 +78,19 @@ export async function lerHorario(textoAtendente: string, hojeISO: string): Promi
   );
   return json(r);
 }
+
+/** Corrige o que a pessoa digitou no formulário (erros de digitação, maiúsculas) antes de usar nas mensagens. */
+export async function limparLead(d: { nome: string; cidade: string | null; procedimento: string | null }): Promise<{ nome: string; cidade: string | null; procedimento: string | null }> {
+  const r = await claude(
+    `Você revisa dados digitados por um cliente num formulário de clínica de estética no Brasil, antes de serem usados numa mensagem de WhatsApp. Corrija erros de digitação, acentos e maiúsculas. Não invente nada.
+- nome: nome próprio com iniciais maiúsculas. Se não parecer um nome de pessoa, devolva exatamente como veio.
+- cidade: nome correto da cidade brasileira. Se for ilegível ou não for uma cidade, devolva null.
+- procedimento: nome correto do procedimento estético, em minúsculas (ex.: "rinomodelçaõ" → "rinomodelação", "botoks" → "botox"). Se for ilegível ou não for um procedimento, devolva null.
+Responda SÓ com JSON {"nome": "...", "cidade": "..." ou null, "procedimento": "..." ou null}.`,
+    JSON.stringify(d),
+    200,
+  );
+  const j = json<{ nome?: string; cidade?: string | null; procedimento?: string | null }>(r);
+  const txt = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
+  return { nome: txt(j.nome, 80) ?? d.nome, cidade: txt(j.cidade, 80), procedimento: txt(j.procedimento, 80) };
+}

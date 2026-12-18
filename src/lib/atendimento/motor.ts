@@ -5,7 +5,7 @@ import { put } from "@vercel/blob";
 import { getDb } from "@/lib/db";
 import { atendClinicas, atendLeads, atendMensagens, atendSaida, atendTokens, type AtendClinica, type AtendLead } from "@/lib/db/schema";
 import { comPadrao, normalizarTelefone, type ConfigClinica } from "./config";
-import { decidir, lerHorario } from "./ia";
+import { decidir, lerHorario, limparLead } from "./ia";
 
 /* ---------------- token do motor ---------------- */
 
@@ -37,7 +37,7 @@ export async function statusMotor() {
 const cfgDe = (c: AtendClinica) => comPadrao(c.config as Partial<ConfigClinica>);
 const primeiroNome = (n: string) => n.trim().split(/\s+/)[0] ?? n;
 const render = (t: string, c: AtendClinica, l: Pick<AtendLead, "nome" | "cidade" | "procedimento">) =>
-  t.replaceAll("{nome}", primeiroNome(l.nome)).replaceAll("{clinica}", c.nome).replaceAll("{cidade}", l.cidade ?? "").replaceAll("{procedimento}", l.procedimento ?? "o procedimento")
+  t.replaceAll("{nome}", primeiroNome(l.nome)).replaceAll("{clinica}", c.nome).replaceAll("{cidade}", l.cidade ?? "").replaceAll("{procedimento}", l.procedimento ?? "nossos procedimentos")
     .replaceAll("{cliente}", c.nome);
 /** Mesmo número com ou sem o 9 (o WhatsApp às vezes cadastra sem). */
 const chaveTel = (t: string) => { const d = normalizarTelefone(t); return d.slice(0, 4) + d.slice(-8); };
@@ -82,6 +82,18 @@ export async function rotina() {
       const novos = await db.select().from(atendLeads).where(and(eq(atendLeads.clinicaId, c.id), eq(atendLeads.status, "novo"), eq(atendLeads.iaPausada, false))).orderBy(asc(atendLeads.createdAt)).limit(5);
       for (const l of novos) {
         await db.update(atendLeads).set({ status: "contatado", contatoEm: new Date(), lembreteEm: new Date(Date.now() + cfg.lembreteMin * 60_000), updatedAt: new Date() }).where(and(eq(atendLeads.id, l.id), eq(atendLeads.status, "novo")));
+        // corrige o que a pessoa digitou errado no formulário antes de usar nas mensagens
+        try {
+          const limpo = await limparLead({ nome: l.nome, cidade: l.cidade, procedimento: l.procedimento });
+          if (limpo.nome !== l.nome || limpo.cidade !== l.cidade || limpo.procedimento !== l.procedimento) {
+            const original = { nome: l.nome, cidade: l.cidade, procedimento: l.procedimento };
+            await db.update(atendLeads).set({ ...limpo, respostas: { ...((l.respostas ?? {}) as object), _digitado: original } }).where(eq(atendLeads.id, l.id));
+            Object.assign(l, limpo);
+          }
+        } catch {
+          // sem a revisão, não arrisca repetir erro de digitação na mensagem
+          l.procedimento = null;
+        }
         const aviso = `🆕 Novo lead${l.teste ? " (TESTE)" : ""}\n${l.nome} · ${fmtTel(l.telefone)}${l.cidade ? `\nCidade: ${l.cidade}` : ""}${l.procedimento ? `\nInteresse: ${l.procedimento}` : ""}\nA IA já vai chamar no WhatsApp.`;
         for (const g of paraGrupos(c)) await enfileirar(c, { tipo: "grupo", destino: g, texto: aviso, leadId: null });
         await enfileirar(c, { tipo: "lead", destino: l.telefone, texto: render(cfg.mensagemInicial, c, l), leadId: l.id });
