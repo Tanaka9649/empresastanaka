@@ -1,12 +1,12 @@
 {
   "name": "farol-atendimento-motor",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "Motor de WhatsApp do Atendimento do Farol PIER7 (uma sessão por clínica, por QR code).",
   "scripts": { "start": "node motor.mjs" },
   "dependencies": {
-    "@whiskeysockets/baileys": "^6.7.18",
+    "baileys": "^7.2.4",
     "pino": "^9.6.0",
     "qrcode": "^1.5.4"
   },

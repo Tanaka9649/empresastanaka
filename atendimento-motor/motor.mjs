@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import QRCode from "qrcode";
 import pino from "pino";
-import makeWASocket, { DisconnectReason, useMultiFileAuthState, downloadMediaMessage, fetchLatestBaileysVersion, Browsers } from "@whiskeysockets/baileys";
+import makeWASocket, { DisconnectReason, useMultiFileAuthState, downloadMediaMessage, fetchLatestBaileysVersion, Browsers } from "baileys";
 
 const FAROL = (process.env.FAROL_URL || "https://empresastanaka.vercel.app").replace(/\/$/, "");
 const TOKEN = process.env.ATEND_TOKEN || "";
