@@ -31,6 +31,8 @@ export type Estilo = {
   legendas?: boolean; headline?: boolean;
   palavrasPorVez?: number; destaqueTipo?: "cor" | "caixa" | "maior" | "sublinhado" | "nenhum"; opacidadeOutras?: number; sombra?: boolean;
   ctaAtivo?: boolean; ctaDuracao?: number; ctaCorTexto?: string; ctaCorFundo?: string; ctaFonte?: string; ctaTamanho?: number; ctaPos?: "topo" | "meio" | "baixo";
+  tituloFonte?: string; tituloPeso?: number; tituloTamanho?: number; tituloCorTexto?: string; tituloCorFundo?: string; tituloFundo?: boolean;
+  tituloContorno?: number; tituloMaiusculas?: boolean; tituloPosY?: number; tituloDuracao?: number;
   // do bloco de edição
   enquadramento?: "preencher" | "caber"; videoPosX?: number; videoPosY?: number; volumeViral?: number;
 };
@@ -165,7 +167,9 @@ export const VideoEsteira: React.FC<Props> = (p) => {
   const frame = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
   const { estilo } = p;
-  const ganchoFim = s(2.6);
+  const durTitulo = estilo.tituloDuracao ?? 2.6;
+  const ganchoFim = durTitulo > 0 ? s(durTitulo) : Number.MAX_SAFE_INTEGER; // 0 = título o vídeo todo
+  const tituloComFundo = estilo.tituloFundo !== false;
   const ctaIni = durationInFrames - s(Math.max(1, Math.min(10, estilo.ctaDuracao ?? 2.8)));
   const ctaPos: React.CSSProperties = estilo.ctaPos === "topo" ? { top: 180 } : estilo.ctaPos === "meio" ? { top: "45%" } : { bottom: 220 };
   const react = p.modo === "react" && p.viral;
@@ -214,10 +218,15 @@ export const VideoEsteira: React.FC<Props> = (p) => {
       <AbsoluteFill style={{ background: "linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 55%, rgba(0,0,0,0.55) 100%)" }} />
 
       {(p.capa || (estilo.headline !== false && frame < ganchoFim)) && (
-        <div style={{ position: "absolute", top: p.capa ? 300 : 150, left: 70, right: 70, textAlign: "center",
-          opacity: p.capa ? 1 : interpolate(frame, [0, 6, ganchoFim - 8, ganchoFim], [0, 1, 1, 0]) }}>
-          <span style={{ fontFamily, fontWeight: 900, fontSize: p.capa ? 120 : 76, lineHeight: 1.05, color: "#000", background: estilo.cor,
-            padding: "10px 26px", boxDecorationBreak: "clone", WebkitBoxDecorationBreak: "clone", textTransform: "uppercase" }}>{p.tituloCapa}</span>
+        <div style={{ position: "absolute", top: p.capa ? 300 : `${estilo.tituloPosY ?? 8}%`, left: 70, right: 70, textAlign: "center",
+          opacity: p.capa ? 1 : durTitulo > 0 ? interpolate(frame, [0, 6, ganchoFim - 8, ganchoFim], [0, 1, 1, 0]) : interpolate(frame, [0, 6], [0, 1], { extrapolateRight: "clamp" }) }}>
+          <span style={{ fontFamily: `${estilo.tituloFonte || "Montserrat"}, Montserrat, Arial, sans-serif`, fontWeight: estilo.tituloPeso ?? 900,
+            fontSize: p.capa ? 120 : (estilo.tituloTamanho ?? 76), lineHeight: tituloComFundo ? 1.05 : 1.12,
+            color: estilo.tituloCorTexto ?? "#000", background: tituloComFundo ? (estilo.tituloCorFundo ?? estilo.cor) : undefined,
+            padding: tituloComFundo ? "10px 26px" : 0, boxDecorationBreak: "clone", WebkitBoxDecorationBreak: "clone",
+            WebkitTextStroke: !tituloComFundo && (estilo.tituloContorno ?? 4) ? `${estilo.tituloContorno ?? 4}px #000` : undefined, paintOrder: "stroke",
+            textShadow: tituloComFundo ? undefined : "0 6px 18px rgba(0,0,0,0.65)",
+            textTransform: estilo.tituloMaiusculas === false ? "none" : "uppercase" }}>{p.tituloCapa}</span>
         </div>
       )}
 

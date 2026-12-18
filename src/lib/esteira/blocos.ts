@@ -39,6 +39,17 @@ export type EstiloCfg = {
   ctaFonte: string;
   ctaTamanho: number; // 30-90
   ctaPos: "topo" | "meio" | "baixo";
+  // título que aparece no começo do vídeo
+  tituloFonte: string;
+  tituloPeso: number;
+  tituloTamanho: number; // 40-120
+  tituloCorTexto: string;
+  tituloCorFundo: string;
+  tituloFundo: boolean; // caixa atrás do texto
+  tituloContorno: number; // usado quando não tem caixa
+  tituloMaiusculas: boolean;
+  tituloPosY: number; // 5-85 %
+  tituloDuracao: number; // segundos no começo; 0 = o vídeo todo
 };
 export type EnquadramentoCfg = { enquadramento: "preencher" | "caber"; posX: number; posY: number };
 export type CortesCfg = EnquadramentoCfg & { resultado: "cortes" | "inteiro"; quantidade: number; duracaoMax: number; removerPausas: boolean; removerRepeticoes: boolean };
@@ -61,6 +72,8 @@ export const ESTILO_BASE: EstiloCfg = {
   barraProgresso: true, zoom: true, logoUrl: null,
   palavrasPorVez: 3, destaqueTipo: "cor", opacidadeOutras: 100, sombra: true,
   ctaAtivo: true, ctaDuracao: 2.8, ctaCorTexto: "#000000", ctaCorFundo: "#3DFF2E", ctaFonte: "Montserrat", ctaTamanho: 52, ctaPos: "baixo",
+  tituloFonte: "Montserrat", tituloPeso: 900, tituloTamanho: 76, tituloCorTexto: "#000000", tituloCorFundo: "#3DFF2E", tituloFundo: true,
+  tituloContorno: 4, tituloMaiusculas: true, tituloPosY: 8, tituloDuracao: 2.6,
 };
 const ENQ: EnquadramentoCfg = { enquadramento: "preencher", posX: 50, posY: 50 };
 

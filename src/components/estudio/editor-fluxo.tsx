@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ReactFlow, ReactFlowProvider, Background, Controls, MiniMap, Handle, Position, addEdge, applyEdgeChanges, applyNodeChanges,
   type Node, type Edge, type NodeChange, type EdgeChange, type Connection, type NodeProps, useReactFlow,
@@ -115,7 +115,15 @@ function PreviaEstilo({ c }: { c: EstiloCfg }) {
   const fundo = c.opacidadeFundo > 0 ? `${c.fundoTexto}${Math.round((c.opacidadeFundo / 100) * 255).toString(16).padStart(2, "0")}` : "transparent";
   return (
     <div className="relative mx-auto aspect-[9/16] w-[170px] overflow-hidden rounded-lg border border-[#2a2a30] bg-gradient-to-b from-[#2a3550] to-[#141416]">
-      {c.headline && <div className="absolute inset-x-2 top-3 rounded bg-white px-1.5 py-1 text-center text-[9px] font-black text-black">TÍTULO DO VÍDEO</div>}
+      {c.headline && (
+        <div className="absolute inset-x-2 text-center" style={{ top: `${c.tituloPosY}%` }}>
+          <span style={{ fontFamily: c.tituloFonte, fontWeight: c.tituloPeso, fontSize: 3 + c.tituloTamanho / 8, lineHeight: 1.15, color: c.tituloCorTexto,
+            background: c.tituloFundo ? c.tituloCorFundo : undefined, padding: c.tituloFundo ? "1px 4px" : 0, boxDecorationBreak: "clone", WebkitBoxDecorationBreak: "clone",
+            WebkitTextStroke: !c.tituloFundo && c.tituloContorno ? `${c.tituloContorno / 5}px #000` : undefined, paintOrder: "stroke" }}>
+            {c.tituloMaiusculas ? "TÍTULO DO VÍDEO" : "Título do vídeo"}
+          </span>
+        </div>
+      )}
       {c.legendas && (
         <div className="absolute -translate-x-1/2 -translate-y-1/2 text-center leading-tight" style={{ top: `${c.posY}%`, left: `${c.posX}%`, width: "88%", fontFamily: c.fonte, fontWeight: c.peso, fontStyle: c.italico ? "italic" : "normal", fontSize: 6 + c.tamanho / 8, color: c.cor, WebkitTextStroke: c.contorno ? `${c.contorno / 4}px ${c.corContorno}` : undefined, background: fundo, padding: c.opacidadeFundo ? "2px 4px" : 0, borderRadius: 3 }}>
           {pal.map((p, i) => <span key={i} style={{ color: i === 3 ? c.destaque : undefined }}>{p} </span>)}
@@ -127,7 +135,12 @@ function PreviaEstilo({ c }: { c: EstiloCfg }) {
 }
 
 function Painel(p: { n: N; ligacoes: Edge[]; nodes: N[]; contas: ContaVz[]; podeEditar: boolean; onCfg: (c: Record<string, unknown>) => void; onApagar: () => void; onFechar: () => void; onDesligar: (id: string) => void }) {
-  const [aba, setAba] = useState<"config" | "visual" | "conexoes">("config");
+  const [aba, setAbaBruto] = useState<"config" | "visual" | "conexoes">("config");
+  // guarda a rolagem de cada aba: voltar de "Visualização" não joga a "Configuração" para o início
+  const rolagem = useRef<HTMLDivElement>(null);
+  const posicoes = useRef<Record<string, number>>({});
+  const setAba = (k: "config" | "visual" | "conexoes") => { posicoes.current[aba] = rolagem.current?.scrollTop ?? 0; setAbaBruto(k); };
+  useLayoutEffect(() => { if (rolagem.current) rolagem.current.scrollTop = posicoes.current[aba] ?? 0; }, [aba]);
   const d = BLOCOS[p.n.data.tipo]; const c = p.n.data.config;
   const set = (k: string, v: unknown) => p.onCfg({ ...c, [k]: v });
   const setVarios = (o: Record<string, unknown>) => p.onCfg({ ...c, ...o });
@@ -199,8 +212,23 @@ function Painel(p: { n: N; ligacoes: Edge[]; nodes: N[]; contas: ContaVz[]; pode
         <Num t="Brilho das outras palavras %" v={e.opacidadeOutras} min={20} max={100} step={5} on={(v) => set("opacidadeOutras", v)} />
       </>}
 
+      <Secao t="Título do vídeo" />
+      <Chk t="Mostrar título" v={e.headline} on={(v) => set("headline", v)} />
+      {!!e.headline && <>
+        <p className="text-[11px] text-[#9a9aa3]">O texto do título é criado pela IA para cada vídeo e pode ser trocado na aprovação. Aqui você define a aparência.</p>
+        <Sel t="Fonte" v={e.tituloFonte} on={(v) => set("tituloFonte", v)} ops={FONTES.map((f) => [f, f])} />
+        <Sel t="Peso" v={e.tituloPeso} on={(v) => set("tituloPeso", Number(v))} ops={[["400", "Normal"], ["600", "Semi-negrito"], ["700", "Negrito"], ["900", "Extra-negrito"]]} />
+        <Num t="Tamanho" v={e.tituloTamanho} min={40} max={120} step={2} on={(v) => set("tituloTamanho", v)} />
+        <Num t="Posição vertical %" v={e.tituloPosY} min={5} max={85} on={(v) => set("tituloPosY", v)} />
+        <Cor t="Cor do texto" v={e.tituloCorTexto} on={(v) => set("tituloCorTexto", v)} />
+        <Chk t="Caixa atrás do texto" v={e.tituloFundo} on={(v) => set("tituloFundo", v)} />
+        {e.tituloFundo ? <Cor t="Cor da caixa" v={e.tituloCorFundo} on={(v) => set("tituloCorFundo", v)} /> : <Num t="Contorno preto" v={e.tituloContorno} min={0} max={10} on={(v) => set("tituloContorno", v)} />}
+        <Chk t="MAIÚSCULAS" v={e.tituloMaiusculas} on={(v) => set("tituloMaiusculas", v)} />
+        <Num t={Number(e.tituloDuracao) === 0 ? "Tempo na tela: o vídeo todo — segundos" : "Tempo na tela no começo (s; 0 = o vídeo todo)"} v={e.tituloDuracao} min={0} max={10} step={0.2} on={(v) => set("tituloDuracao", v)} />
+      </>}
+
       <Secao t="Vídeo" />
-      <div className="grid grid-cols-2 gap-2"><Chk t="Título no topo" v={e.headline} on={(v) => set("headline", v)} /><Chk t="Barra de progresso" v={e.barraProgresso} on={(v) => set("barraProgresso", v)} /><Chk t="Zoom nos destaques" v={e.zoom} on={(v) => set("zoom", v)} /></div>
+      <div className="grid grid-cols-2 gap-2"><Chk t="Barra de progresso" v={e.barraProgresso} on={(v) => set("barraProgresso", v)} /><Chk t="Zoom nos destaques" v={e.zoom} on={(v) => set("zoom", v)} /></div>
 
       <Secao t="Chamada final (CTA)" />
       <Chk t="Mostrar CTA" v={e.ctaAtivo} on={(v) => set("ctaAtivo", v)} />
@@ -257,11 +285,30 @@ function Painel(p: { n: N; ligacoes: Edge[]; nodes: N[]; contas: ContaVz[]; pode
           <button key={k} onClick={() => setAba(k)} className={`px-2 py-2 text-[12px] ${aba === k ? "border-b-2 border-[#39ff14] text-white" : "text-[#9a9aa3]"}`}>{t}</button>
         ))}
       </div>
-      <div className="flex-1 space-y-3 overflow-y-auto p-3">
+      <div ref={rolagem} className="flex-1 space-y-3 overflow-y-auto p-3">
         <fieldset disabled={!p.podeEditar} className="space-y-3">
           {aba === "config" && form}
         </fieldset>
-        {aba === "visual" && (p.n.data.tipo === "estilo" ? <PreviaEstilo c={c as unknown as EstiloCfg} /> : <div className="space-y-1 text-[12px] text-[#c9c9cf]">{resumo(p.n.data.tipo, c, p.contas).map((l, i) => <div key={i}>• {l}</div>)}</div>)}
+        {aba === "visual" && (p.n.data.tipo === "estilo" ? (
+          <div className="space-y-4">
+            <div><div className="mb-2 text-center text-[11px] text-[#9a9aa3]">Estilo atual</div><PreviaEstilo c={{ ...ESTILO_BASE, ...(c as Partial<EstiloCfg>) }} /></div>
+            <div className="border-t border-[#2a2a30] pt-3">
+              <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[#9a9aa3]">Modelos salvos</div>
+              {modelos.length ? (
+                <div className="grid grid-cols-2 gap-3">
+                  {modelos.map((m) => (
+                    <button key={m.id} type="button" disabled={!p.podeEditar} title="Aplicar este modelo" onClick={() => p.onCfg({ ...ESTILO_BASE, ...m.config })}
+                      className="rounded-lg border border-[#2a2a30] p-2 text-left hover:border-[#39ff14] disabled:opacity-60">
+                      <div className="mx-auto h-[181px] w-[102px] overflow-hidden"><div style={{ transform: "scale(0.6)", transformOrigin: "top left", width: 170 }}><PreviaEstilo c={{ ...ESTILO_BASE, ...(m.config as Partial<EstiloCfg>) }} /></div></div>
+                      <div className="mt-1.5 truncate text-center text-[11px] text-white">{m.nome}</div>
+                    </button>
+                  ))}
+                </div>
+              ) : <p className="text-[11px] text-[#9a9aa3]">Nenhum modelo salvo ainda. Na aba Configuração, dê um nome e clique em “Salvar como modelo”.</p>}
+              {modelos.length > 0 && <p className="mt-2 text-[11px] text-[#9a9aa3]">Clique num modelo para aplicar neste fluxo. Depois clique em Salvar.</p>}
+            </div>
+          </div>
+        ) : <div className="space-y-1 text-[12px] text-[#c9c9cf]">{resumo(p.n.data.tipo, c, p.contas).map((l, i) => <div key={i}>• {l}</div>)}</div>)}
         {aba === "conexoes" && (minhas.length ? minhas.map((e) => (
           <div key={e.id} className="flex items-center justify-between rounded-md border border-[#2a2a30] px-2 py-1.5 text-[12px] text-[#c9c9cf]">
             <span>{e.source === p.n.id ? `→ ${nome(e.target)}` : `← ${nome(e.source)}`}</span>
