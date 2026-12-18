@@ -103,6 +103,10 @@ async function iniciar(clinicaId, nome) {
     }
   });
   sock.ev.on("groups.update", () => { s.gruposEm = 0; });
+  // confirmação de entrega das mensagens que o motor enviou (2 = servidor, 3 = entregue, 4 = lida)
+  sock.ev.on("messages.update", (ups) => {
+    for (const u of ups) if (s.enviados.has(u.key?.id) && u.update?.status) log(`[${s.nome}] status ${u.update.status} da mensagem ${u.key.id.slice(0, 8)}`);
+  });
   sock.ev.on("messages.upsert", async ({ messages, type }) => {
     if (type !== "notify") return;
     for (const msg of messages) {
@@ -167,7 +171,10 @@ async function enviar(m) {
     const variantes = [d];
     if (d.length === 13 && d[4] === "9") variantes.push(d.slice(0, 4) + d.slice(5));
     if (d.length === 12) variantes.push(d.slice(0, 4) + "9" + d.slice(4));
-    const r = await comPrazo(s.sock.onWhatsApp(...variantes.map((v) => `${v}@s.whatsapp.net`)), 20000, "consulta do número demorou").catch((e) => { log(`[${s.nome}] onWhatsApp:`, e.message); return []; });
+    let r;
+    try { r = await comPrazo(s.sock.onWhatsApp(...variantes.map((v) => `${v}@s.whatsapp.net`)), 20000, "consulta do número demorou"); }
+    catch (e) { log(`[${s.nome}] onWhatsApp:`, e.message); return farol("enviado", { id: m.id, erro: `consulta do número falhou: ${e.message}` }); }
+    log(`[${s.nome}] onWhatsApp: ${JSON.stringify((r || []).map((x) => ({ jid: x.jid, exists: x.exists, lid: x.lid })))}`);
     const ok = (r || []).find((x) => x.exists);
     if (!ok) return farol("enviado", { id: m.id, erro: "número não tem WhatsApp" });
     jid = ok.jid; numeroReal = soDigitos(ok.jid);
