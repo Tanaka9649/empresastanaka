@@ -144,7 +144,7 @@ export function PainelClinica({ empresa, slug, embutido }: { empresa: string; sl
           </div>
           {c.whatsappStatus === "aguardando_qr" && (c.qr
             ? <div className="space-y-2"><img src={c.qr} alt="QR code do WhatsApp" className="h-64 w-64 rounded-lg bg-white p-2" /><p className="text-[12px] text-muted-foreground">No celular da clínica: WhatsApp → Aparelhos conectados → Conectar aparelho.</p></div>
-            : <p className="text-[12px] text-amber-400">Esperando o servidor gerar o QR. O motor do WhatsApp na VPS ainda vai ser instalado (próxima etapa).</p>)}
+            : <p className="text-[12px] text-amber-400">Gerando o QR code no servidor… aparece aqui em até 20 segundos.</p>)}
           <div className="rounded-lg border border-border p-3 text-[12px]">
             <div className="font-medium">Motor do WhatsApp (VPS)</div>
             <div className="text-muted-foreground">
@@ -154,7 +154,7 @@ export function PainelClinica({ empresa, slug, embutido }: { empresa: string; sl
             {token ? (
               <div className="mt-2 space-y-1"><p className="text-amber-400">Copie agora, ele não aparece de novo. Cole na VPS quando o Claude do navegador pedir (não mande no chat):</p>
                 <code className="block break-all rounded bg-background p-2">{token}</code></div>
-            ) : <Button size="sm" variant="outline" className="mt-2" onClick={async () => { const j = await acao("token_motor"); if (j.ok) setToken(j.token); }}>Gerar token do motor</Button>}
+            ) : !motor?.temToken || !motor.ultimoSinal ? <Button size="sm" variant="outline" className="mt-2" onClick={async () => { const j = await acao("token_motor"); if (j.ok) setToken(j.token); }}>Gerar token do motor</Button> : null}
           </div>
           <div className="flex gap-2">
             {c.whatsappStatus !== "conectado" && <Button size="sm" onClick={() => acao("conectar", {}, "Pedido de conexão enviado.")}><QrCode className="mr-1 h-3.5 w-3.5" /> Gerar QR code</Button>}

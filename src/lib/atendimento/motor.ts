@@ -28,7 +28,7 @@ export async function motorAutorizado(req: Request) {
 }
 
 export async function statusMotor() {
-  const [r] = await getDb().select().from(atendTokens).orderBy(desc(atendTokens.usadoEm)).limit(1);
+  const [r] = await getDb().select().from(atendTokens).orderBy(sql`${atendTokens.usadoEm} DESC NULLS LAST`).limit(1);
   return { temToken: !!r, ultimoSinal: r?.usadoEm ?? null };
 }
 
