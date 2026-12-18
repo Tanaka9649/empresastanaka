@@ -107,8 +107,13 @@ export async function sincronizar(estados: EstadoMotor[]) {
   for (const e of estados) {
     const [c] = await db.select().from(atendClinicas).where(eq(atendClinicas.id, e.clinicaId));
     if (!c) continue;
-    // o Farol manda desconectar: só aceita "conectado" se não foi pedido desconectar
+    // o que o Farol pediu manda: pedido de desconectar não volta a "conectado",
+    // e pedido de QR (aguardando_qr) não é desfeito pelo "desconectado" antigo do motor
     if (c.whatsappStatus === "desconectado" && e.status !== "desconectado") continue;
+    if (c.whatsappStatus === "aguardando_qr" && e.status === "desconectado") {
+      await db.update(atendClinicas).set({ whatsappVistoEm: new Date() }).where(eq(atendClinicas.id, c.id));
+      continue;
+    }
     await db.update(atendClinicas).set({
       whatsappStatus: e.status, whatsappQr: e.status === "aguardando_qr" ? (e.qr ?? null) : null,
       ...(e.numero ? { whatsappNumero: normalizarTelefone(e.numero) } : {}), whatsappVistoEm: new Date(),
