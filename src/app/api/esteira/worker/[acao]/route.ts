@@ -130,7 +130,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ acao: string }
       // pausaram (ou tiraram da fila) enquanto o PC editava: o que o editor mandar depois disso não vale
       if (atual.status !== "processando" && (["excluido", "descartado"].includes(atual.status) || (await edicaoPausada()))) return NextResponse.json({ ok: true, ignorado: true });
       if (Array.isArray(b.cortes)) {
-        await dividirCortes(id, b.cortes as { inicio: number; fim: number; titulo: string }[]);
+        await dividirCortes(id, b.cortes as Parameters<typeof dividirCortes>[1]);
         return NextResponse.json({ ok: true });
       }
       const campos = b as Parameters<typeof atualizarJob>[1];

@@ -34,7 +34,7 @@ export async function salvarModelo(nome: string, config: Record<string, unknown>
 
 /* ---------- modelos de capa (valem para todas as empresas, como os de estilo) ---------- */
 export type ModeloCapa = { id: string; nome: string; config: Record<string, unknown>; criado_por: string | null; updated_at: string };
-const CAMPOS_CAPA = ["layout", "fonte", "peso", "tamanho", "maiusculas", "corTexto", "corFundo", "alinhamento", "x", "y", "largura", "escurecer", "zoom", "logo", "logoX", "logoY", "logoTam"];
+const CAMPOS_CAPA = ["layout", "fonte", "peso", "tamanho", "maiusculas", "corTexto", "corFundo", "alinhamento", "x", "y", "largura", "escurecer", "zoom", "logo", "logoX", "logoY", "logoTam", "fonte2", "peso2", "corTexto2", "corFundo2", "maiusculas2", "caixa1", "escala2"];
 
 export async function listarModelosCapa(): Promise<ModeloCapa[]> {
   return rows<ModeloCapa>(await getDb().execute(sql`SELECT id, nome, config, criado_por, updated_at FROM esteira_modelos_capa ORDER BY nome`));

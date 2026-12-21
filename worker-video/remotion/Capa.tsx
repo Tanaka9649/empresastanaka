@@ -5,7 +5,7 @@ import { desenharCapa, LAYOUT_PADRAO, type CapaLayout } from "./capa-desenho";
 /** Capa no modelo salvo no Farol: usa o MESMO desenho do editor de capa, para sair idêntica. */
 export type CapaProps = { layout: Partial<CapaLayout>; fundo: string | null; logo: string | null };
 
-const FONTES = "https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;900&family=Inter:wght@400;600;700;900&family=Poppins:wght@400;600;700;900&family=Anton&family=Bebas+Neue&family=Oswald:wght@400;600;700&family=Archivo+Black&display=swap";
+const FONTES = "https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;900&family=Inter:wght@400;600;700;900&family=Poppins:wght@400;600;700;900&family=Anton&family=Bebas+Neue&family=Oswald:wght@400;600;700&family=Archivo+Black&family=Lora:wght@400;600;700&family=Playfair+Display:wght@400;700;900&display=swap";
 const imagem = (src: string) => new Promise<HTMLImageElement | null>((ok) => {
   const i = new Image();
   i.onload = () => ok(i);
@@ -26,6 +26,7 @@ export const CapaModelo: React.FC<CapaProps> = (p) => {
       document.head.appendChild(link);
       await carregou;
       try { await document.fonts.load(`${L.peso} ${L.tamanho}px "${L.fonte}"`); } catch { /* segue com a fonte reserva */ }
+      if (L.layout === "duplo") { try { await document.fonts.load(`${L.peso2 ?? 400} ${L.tamanho}px "${L.fonte2 ?? "Lora"}"`); } catch { /* reserva */ } }
       const [fundo, logo] = await Promise.all([p.fundo ? imagem(p.fundo) : null, p.logo && L.logo ? imagem(p.logo) : null]);
       const ctx = ref.current?.getContext("2d");
       if (ctx) desenharCapa(ctx, L, fundo, logo);

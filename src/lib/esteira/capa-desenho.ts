@@ -3,7 +3,9 @@
 
 export type CapaLayout = {
   texto: string;
-  layout: "caixa" | "faixa" | "grande" | "degrade" | "limpo";
+  layout: "caixa" | "faixa" | "grande" | "degrade" | "limpo" | "duplo";
+  /** Só no layout "duplo" (duas linhas com estilos diferentes, ex.: HOLDING em negrito + "Do Neymar" em serifa na caixa). A 1ª linha usa fonte/peso/corTexto e, se caixa1, corFundo. */
+  fonte2?: string; peso2?: number; corTexto2?: string; corFundo2?: string; maiusculas2?: boolean; caixa1?: boolean; escala2?: number;
   fonte: string; peso: number; tamanho: number; maiusculas: boolean;
   corTexto: string; corFundo: string; alinhamento: "centro" | "esquerda";
   x: number; y: number; largura: number; // 0..1
@@ -51,7 +53,46 @@ export function desenharCapa(ctx: CanvasRenderingContext2D, L: CapaLayout, fundo
   if (L.escurecer > 0) { ctx.fillStyle = `rgba(0,0,0,${L.escurecer / 100})`; ctx.fillRect(0, 0, W, H); }
 
   const texto = L.maiusculas ? L.texto.toUpperCase() : L.texto;
-  if (texto.trim()) {
+  if (L.layout === "duplo" && L.texto.trim()) {
+    // 1ª linha = destaque; o resto = complemento. Sem quebra de linha no texto, divide perto do meio.
+    let [a, ...resto] = L.texto.trim().split("\n");
+    let b = resto.join(" ").trim();
+    if (!b) {
+      const p = a.split(/\s+/);
+      if (p.length > 1) {
+        let melhor = 1, dif = Infinity;
+        for (let i = 1; i < p.length; i++) { const d = Math.abs(p.slice(0, i).join(" ").length - p.slice(i).join(" ").length); if (d < dif) { dif = d; melhor = i; } }
+        b = p.slice(melhor).join(" "); a = p.slice(0, melhor).join(" ");
+      }
+    }
+    const maxW = L.largura * W;
+    const tam2 = L.tamanho * (L.escala2 ?? 1);
+    const blocos = [
+      { t: L.maiusculas ? a.toUpperCase() : a, fonte: `${L.peso} ${L.tamanho}px "${L.fonte}", Montserrat, Arial, sans-serif`, tam: L.tamanho, cor: L.corTexto, caixa: L.caixa1 ? L.corFundo : null },
+      { t: L.maiusculas2 ? b.toUpperCase() : b, fonte: `${L.peso2 ?? 400} ${tam2}px "${L.fonte2 ?? "Lora"}", Georgia, serif`, tam: tam2, cor: L.corTexto2 ?? "#FFFFFF", caixa: L.corFundo2 ?? "#111111" },
+    ].filter((x) => x.t.trim());
+    const linhas: { t: string; w: number; lh: number; b: (typeof blocos)[0] }[] = [];
+    for (const bl of blocos) { ctx.font = bl.fonte; for (const ln of quebrar(ctx, bl.t, maxW)) linhas.push({ t: ln, w: ctx.measureText(ln).width, lh: bl.tam * 1.22, b: bl }); }
+    const alturaTotal = linhas.reduce((s, l) => s + l.lh, 0);
+    let y = L.y * H - alturaTotal / 2;
+    const topo = y;
+    const maior = Math.max(...linhas.map((l) => l.w));
+    ctx.textBaseline = "middle"; ctx.textAlign = "left"; ctx.lineJoin = "round";
+    for (const l of linhas) {
+      ctx.font = l.b.fonte;
+      const x0 = L.x * W - l.w / 2;
+      const pad = l.b.tam * 0.2;
+      ctx.shadowColor = "transparent"; ctx.shadowBlur = 0;
+      if (l.b.caixa) { ctx.fillStyle = l.b.caixa; ctx.fillRect(x0 - pad, y, l.w + pad * 2, l.lh); }
+      else { ctx.shadowColor = "rgba(0,0,0,0.65)"; ctx.shadowBlur = l.b.tam * 0.22; }
+      ctx.fillStyle = l.b.cor;
+      ctx.fillText(l.t, x0, y + l.lh / 2 + l.b.tam * 0.03);
+      y += l.lh;
+    }
+    ctx.shadowColor = "transparent"; ctx.shadowBlur = 0;
+    const padG = L.tamanho * 0.25;
+    caixas.texto = [L.x * W - maior / 2 - padG, topo - padG, maior + padG * 2, alturaTotal + padG * 2];
+  } else if (texto.trim()) {
     ctx.font = `${L.peso} ${L.tamanho}px "${L.fonte}", Montserrat, Arial, sans-serif`;
     ctx.textBaseline = "middle";
     const maxW = L.largura * W;

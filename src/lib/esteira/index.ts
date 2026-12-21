@@ -21,6 +21,8 @@ export type Config = { account_slug: string; pastas: Record<string, string>; est
 /** Escolhas feitas no painel "Novos vídeos" antes de editar (e marcas que o Farol guarda no vídeo). */
 export type OpcoesJob = {
   modeloEstilo?: string | null; modeloCapa?: string | null; variacoes?: number; variar?: "titulo" | "estilo";
+  /** quantos cortes tirar do vídeo: número, "max" (o máximo de trechos bons) ou vazio (o do fluxo); e se os cortes passam por você antes de editar */
+  cortes?: number | "max" | null; aprovarCortes?: boolean;
   edicao_s?: number; variacao_de?: string; rotulo?: string; limpar?: "pedido" | "fazendo" | "erro" | null; limpar_em?: string;
 };
 export type Job = {
@@ -296,7 +298,18 @@ export async function excluirJob(id: string) {
 const escolhas = (o?: OpcoesJob | null): OpcoesJob => ({
   modeloEstilo: o?.modeloEstilo ?? null, modeloCapa: o?.modeloCapa ?? null,
   variacoes: Math.max(0, Math.min(10, Math.round(Number(o?.variacoes) || 0))), variar: o?.variar === "estilo" ? "estilo" : "titulo",
+  cortes: o?.cortes === "max" ? "max" : Number(o?.cortes) > 0 ? Math.min(60, Math.round(Number(o?.cortes))) : null,
+  aprovarCortes: o?.aprovarCortes === true,
 });
+
+/** Cortes propostos pela IA: os aprovados vão para a fila do PC, os recusados são descartados (nada é editado antes disso). */
+export async function decidirCortes(conta: string, aprovar: string[], recusar: string[]) {
+  const lista = (ids: string[]) => sql.join(ids.map((i) => sql`${i}`), sql`, `);
+  let n = 0;
+  if (aprovar.length) n = rows<{ id: string }>(await db().execute(sql`UPDATE esteira_jobs SET status = 'editar', updated_at = now() WHERE account_slug = ${conta} AND status = 'corte' AND id::text IN (${lista(aprovar)}) RETURNING id`)).length;
+  if (recusar.length) await db().execute(sql`UPDATE esteira_jobs SET status = 'descartado', updated_at = now() WHERE account_slug = ${conta} AND status = 'corte' AND id::text IN (${lista(recusar)})`);
+  return n;
+}
 
 /** O vídeo novo só entra na fila do PC quando alguém confere as escolhas e manda iniciar. As escolhas viram o padrão da empresa. */
 export async function iniciarEdicao(conta: string, ids: string[], o: OpcoesJob) {
@@ -361,7 +374,7 @@ export async function criarVariacoes(id: string, lista: { saida_url: string; cap
   return n;
 }
 
-export async function dividirCortes(paiId: string, cortes: { inicio: number; fim: number; titulo: string }[]) {
+export async function dividirCortes(paiId: string, cortes: { inicio: number; fim: number; titulo: string; motivo?: string; nota?: number; texto?: string }[]) {
   const pai = await obterJob(paiId);
   if (!pai) throw new Error("job não encontrado");
   const cfg = await obterConfig(pai.account_slug);
@@ -371,8 +384,8 @@ export async function dividirCortes(paiId: string, cortes: { inicio: number; fim
     const quando = base ? new Date(base + i * cfg.intervalo_dias * 86400_000).toISOString() : null;
     await db().execute(sql`
       INSERT INTO esteira_jobs (account_slug, fluxo, titulo, agendado_para, status, fontes, parent_id, corte, opcoes)
-      VALUES (${pai.account_slug}, 'cortes', ${c.titulo || `${pai.titulo} (${i + 1})`}, ${quando}, 'editar', ${JSON.stringify(pai.fontes)}::jsonb, ${pai.id}::uuid,
-        ${JSON.stringify({ inicio: c.inicio, fim: c.fim, titulo: c.titulo })}::jsonb, ${JSON.stringify(escolhas(pai.opcoes))}::jsonb)`);
+      VALUES (${pai.account_slug}, 'cortes', ${c.titulo || `${pai.titulo} (${i + 1})`}, ${quando}, ${pai.opcoes?.aprovarCortes ? "corte" : "editar"}, ${JSON.stringify(pai.fontes)}::jsonb, ${pai.id}::uuid,
+        ${JSON.stringify({ inicio: c.inicio, fim: c.fim, titulo: c.titulo, motivo: c.motivo ? String(c.motivo).slice(0, 300) : undefined, nota: Number(c.nota) || undefined, texto: c.texto ? String(c.texto).slice(0, 400) : undefined })}::jsonb, ${JSON.stringify(escolhas(pai.opcoes))}::jsonb)`);
     i++;
   }
   await atualizarJob(paiId, { status: "dividido", log: `${cortes.length} cortes criados` });

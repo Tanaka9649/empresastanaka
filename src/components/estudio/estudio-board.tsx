@@ -15,12 +15,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 type Fonte = { drive_id: string; nome: string; papel: string };
 type Job = {
   id: string; account_slug: string; fluxo: "cortes" | "noticias" | "react"; titulo: string; agendado_para: string | null; status: string;
-  fontes: Fonte[]; parent_id: string | null; corte: { inicio: number; fim: number } | null; saida_url: string | null; capa_url: string | null;
+  fontes: Fonte[]; parent_id: string | null; corte: { inicio: number; fim: number; motivo?: string; nota?: number; texto?: string } | null; saida_url: string | null; capa_url: string | null;
   legenda: string | null; contas?: string[] | null; plano?: unknown; revisao: { nota?: number; problemas?: string[]; resumo?: string; atencao?: boolean; gancho?: { nota?: number; motivo?: string; sugestao?: string } | null; final?: { nota?: number; motivo?: string } | null } | null; legendas?: Record<string, string> | null; nota_ia: number | null;
   ajuste: string | null; vizard: Record<string, { status: string; erro?: string }>; erro: string | null; log: string | null; created_at: string; updated_at: string;
   opcoes?: Opcoes | null; worker_em?: string | null;
 };
-type Opcoes = { modeloEstilo?: string | null; modeloCapa?: string | null; variacoes?: number; variar?: "titulo" | "estilo"; edicao_s?: number; variacao_de?: string; rotulo?: string; limpar?: string | null };
+type Opcoes = { modeloEstilo?: string | null; modeloCapa?: string | null; variacoes?: number; variar?: "titulo" | "estilo"; cortes?: number | "max" | null; aprovarCortes?: boolean; edicao_s?: number; variacao_de?: string; rotulo?: string; limpar?: string | null };
 type Modelo = { id: string; nome: string; config: Record<string, unknown> };
 type Estilo = { cor: string; corTexto: string; fundo: string; logoUrl: string | null; legendaPos: "baixo" | "meio"; cta: string; barraProgresso: boolean; zoom: boolean; reactLayout: "empilhado" | "pip" };
 type Config = { pastas: Record<string, string>; estilo: Estilo; contas_vizard: string[]; intervalo_dias: number; scan_em: string | null; pausado?: boolean; padroes?: Opcoes };
@@ -43,6 +43,7 @@ const ETAPAS = [
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   novo: { label: "Esperando você iniciar", cls: "bg-sky-500/15 text-sky-600" },
+  corte: { label: "Corte para aprovar", cls: "bg-sky-500/15 text-sky-600" },
   recebido: { label: "Na fila", cls: "bg-muted text-muted-foreground" },
   editar: { label: "Na fila", cls: "bg-muted text-muted-foreground" },
   ajuste: { label: "Ajustando", cls: "bg-amber-500/15 text-amber-600" },
@@ -263,6 +264,9 @@ function EstudioEmpresa({ jobInicial, conta, nomeEmpresa }: { jobInicial?: strin
         media={mediaEdicao(jobs)} onIniciar={(ids, opcoes) => acao("iniciar", { ids, opcoes }, pausado ? "Vídeos liberados. Eles entram na edição quando você retomar (a edição está pausada)." : "Vídeos liberados para edição.")}
         onExcluir={(id) => acao("excluir", { id }, "Vídeo excluído da esteira.")} />
 
+      <CortesParaAprovar jobs={jobs} pode={podePausar} ocupado={ocupado} media={mediaEdicao(jobs)}
+        onDecidir={(aprovar, recusar) => acao("cortes", { aprovar, recusar }, `${aprovar.length} corte(s) liberado(s) para edição${recusar.length ? ` e ${recusar.length} descartado(s)` : ""}.`)} />
+
       {papel === "dono" && mostrarConfig && cfg && st && (
         <Configuracao
           nome={nomeEmpresa} cfg={cfg} st={st} token={token} contasVz={contasVz} ocupado={ocupado}
@@ -295,7 +299,7 @@ function EstudioEmpresa({ jobInicial, conta, nomeEmpresa }: { jobInicial?: strin
         <CardHeader><CardTitle className="text-base">Esteira</CardTitle></CardHeader>
         <CardContent className="divide-y">
           {!visiveis.length && <p className="text-sm text-muted-foreground">Nada ainda. Coloque um vídeo numa das pastas de {nomeEmpresa} no Drive.</p>}
-          {visiveis.filter((j) => j.status !== "aguardando").map((j) => {
+          {visiveis.filter((j) => j.status !== "aguardando" && j.status !== "corte" && j.status !== "novo").map((j) => {
             const s = STATUS[j.status] ?? { label: j.status, cls: "bg-muted" };
             const fl = FLUXOS.find((f) => f.id === j.fluxo);
             return (
@@ -336,7 +340,9 @@ function Panorama({ jobs, pausado, pcOnline, ia }: { jobs: Job[]; pausado: boole
   const conta = (st: string[]) => vivos.filter((j) => st.includes(j.status)).length;
   const fila = conta(["recebido", "editar", "ajuste"]);
   const editando = vivos.filter((j) => j.status === "processando");
-  const media = mediaEdicao(jobs);
+  const medida = mediaEdicao(jobs);
+  const media = medida ?? 240; // sem histórico ainda: 4 min por vídeo como estimativa inicial
+  const paraAprovar = conta(["corte"]);
   const originais = vivos.filter((j) => j.status === "dividido").map((pai) => {
     const filhos = vivos.filter((f) => f.parent_id === pai.id && !f.opcoes?.variacao_de);
     return { pai, total: filhos.length, prontos: filhos.filter((f) => PRONTO.includes(f.status)).length, erro: filhos.filter((f) => f.status === "erro").length, andando: filhos.some((f) => ["editar", "ajuste", "processando", "erro"].includes(f.status)) };
@@ -355,16 +361,16 @@ function Panorama({ jobs, pausado, pcOnline, ia }: { jobs: Job[]; pausado: boole
       </CardTitle></CardHeader>
       <CardContent className="space-y-3">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
-          <Num n={conta(["novo"])} t="esperando você iniciar" cls={conta(["novo"]) ? "text-sky-500" : ""} />
+          <Num n={conta(["novo"]) + paraAprovar} t={paraAprovar ? `esperando você (${paraAprovar} corte(s) para aprovar)` : "esperando você iniciar"} cls={conta(["novo"]) + paraAprovar ? "text-sky-500" : ""} />
           <Num n={fila} t="na fila do PC" />
           <Num n={editando.length} t="editando agora" />
           <Num n={conta(["aguardando"])} t="aguardando aprovação" cls={conta(["aguardando"]) ? "text-violet-500" : ""} />
           <Num n={conta(["erro"])} t="com erro" cls={conta(["erro"]) ? "text-rose-500" : ""} />
-          <Num n={media ? tempo(media) : "—"} t="tempo médio por vídeo" />
-          <Num n={media && fila + editando.length ? `~${tempo(media * (fila + editando.length))}` : "—"} t="previsão para zerar a fila" />
+          <Num n={`${medida ? "" : "~"}${tempo(media)}`} t={medida ? "tempo médio por vídeo" : "por vídeo (estimativa)"} />
+          <Num n={fila + editando.length ? `~${tempo(media * (fila + editando.length))}` : "—"} t={fila + editando.length ? `para terminar · ${new Date(Date.now() + media * (fila + editando.length) * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : "para terminar a fila"} />
         </div>
         {editando.map((j) => (
-          <p key={j.id} className="text-xs text-muted-foreground"><Loader2 className="mr-1 inline h-3 w-3 animate-spin" />Editando “{j.titulo}”{j.worker_em ? ` há ${tempo((Date.now() - new Date(j.worker_em).getTime()) / 1000)}` : ""}{media ? ` (a média é ${tempo(media)})` : ""}</p>
+          <p key={j.id} className="text-xs text-muted-foreground"><Loader2 className="mr-1 inline h-3 w-3 animate-spin" />Editando “{j.titulo}”{j.worker_em ? ` há ${tempo((Date.now() - new Date(j.worker_em).getTime()) / 1000)}` : ""}{medida ? ` (a média é ${tempo(medida)})` : ""}</p>
         ))}
         {!!originais.length && (
           <div className="space-y-2">
@@ -380,8 +386,62 @@ function Panorama({ jobs, pausado, pcOnline, ia }: { jobs: Job[]; pausado: boole
           {ia?.provedor === "gemini"
             ? `IA do Estúdio: Gemini (gratuito) · ${usoIa} pedido(s) hoje${ia.modelos.length ? ` (${ia.modelos.map((m) => `${m.modelo}: ${m.pedidos}${m.recusados ? `, ${m.recusados} recusado(s) por limite` : ""}`).join(" · ")})` : ""}. O limite volta todo dia por volta das 5h.`
             : "IA do Estúdio: assinatura do ChatGPT (Hermes)."}
-          {!media && " O tempo médio aparece depois dos primeiros vídeos editados com o editor do PC atualizado."}
+          {!medida && " O tempo por vídeo é uma estimativa de 4 min; passa a ser a média real depois dos primeiros vídeos editados com o editor do PC atualizado."}
+          {pausado && fila ? " A previsão conta a partir de quando você retomar a edição." : ""}
         </p>
+      </CardContent>
+    </Card>
+  );
+}
+
+const mmss = (s: number) => `${Math.floor(s / 3600) ? `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}` : Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+/** Cortes que a IA propôs e ainda não foram editados: você escolhe quais o PC edita. */
+function CortesParaAprovar(p: { jobs: Job[]; pode: boolean; ocupado: string | null; media: number | null; onDecidir: (aprovar: string[], recusar: string[]) => void }) {
+  const cortes = p.jobs.filter((j) => j.status === "corte");
+  const [fora, setFora] = useState<string[]>([]);
+  if (!cortes.length) return null;
+  const grupos = new Map<string, Job[]>();
+  for (const c of cortes) grupos.set(c.parent_id ?? c.id, [...(grupos.get(c.parent_id ?? c.id) ?? []), c]);
+  const marcados = cortes.filter((c) => !fora.includes(c.id));
+  const seg = (p.media ?? 240) * marcados.length;
+  return (
+    <Card className="border-sky-500/40">
+      <CardHeader className="pb-3"><CardTitle className="text-base">Cortes para aprovar ({cortes.length}) — escolha o que o PC edita</CardTitle>
+        <p className="text-xs text-muted-foreground">A IA achou estes trechos. Desmarque os que não quer: só os marcados são editados; os outros são descartados.</p></CardHeader>
+      <CardContent className="space-y-4">
+        {[...grupos.entries()].map(([pai, lista]) => {
+          const orig = p.jobs.find((j) => j.id === pai);
+          const ordenados = [...lista].sort((a, b) => (a.corte?.inicio ?? 0) - (b.corte?.inicio ?? 0));
+          return (
+            <div key={pai} className="space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs"><span className="font-semibold">{orig?.titulo ?? "Vídeo"} · {lista.length} corte(s) encontrado(s)</span>
+                <span className="flex gap-3 text-muted-foreground"><button type="button" className="underline" onClick={() => setFora(fora.filter((x) => !lista.some((l) => l.id === x)))}>marcar todos</button><button type="button" className="underline" onClick={() => setFora([...new Set([...fora, ...lista.map((l) => l.id)])])}>desmarcar todos</button></span></div>
+              <div className="divide-y rounded-lg border">
+                {ordenados.map((c) => (
+                  <label key={c.id} className="flex cursor-pointer items-start gap-3 px-3 py-2 text-sm">
+                    <input type="checkbox" className="mt-1" checked={!fora.includes(c.id)} onChange={(e) => setFora(e.target.checked ? fora.filter((x) => x !== c.id) : [...fora, c.id])} />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-center gap-2"><span className="font-medium">{c.titulo}</span>
+                        {c.corte && <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{mmss(c.corte.inicio)} – {mmss(c.corte.fim)} · {Math.round(c.corte.fim - c.corte.inicio)} s</span>}
+                        {c.corte?.nota ? <span className={`rounded-full px-2 py-0.5 text-[11px] ${c.corte.nota >= 7 ? "bg-emerald-500/15 text-emerald-600" : "bg-amber-500/15 text-amber-600"}`}>nota {c.corte.nota}</span> : null}</span>
+                      {c.corte?.motivo && <span className="block text-xs text-muted-foreground">{c.corte.motivo}</span>}
+                      {c.corte?.texto && <span className="mt-0.5 block text-[11px] italic text-muted-foreground">“{c.corte.texto}{c.corte.texto.length >= 370 ? "…" : ""}”</span>}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+        {p.pode
+          ? <div className="flex flex-wrap items-center gap-3">
+              <Button size="sm" disabled={!!p.ocupado || !cortes.length} onClick={() => { const rec = cortes.filter((c) => fora.includes(c.id)).map((c) => c.id); if (!marcados.length && !confirm("Descartar todos os cortes propostos?")) return; p.onDecidir(marcados.map((c) => c.id), rec); }}>
+                {p.ocupado === "cortes" ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Scissors className="mr-1.5 h-4 w-4" />} Editar {marcados.length} corte(s){cortes.length - marcados.length ? ` e descartar ${cortes.length - marcados.length}` : ""}
+              </Button>
+              {!!marcados.length && <span className="text-xs text-muted-foreground">Tempo estimado de PC: ~{tempo(seg)}{p.media ? "" : " (estimativa de 4 min por corte)"}.</span>}
+            </div>
+          : <p className="text-xs text-muted-foreground">Só quem pode aprovar libera os cortes.</p>}
       </CardContent>
     </Card>
   );
@@ -390,7 +450,8 @@ function Panorama({ jobs, pausado, pcOnline, ia }: { jobs: Job[]; pausado: boole
 function NovosVideos(p: { jobs: Job[]; modelos: { estilo: Modelo[]; capa: Modelo[] }; padroes: Opcoes; pode: boolean; pausado: boolean; ocupado: string | null; media: number | null;
   onIniciar: (ids: string[], o: Opcoes) => void; onExcluir: (id: string) => void }) {
   const [fora, setFora] = useState<string[]>([]);
-  const [o, setO] = useState<Opcoes>({ modeloEstilo: p.padroes.modeloEstilo ?? null, modeloCapa: p.padroes.modeloCapa ?? null, variacoes: p.padroes.variacoes ?? 0, variar: p.padroes.variar ?? "titulo" });
+  const [o, setO] = useState<Opcoes>({ modeloEstilo: p.padroes.modeloEstilo ?? null, modeloCapa: p.padroes.modeloCapa ?? null, variacoes: p.padroes.variacoes ?? 0, variar: p.padroes.variar ?? "titulo", cortes: p.padroes.cortes ?? null, aprovarCortes: p.padroes.aprovarCortes ?? true });
+  const temCortes = p.jobs.some((j) => j.fluxo === "cortes");
   if (!p.jobs.length) return null;
   const marcados = p.jobs.filter((j) => !fora.includes(j.id));
   const n = Number(o.variacoes) || 0;
@@ -414,6 +475,20 @@ function NovosVideos(p: { jobs: Job[]; modelos: { estilo: Modelo[]; capa: Modelo
             );
           })}
         </div>
+        {temCortes && (
+          <div className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2">
+            <label className="space-y-1 text-xs"><span className="font-medium">Quantos cortes tirar de cada vídeo</span>
+              <select className={`${sel} w-full`} value={o.cortes == null ? "" : String(o.cortes)} onChange={(e) => setO({ ...o, cortes: e.target.value === "" ? null : e.target.value === "max" ? "max" : Number(e.target.value) })}>
+                <option value="">O que está no fluxo desta empresa</option>
+                <option value="max">O máximo de trechos bons que a IA achar</option>
+                {[1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30, 40, 60].map((x) => <option key={x} value={x}>Até {x} corte(s)</option>)}
+              </select>
+              <span className="block text-[11px] text-muted-foreground">É um teto: se o vídeo só tiver 3 trechos bons, saem 3. A quantidade real aparece na etapa de aprovar os cortes.</span></label>
+            <label className="flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5" checked={o.aprovarCortes !== false} onChange={(e) => setO({ ...o, aprovarCortes: e.target.checked })} />
+              <span><span className="font-medium">Quero aprovar os cortes antes de editar</span>
+                <span className="block text-[11px] text-muted-foreground">A IA propõe os trechos (título, tempo e o que é dito) e o PC só edita os que você liberar. Evita gastar horas de PC em corte ruim.</span></span></label>
+          </div>
+        )}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="space-y-1 text-xs"><span className="font-medium">Modelo de estilo</span>
             <select className={`${sel} w-full`} value={o.modeloEstilo ?? ""} onChange={(e) => setO({ ...o, modeloEstilo: e.target.value || null })}>

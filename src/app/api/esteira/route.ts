@@ -3,7 +3,7 @@ import { emailServiceAccount, erroServiceAccount } from "@/lib/esteira/drive";
 import { novoTokenWorker, statusWorker } from "@/lib/esteira/auth";
 import { contasVizard } from "@/lib/esteira/vizard";
 import { contasUploadPost, uploadPostAtivo } from "@/lib/esteira/uploadpost";
-import { aprovar, pedirLimpo, iniciarEdicao, type OpcoesJob, pausarEdicao, edicaoPausada, empresasEstudio, atualizarJob, contasPadrao, excluirJob, salvarCapa, obterConfig, obterJob, painel, prepararPastas, salvarConfig, sincronizarDrive, type Estilo } from "@/lib/esteira";
+import { aprovar, decidirCortes, pedirLimpo, iniciarEdicao, type OpcoesJob, pausarEdicao, edicaoPausada, empresasEstudio, atualizarJob, contasPadrao, excluirJob, salvarCapa, obterConfig, obterJob, painel, prepararPastas, salvarConfig, sincronizarDrive, type Estilo } from "@/lib/esteira";
 import { contaAtiva } from "@/lib/postagens";
 import { opcoesCapa, usoIA } from "@/lib/esteira/ia";
 import { fluxoResolvido } from "@/lib/esteira/fluxos";
@@ -50,7 +50,7 @@ export async function POST(req: Request) {
   const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const conta = String(b.conta ?? "cp");
   const sess = await sessaoAtual();
-  const precisa: PapelSessao = ["aprovar", "ajuste", "descartar", "excluir", "tentar_de_novo", "cancelar_agendamento", "reagendar", "pausar_edicao", "iniciar"].includes(String(b.acao)) ? "aprovar" : b.acao === "contas_vizard" ? "ver" : ["capa_opcoes", "capa_salvar", "quadro_limpo"].includes(String(b.acao)) ? "editar" : "dono";
+  const precisa: PapelSessao = ["aprovar", "ajuste", "descartar", "excluir", "tentar_de_novo", "cancelar_agendamento", "reagendar", "pausar_edicao", "iniciar", "cortes"].includes(String(b.acao)) ? "aprovar" : b.acao === "contas_vizard" ? "ver" : ["capa_opcoes", "capa_salvar", "quadro_limpo"].includes(String(b.acao)) ? "editar" : "dono";
   if (!sess || !pode(sess.papel, precisa)) return NextResponse.json({ ok: false, error: "Você não tem permissão para isso." }, { status: 403 });
   try {
     switch (b.acao) {
@@ -130,6 +130,11 @@ export async function POST(req: Request) {
         if (Number.isNaN(quando.getTime()) || quando.getTime() < Date.now()) return ERR("Escolha uma data no futuro.");
         await atualizarJob(job.id, { agendado_para: quando.toISOString() });
         return NextResponse.json({ ok: true });
+      }
+      case "cortes": {
+        const ids = (v: unknown) => (Array.isArray(v) ? v.map(String).filter((x) => /^[0-9a-f-]{36}$/i.test(x)) : []);
+        const n = await decidirCortes(conta, ids(b.aprovar), ids(b.recusar));
+        return NextResponse.json({ ok: true, aprovados: n });
       }
       case "quadro_limpo": {
         const ids = b.todos ? "todos" as const : [String(b.id ?? "")].filter((x) => /^[0-9a-f-]{36}$/i.test(x));

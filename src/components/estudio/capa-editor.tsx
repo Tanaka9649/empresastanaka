@@ -9,7 +9,7 @@ import { ImageUp, Loader2, RefreshCw, Save, Sparkles, X } from "lucide-react";
 import { desenharCapa, LAYOUT_PADRAO, W, H, type CapaLayout, type Caixas } from "@/lib/esteira/capa-desenho";
 export { desenharCapa, LAYOUT_PADRAO, type CapaLayout };
 
-const FONTES = ["Montserrat", "Inter", "Poppins", "Anton", "Bebas Neue", "Oswald", "Archivo Black"];
+const FONTES = ["Montserrat", "Inter", "Poppins", "Anton", "Bebas Neue", "Oswald", "Archivo Black", "Lora", "Playfair Display"];
 const POS_Y = { topo: 0.2, meio: 0.48, baixo: 0.74 } as const;
 
 let fontesCarregadas = false;
@@ -18,7 +18,7 @@ function carregarFontes() {
   fontesCarregadas = true;
   const l = document.createElement("link");
   l.rel = "stylesheet";
-  l.href = "https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;900&family=Inter:wght@400;600;700;900&family=Poppins:wght@400;600;700;900&family=Anton&family=Bebas+Neue&family=Oswald:wght@400;600;700&family=Archivo+Black&display=swap";
+  l.href = "https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;900&family=Inter:wght@400;600;700;900&family=Poppins:wght@400;600;700;900&family=Anton&family=Bebas+Neue&family=Oswald:wght@400;600;700&family=Archivo+Black&family=Lora:wght@400;600;700&family=Playfair+Display:wght@400;700;900&display=swap";
   document.head.appendChild(l);
 }
 
@@ -135,6 +135,7 @@ export function CapaEditor({ conta, jobId, videoUrl, logoUrl, inicial, onFechar,
     const c = canvas.current;
     if (!c) return;
     try { await document.fonts.load(`${L.peso} 60px "${L.fonte}"`); } catch { /* segue com a reserva */ }
+    if (L.layout === "duplo") { try { await document.fonts.load(`${L.peso2 ?? 400} 60px "${L.fonte2 ?? "Lora"}"`); } catch { /* reserva */ } }
     if (L.fundoTipo === "video" && pronto) await irPara(L.tempo);
     const ctx = c.getContext("2d");
     if (!ctx) return;
@@ -218,8 +219,23 @@ export function CapaEditor({ conta, jobId, videoUrl, logoUrl, inicial, onFechar,
               </div>
             </Campo>
             <Campo t="Texto da capa"><textarea rows={2} value={L.texto} onChange={(e) => set("texto", e.target.value)} className="w-full rounded-md border border-border bg-background p-2 text-sm" /></Campo>
+            {L.layout === "duplo" && (
+              <div className="space-y-2 rounded-md border border-border p-2">
+                <p className="text-[11px] text-muted-foreground">Duas linhas: a 1ª linha do texto é o destaque e a 2ª é o complemento (aperte Enter para separar). Fonte, peso e cores de cima valem para a 1ª linha; as daqui, para a 2ª.</p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Campo t="Fonte da 2ª linha"><select className="h-8 w-full rounded-md border border-border bg-background px-2 text-sm" value={L.fonte2 ?? "Lora"} onChange={(e) => set("fonte2", e.target.value)}>{FONTES.map((f) => <option key={f}>{f}</option>)}</select></Campo>
+                  <Campo t="Peso da 2ª linha"><select className="h-8 w-full rounded-md border border-border bg-background px-2 text-sm" value={L.peso2 ?? 400} onChange={(e) => set("peso2", Number(e.target.value))}>{[[400, "Normal"], [600, "Semi-negrito"], [700, "Negrito"], [900, "Extra-negrito"]].map(([a, b]) => <option key={a} value={a}>{b}</option>)}</select></Campo>
+                  <Campo t="Cor do texto da 2ª linha"><input type="color" value={L.corTexto2 ?? "#FFFFFF"} onChange={(e) => set("corTexto2", e.target.value)} className="h-8 w-full rounded-md border border-border bg-background" /></Campo>
+                  <Campo t="Cor da caixa da 2ª linha"><input type="color" value={L.corFundo2 ?? "#111111"} onChange={(e) => set("corFundo2", e.target.value)} className="h-8 w-full rounded-md border border-border bg-background" /></Campo>
+                </div>
+                <div className="flex flex-wrap gap-4 text-xs">
+                  <label className="flex items-center gap-1.5"><input type="checkbox" checked={!!L.caixa1} onChange={(e) => set("caixa1", e.target.checked)} /> Caixa na 1ª linha (usa a cor da caixa de cima)</label>
+                  <label className="flex items-center gap-1.5"><input type="checkbox" checked={!!L.maiusculas2} onChange={(e) => set("maiusculas2", e.target.checked)} /> 2ª linha em maiúsculas</label>
+                </div>
+              </div>
+            )}
             <div className="grid gap-3 sm:grid-cols-2">
-              <Escolha t="Estilo do texto" v={L.layout} on={(v) => set("layout", v)} ops={[["caixa", "Caixa"], ["faixa", "Faixa"], ["grande", "Contorno"], ["degrade", "Degradê"], ["limpo", "Limpo"]]} />
+              <Escolha t="Estilo do texto" v={L.layout} on={(v) => set("layout", v)} ops={[["duplo", "Duas linhas"], ["caixa", "Caixa"], ["faixa", "Faixa"], ["grande", "Contorno"], ["degrade", "Degradê"], ["limpo", "Limpo"]]} />
               <Escolha t="Posição" v={L.y < 0.35 ? "topo" : L.y < 0.62 ? "meio" : "baixo"} on={(v) => set("y", POS_Y[v as keyof typeof POS_Y])} ops={[["topo", "Topo"], ["meio", "Meio"], ["baixo", "Baixo"]]} />
               <Campo t="Fonte"><select className={inp} value={L.fonte} onChange={(e) => set("fonte", e.target.value)}>{FONTES.map((f) => <option key={f}>{f}</option>)}</select></Campo>
               <Campo t="Peso"><select className={inp} value={L.peso} onChange={(e) => set("peso", Number(e.target.value))}>{[[400, "Normal"], [600, "Semi-negrito"], [700, "Negrito"], [900, "Extra-negrito"]].map(([a, b]) => <option key={a} value={a}>{b}</option>)}</select></Campo>
@@ -319,6 +335,7 @@ export function CapaOpcoes({ conta, jobId, videoUrl, logoUrl, base, onFechar, on
       for (const [i, o] of opcoes.entries()) {
         if (cancelado) return;
         try { await document.fonts.load(`${o.peso} 60px "${o.fonte}"`); } catch { /* reserva */ }
+        if (o.layout === "duplo") { try { await document.fonts.load(`${o.peso2 ?? 400} 60px "${o.fonte2 ?? "Lora"}"`); } catch { /* reserva */ } }
         await irPara(o.tempo);
         const c = telas.current[i];
         const ctx = c?.getContext("2d");

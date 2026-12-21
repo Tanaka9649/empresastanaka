@@ -146,17 +146,18 @@ const CABECALHO = (empresa: string) =>
   `[Tarefa automática da esteira de vídeos do Farol PIER7 — empresa: ${empresa}. Vídeos curtos verticais para Reels/TikTok/Shorts. ` +
   `Conteúdo jurídico/patrimonial: nunca prometa resultado, nunca invente fatos.]\n`;
 
-export async function escolherCortes(d: { empresa: string; titulo: string; segmentos: Segmento[]; duracao: number; quantidade?: number; duracaoMax?: number }) {
-  const qtd = Math.max(1, Math.min(10, Number(d.quantidade) || 6));
+export async function escolherCortes(d: { empresa: string; titulo: string; segmentos: Segmento[]; duracao: number; quantidade?: number; duracaoMax?: number; maximo?: boolean }) {
+  const qtd = Math.max(1, Math.min(12, Number(d.quantidade) || 6));
   const max = Math.max(15, Math.min(90, Number(d.duracaoMax) || 90));
   const min = Math.min(30, Math.max(10, Math.round(max / 2)));
-  return perguntar<{ cortes: { inicio: number; fim: number; titulo: string; motivo?: string }[] }>(
+  return perguntar<{ cortes: { inicio: number; fim: number; titulo: string; motivo?: string; nota?: number }[] }>(
     "cortes",
     CABECALHO(d.empresa) +
       `Este é um vídeo longo (${Math.round(d.duracao / 60)} min) com o tema "${d.titulo}". Transcrição com tempos em segundos:\n${fmt(d.segmentos)}\n` +
-      `Escolha até ${qtd} trechos que funcionem SOZINHOS como vídeos curtos de ${min} a ${max} segundos (nunca mais de ${max}s): começo com gancho forte (frase que prende nos 3 primeiros segundos), ` +
+      `Escolha ${d.maximo ? `TODOS os trechos realmente bons (no máximo ${qtd}; se só houver 2 bons, devolva 2)` : `até ${qtd} trechos`} que funcionem SOZINHOS como vídeos curtos de ${min} a ${max} segundos (nunca mais de ${max}s): começo com gancho forte (frase que prende nos 3 primeiros segundos), ` +
       `ideia completa, final fechado (não corte no meio da frase). Use os tempos exatos dos segmentos. Não sobreponha trechos.\n` +
-      `Responda só com JSON: {"cortes":[{"inicio":12.3,"fim":71.0,"titulo":"título curto e chamativo","motivo":"por que funciona"}]}`,
+      `Dê a cada trecho uma "nota" de 0 a 10 pela força como vídeo curto (gancho + ideia completa).\n` +
+      `Responda só com JSON: {"cortes":[{"inicio":12.3,"fim":71.0,"titulo":"título curto e chamativo","motivo":"por que funciona","nota":8}]}`,
   );
 }
 

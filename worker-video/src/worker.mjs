@@ -19,7 +19,7 @@ const MODELO = process.env.WHISPER_MODEL || "small";
 const INTERVALO = Number(process.env.INTERVALO_SEG || 30) * 1000;
 const TRAB = path.join(RAIZ, "trabalho");
 const NOTA_MIN = 7;
-const VERSAO = "2026.12.21c"; // igual a src/lib/esteira/versao.ts do Farol
+const VERSAO = "2026.12.21d"; // igual a src/lib/esteira/versao.ts do Farol
 
 if (!TOKEN) {
   console.error("Falta WORKER_TOKEN no arquivo .env");
@@ -73,12 +73,19 @@ async function duracao(arq) {
 async function baixarDrive(fonte, token) {
   const ext = path.extname(fonte.nome) || ".mp4";
   const destino = path.join(TRAB, `${fonte.drive_id}${ext}`);
-  if (fs.existsSync(destino) && fs.statSync(destino).size > 0) return destino;
+  if (fs.existsSync(destino) && fs.statSync(destino).size > 0) {
+    // marca como usado agora: a limpeza do disco não apaga o original de um lote que ainda está sendo editado
+    const agora = new Date(); await fsp.utimes(destino, agora, agora).catch(() => {});
+    return destino;
+  }
   log("baixando", fonte.nome);
   const r = await fetch(`${process.env.DRIVE_BASE || "https://www.googleapis.com/drive/v3/files"}/${fonte.drive_id}?alt=media&supportsAllDrives=true`, { headers: { Authorization: `Bearer ${token}` } });
   if (!r.ok) throw new Error(`Drive ${r.status} ao baixar ${fonte.nome}`);
+  // grava direto no disco, em fluxo: vídeo de horas não cabe na memória
   const tmp = destino + ".part";
-  await fsp.writeFile(tmp, Buffer.from(await r.arrayBuffer()));
+  const { Readable } = await import("node:stream");
+  const { pipeline } = await import("node:stream/promises");
+  await pipeline(Readable.fromWeb(r.body), fs.createWriteStream(tmp));
   await fsp.rename(tmp, destino);
   return destino;
 }
@@ -278,12 +285,38 @@ async function processar({ job, estilo, opts, empresa, driveToken }) {
   // Corte (vídeo longo, ainda sem trecho): só escolhe os trechos e divide
   if (job.fluxo === "cortes" && !job.corte && acao.resultado !== "inteiro") {
     const max = Number(acao.duracaoMax) || 90;
-    checar();
-    const { r } = await farol("ia", { tarefa: "cortes", empresa, titulo: job.titulo, segmentos: segmentos(palavrasTodas), duracao: durTotal, quantidade: acao.quantidade, duracaoMax: max });
-    const cortes = (r.cortes || [])
-      .slice(0, Number(acao.quantidade) || 10)
-      .map((c) => ({ inicio: Math.max(0, +c.inicio), fim: Math.min(durTotal, +c.fim, Math.max(0, +c.inicio) + max + 3), titulo: String(c.titulo || "") }))
-      .filter((c) => c.fim - c.inicio >= 10);
+    // quantos cortes: o que foi escolhido em "Novos vídeos" (número ou "max"); sem escolha, o do fluxo
+    const alvo = job.opcoes?.cortes ?? acao.quantidade;
+    const maximo = alvo === "max";
+    const qtd = maximo ? 60 : Math.max(1, Math.min(60, Number(alvo) || 10));
+    // vídeo longo: a IA lê a transcrição em janelas de 25 min (um pedido por janela), para não perder nada depois da 1ª hora
+    const JANELA = 1500;
+    const nJan = durTotal > 2400 ? Math.ceil(durTotal / JANELA) : 1;
+    const tamJan = durTotal / nJan;
+    const achados = [];
+    for (let j = 0; j < nJan; j++) {
+      checar();
+      const a = j * tamJan, b = j === nJan - 1 ? durTotal + 1 : (j + 1) * tamJan;
+      const pal = nJan === 1 ? palavrasTodas : palavrasTodas.filter((p) => p.ini >= a && p.ini < b);
+      if (pal.length < 30) continue;
+      const pedir = maximo ? 8 : Math.min(12, Math.max(1, Math.ceil(qtd / nJan) + 1));
+      if (nJan > 1) log(`escolhendo cortes: parte ${j + 1} de ${nJan}`);
+      try {
+        const { r } = await farol("ia", { tarefa: "cortes", empresa, titulo: job.titulo, segmentos: segmentos(pal), duracao: nJan === 1 ? durTotal : tamJan, quantidade: nJan === 1 ? Math.min(12, qtd) : pedir, duracaoMax: max, maximo });
+        achados.push(...(r.cortes || []));
+      } catch (e) { if (PAUSA.parar || nJan === 1) throw e; anota(`parte ${j + 1} sem cortes (${String(e.message).slice(0, 100)})`); }
+    }
+    const validos = achados
+      .map((c) => ({ inicio: Math.max(0, +c.inicio), fim: Math.min(durTotal, +c.fim, Math.max(0, +c.inicio) + max + 3), titulo: String(c.titulo || ""), motivo: c.motivo ? String(c.motivo) : "", nota: Number(c.nota) || 0 }))
+      .filter((c) => c.fim - c.inicio >= 10)
+      .sort((x, y) => y.nota - x.nota);
+    const cortes = [];
+    for (const c of validos) {
+      if (cortes.length >= qtd) break;
+      if (cortes.some((o) => c.inicio < o.fim && o.inicio < c.fim)) continue; // sem sobreposição
+      cortes.push({ ...c, texto: palavrasTodas.filter((p) => p.ini >= c.inicio && p.ini < c.fim).map((p) => p.t).join(" ").replace(/\s+/g, " ").trim().slice(0, 380) });
+    }
+    cortes.sort((x, y) => x.inicio - y.inicio);
     if (!cortes.length) throw new Error("A IA não encontrou trechos bons para cortar.");
     await farol("status", { id: job.id, cortes });
     anota(`${cortes.length} cortes criados`);
