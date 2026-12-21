@@ -1,7 +1,7 @@
 import { NextResponse, after } from "next/server";
 import { workerAutorizado } from "@/lib/esteira/auth";
 import { tokenDrive } from "@/lib/esteira/drive";
-import { escolherCortes, planejar, revisar } from "@/lib/esteira/ia";
+import { escolherCortes, legendasPorRede, planejar, revisar, type Segmento } from "@/lib/esteira/ia";
 import { aposEntrega, atualizarJob, dividirCortes, obterConfig, obterJob, publicarVencidos, reivindicar, sincronizarTudo } from "@/lib/esteira";
 import { fluxoResolvido } from "@/lib/esteira/fluxos";
 import { contaAtiva } from "@/lib/postagens";
@@ -58,7 +58,14 @@ export async function POST(req: Request, ctx: { params: Promise<{ acao: string }
       const t = b.tarefa;
       const d = b as never;
       if (t === "cortes") return NextResponse.json({ ok: true, r: await escolherCortes(d) });
-      if (t === "plano") return NextResponse.json({ ok: true, r: await planejar(d) });
+      if (t === "plano") {
+        const t0 = Date.now();
+        const r = await planejar(d);
+        // legenda por rede: pedido à parte; se a IA falhar aqui, o vídeo segue só com a legenda geral
+        const x = b as { empresa?: string; titulo?: string; segmentos?: Segmento[] };
+        if (r.legenda && Date.now() - t0 < 200_000) r.legendas = await legendasPorRede({ empresa: String(x.empresa ?? ""), titulo: String(x.titulo ?? ""), legenda: r.legenda, segmentos: x.segmentos ?? [] }).catch(() => undefined);
+        return NextResponse.json({ ok: true, r });
+      }
       if (t === "revisao") return NextResponse.json({ ok: true, r: await revisar(d) });
       return NextResponse.json({ ok: false, error: "tarefa inválida" }, { status: 400 });
     }

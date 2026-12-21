@@ -76,15 +76,10 @@ export async function planejar(d: { empresa: string; fluxo: string; titulo: stri
     CABECALHO(d.empresa) +
       `Tema: "${d.titulo}". Duração: ${d.duracao.toFixed(1)} s. Transcrição com tempos:\n${fmt(d.segmentos, 30000)}\n${especifico}\n` +
       `Marque também 1 a 4 "destaques" (frases mais fortes, 1-3 s) para dar zoom. Crie "titulo_capa" (até 6 palavras, chamativo) e "legenda" do post ` +
-      `(gancho na 1ª linha, 2-4 linhas, CTA, 3-5 hashtags do nicho). ` +
-      `Crie também "legendas", uma versão para cada rede, com o MESMO conteúdo e sem inventar fatos: ` +
-      `"instagram" (1ª linha que dê vontade de enviar para alguém, 2-4 linhas, CTA de enviar/salvar, 3-5 hashtags); ` +
-      `"tiktok" (curta; a expressão que a pessoa digitaria na busca logo nos primeiros 50 caracteres; 2-3 hashtags); ` +
-      `"youtube" (1ª frase com a palavra-chave de busca do tema, 1-2 frases de contexto, 2-3 hashtags; serve de descrição do Short); ` +
-      `"facebook" (tom de conversa, 2-3 linhas, termina com uma pergunta para comentar, no máximo 2 hashtags).` +
+      `(gancho na 1ª linha, 2-4 linhas, CTA, 3-5 hashtags do nicho).` +
       (d.ajuste ? `\nPEDIDO DE AJUSTE DO TANAKA (prioridade máxima): ${d.ajuste}` : "") +
       (d.problemas?.length ? `\nProblemas apontados na revisão anterior, corrija: ${d.problemas.join("; ")}` : "") +
-      `\nResponda só com JSON: {"titulo_capa":"","legenda":"","legendas":{"instagram":"","tiktok":"","youtube":"","facebook":""},"destaques":[{"inicio":0,"fim":0}],"broll":[{"inicio":0,"fim":0,"tipo":"pexels","busca":"","texto":"","motivo":""}],"so_fala_a_partir_de":null}`,
+      `\nResponda só com JSON: {"titulo_capa":"","legenda":"","destaques":[{"inicio":0,"fim":0}],"broll":[{"inicio":0,"fim":0,"tipo":"pexels","busca":"","texto":"","motivo":""}],"so_fala_a_partir_de":null}`,
   );
 }
 
@@ -127,4 +122,25 @@ export async function opcoesCapa(d: { empresa: string; titulo: string; legenda: 
     posicao: (["topo", "meio", "baixo"].includes(o.posicao) ? o.posicao : "topo") as OpcaoCapa["posicao"],
     motivo: o.motivo ? String(o.motivo).slice(0, 200) : undefined,
   }));
+}
+
+/** Legenda para cada rede, a partir da legenda geral. Pedido separado e curto: se falhar, o vídeo segue só com a geral. */
+export async function legendasPorRede(d: { empresa: string; titulo: string; legenda: string; segmentos: Segmento[] }) {
+  const txt = await askAgentText(
+    "criativo",
+    CABECALHO(d.empresa) +
+      `Reescreva a legenda de um vídeo curto para cada rede, com o MESMO conteúdo e sem inventar fatos. Tema: "${d.titulo}".\n` +
+      `Legenda base: """${d.legenda.slice(0, 1500)}"""\nResumo da fala: ${fmt(d.segmentos, 3000)}\n` +
+      `"instagram": 1ª linha que dê vontade de enviar para alguém, 2-4 linhas, CTA de enviar/salvar, 3-5 hashtags. ` +
+      `"tiktok": curta; a expressão que a pessoa digitaria na busca logo nos primeiros 50 caracteres; 2-3 hashtags. ` +
+      `"youtube": 1ª frase com a palavra-chave de busca do tema, 1-2 frases de contexto, 2-3 hashtags. ` +
+      `"facebook": tom de conversa, 2-3 linhas, termina com uma pergunta para comentar, no máximo 2 hashtags.\n` +
+      `Responda SOMENTE com JSON válido: {"instagram":"","tiktok":"","youtube":"","facebook":""}`,
+    `esteira-legendas-${Date.now()}`,
+    70_000,
+  );
+  const j = extrairJson<Record<string, unknown>>(txt);
+  const out: NonNullable<Plano["legendas"]> = {};
+  for (const r of ["instagram", "tiktok", "youtube", "facebook"] as const) if (typeof j[r] === "string" && (j[r] as string).trim()) out[r] = (j[r] as string).trim().slice(0, 2200);
+  return out;
 }
