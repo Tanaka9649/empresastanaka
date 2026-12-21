@@ -44,7 +44,7 @@ export async function POST(req: Request) {
   const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const conta = String(b.conta ?? "cp");
   const sess = await sessaoAtual();
-  const precisa: PapelSessao = ["aprovar", "ajuste", "descartar", "excluir", "tentar_de_novo", "cancelar_agendamento"].includes(String(b.acao)) ? "aprovar" : b.acao === "contas_vizard" ? "ver" : ["capa_opcoes", "capa_salvar"].includes(String(b.acao)) ? "editar" : "dono";
+  const precisa: PapelSessao = ["aprovar", "ajuste", "descartar", "excluir", "tentar_de_novo", "cancelar_agendamento", "reagendar"].includes(String(b.acao)) ? "aprovar" : b.acao === "contas_vizard" ? "ver" : ["capa_opcoes", "capa_salvar"].includes(String(b.acao)) ? "editar" : "dono";
   if (!sess || !pode(sess.papel, precisa)) return NextResponse.json({ ok: false, error: "Você não tem permissão para isso." }, { status: 403 });
   try {
     switch (b.acao) {
@@ -117,6 +117,14 @@ export async function POST(req: Request) {
       case "excluir":
         await excluirJob(String(b.id ?? ""));
         return NextResponse.json({ ok: true });
+      case "reagendar": {
+        const job = await obterJob(String(b.id ?? ""));
+        const quando = new Date(String(b.agendado_para ?? ""));
+        if (!job || job.status !== "agendado") return ERR("Só dá para mudar a data de um vídeo agendado.");
+        if (Number.isNaN(quando.getTime()) || quando.getTime() < Date.now()) return ERR("Escolha uma data no futuro.");
+        await atualizarJob(job.id, { agendado_para: quando.toISOString() });
+        return NextResponse.json({ ok: true });
+      }
       case "descartar":
         await atualizarJob(String(b.id ?? ""), { status: "descartado" });
         return NextResponse.json({ ok: true });

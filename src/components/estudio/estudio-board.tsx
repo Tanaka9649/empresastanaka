@@ -2,6 +2,7 @@
 import { EditorFluxos } from "./editor-fluxo";
 import { CapaControles, type CapaLayout } from "./capa-editor";
 import { EquipeEstudio } from "./equipe";
+import { Calendario } from "./calendario";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -184,6 +185,10 @@ export function EstudioBoard({ jobInicial }: { jobInicial?: string }) {
       <EditorFluxos />
       {papel === "dono" && <EquipeEstudio />}
 
+      <Calendario jobs={jobs} podeMover={papel === "dono" || papel === "aprovar"}
+        onAbrir={(id) => document.getElementById(`job-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" })}
+        onMover={(id, agendado_para) => acao("reagendar", { id, agendado_para }, "Data alterada.")} />
+
       {/* Aprovação */}
       <Card id="aprovacao">
         <CardHeader><CardTitle className="flex items-center gap-2 text-base"><ThumbsUp className="h-4 w-4" /> Aguardando sua aprovação ({pendentes.length})</CardTitle></CardHeader>
@@ -202,7 +207,7 @@ export function EstudioBoard({ jobInicial }: { jobInicial?: string }) {
             const s = STATUS[j.status] ?? { label: j.status, cls: "bg-muted" };
             const fl = FLUXOS.find((f) => f.id === j.fluxo);
             return (
-              <div key={j.id} className="flex flex-wrap items-center gap-3 py-3 text-sm">
+              <div key={j.id} id={`job-${j.id}`} className="flex flex-wrap items-center gap-3 py-3 text-sm">
                 {j.capa_url ? <img src={j.capa_url} alt="" className="h-14 w-8 rounded object-cover" /> : <div className="flex h-14 w-8 items-center justify-center rounded bg-muted">{fl && <fl.icon className="h-3.5 w-3.5 text-muted-foreground" />}</div>}
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-medium">{j.titulo}</div>
@@ -252,7 +257,7 @@ function Aprovar({ job, ocupado, acao, destacado, contasVz, padrao, conta, logoU
   const [pedindo, setPedindo] = useState(false);
   const r = job.revisao;
   return (
-    <div className={`grid gap-4 rounded-xl border p-4 md:grid-cols-[220px_1fr] ${destacado ? "ring-2 ring-violet-500" : ""}`}>
+    <div id={`job-${job.id}`} className={`grid gap-4 rounded-xl border p-4 md:grid-cols-[220px_1fr] ${destacado ? "ring-2 ring-violet-500" : ""}`}>
       <div className="space-y-3">
         {job.saida_url ? (
           <video src={job.saida_url} poster={job.capa_url ?? undefined} controls className="aspect-[9/16] w-full rounded-lg bg-black" />
