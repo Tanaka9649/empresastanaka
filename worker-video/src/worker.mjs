@@ -143,19 +143,20 @@ async function prepararRemotion() {
 async function renderizar(props, saida, capaSaida) {
   const serveUrl = await prepararRemotion();
   const browserExecutable = process.env.BROWSER || undefined;
-  const comp = await selectComposition({ serveUrl, id: "Esteira", inputProps: props, browserExecutable });
+  const ESPERA = 180_000; // tempo máximo para o Remotion carregar um quadro (o padrão de 30 s é pouco para vídeo pesado)
+  const comp = await selectComposition({ serveUrl, id: "Esteira", inputProps: props, browserExecutable, timeoutInMilliseconds: ESPERA });
   let ultimo = -1;
   await renderMedia({
-    composition: comp, serveUrl, codec: "h264", crf: 20, outputLocation: saida, inputProps: props, browserExecutable,
+    composition: comp, serveUrl, codec: "h264", crf: 20, outputLocation: saida, inputProps: props, browserExecutable, timeoutInMilliseconds: ESPERA,
     concurrency: Math.max(1, Math.min(Number(process.env.CONCORRENCIA || 4), os.cpus().length)),
     onProgress: ({ progress }) => {
       const p = Math.floor(progress * 10);
       if (p !== ultimo) { ultimo = p; log(`renderizando ${p * 10}%`); }
     },
   });
-  const capaComp = await selectComposition({ serveUrl, id: "Esteira", inputProps: { ...props, capa: true }, browserExecutable });
+  const capaComp = await selectComposition({ serveUrl, id: "Esteira", inputProps: { ...props, capa: true }, browserExecutable, timeoutInMilliseconds: ESPERA });
   const frameCapa = Math.min(capaComp.durationInFrames - 1, Math.round(((props.destaques[0]?.inicio ?? 1) + 0.2) * 30));
-  await renderStill({ composition: capaComp, serveUrl, output: capaSaida, frame: frameCapa, imageFormat: "jpeg", inputProps: { ...props, capa: true }, browserExecutable });
+  await renderStill({ composition: capaComp, serveUrl, output: capaSaida, frame: frameCapa, imageFormat: "jpeg", inputProps: { ...props, capa: true }, browserExecutable, timeoutInMilliseconds: ESPERA });
 }
 
 async function enviar(arq, nomeDestino, tipo) {
@@ -269,6 +270,16 @@ async function processar({ job, estilo, opts, empresa, driveToken }) {
       arqPrincipal = r.arq; palavras = r.palavras; ini = 0; fim = r.dur; dur = r.dur;
       anota(`pausas removidas: ${r.ganho}s a menos`);
     }
+  }
+  // corta só o trecho usado para um arquivo pequeno: o Remotion trava ao buscar quadros no meio de um vídeo longo (.MOV de live)
+  if (job.fluxo !== "react" && (ini > 0.5 || durTotal - fim > 5)) {
+    const trecho = path.join(TRAB, `${job.id}-trecho.mp4`);
+    try {
+      await rodar("ffmpeg", ["-y", "-ss", ini.toFixed(3), "-i", arqPrincipal, "-t", dur.toFixed(3),
+        "-vf", "scale='if(gt(iw,ih),min(1920,iw),-2)':'if(gt(iw,ih),-2,min(1920,ih))'", "-crf", "18", ...H264, trecho]);
+      arqPrincipal = trecho; ini = 0; fim = dur;
+      anota("trecho recortado antes da edição");
+    } catch (e) { anota(`não consegui recortar o trecho antes (${e.message.slice(0, 120)}); sigo com o vídeo inteiro`); }
   }
   const segs = segmentos(palavras);
   const viralDur = arqViral ? await duracao(arqViral) : null;
