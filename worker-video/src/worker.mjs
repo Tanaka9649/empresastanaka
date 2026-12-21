@@ -176,6 +176,18 @@ async function renderizar(props, saida, capaSaida) {
   PAUSA.cancelar = null;
 }
 
+// Capa no modelo salvo no Farol: quadro limpo (sem título nem legenda do vídeo) + o mesmo desenho do editor de capa.
+async function capaDoModelo(modelo, titulo, arqFonte, tempo, logoUrl, saida) {
+  const quadro = saida.replace(/\.jpg$/, "-quadro.jpg");
+  await rodar("ffmpeg", ["-y", "-ss", Math.max(0, tempo).toFixed(3), "-i", arqFonte, "-frames:v", "1", "-q:v", "2", quadro]);
+  const serveUrl = await prepararRemotion();
+  const browserExecutable = process.env.BROWSER || undefined;
+  const inputProps = { layout: { ...modelo, texto: titulo }, fundo: local(quadro), logo: logoUrl || null };
+  const comp = await selectComposition({ serveUrl, id: "Capa", inputProps, browserExecutable, timeoutInMilliseconds: 60_000 });
+  await renderStill({ composition: comp, serveUrl, output: saida, frame: 0, imageFormat: "jpeg", jpegQuality: 92, inputProps, browserExecutable, timeoutInMilliseconds: 60_000 });
+  await fsp.rm(quadro, { force: true }).catch(() => {});
+}
+
 async function enviar(arq, nomeDestino, tipo) {
   if (process.env.TESTE_SEM_ENVIO) { const d = path.join(TRAB, "enviado-" + nomeDestino); await fsp.copyFile(arq, d); return d; }
   const r = await upload(`esteira/${nomeDestino}`, fs.readFileSync(arq), {
@@ -363,11 +375,12 @@ async function processar({ job, estilo, opts, empresa, driveToken }) {
     const { r: rev } = await farol("ia", { tarefa: "revisao", empresa, fluxo: job.fluxo, titulo: job.titulo, duracao: durFinal, segmentos: segs, plano, checagens });
     const nota = Math.max(0, Math.min(10, Number(rev.nota) || 0));
     anota(`revisão IA: nota ${nota}${rev.problemas?.length ? ` — ${rev.problemas.join("; ")}` : ""}`);
-    resultado = { plano, rev, nota, saida, capa };
-    if (nota >= NOTA_MIN || tentativas >= 2) break;
+    resultado = { plano, rev, nota, saida, capa, props };
+    // refaz no máximo 1 vez, e só quando a IA diz que reeditar resolve (problema no que foi dito não muda com edição)
+    if (nota >= NOTA_MIN || tentativas >= 1 || rev.refazer === false) break;
     tentativas++;
     problemas = rev.problemas || [];
-    anota(`nota baixa: refazendo (tentativa ${tentativas}/2)`);
+    anota(`nota baixa: refazendo (tentativa ${tentativas}/1)`);
   }
 
   checar();
@@ -381,8 +394,47 @@ async function processar({ job, estilo, opts, empresa, driveToken }) {
       resultado.plano.limpo_url = await enviar(limpo, `${job.id}-limpo.mp4`, "video/mp4");
     } catch (e) { if (PAUSA.parar) throw e; anota(`sem vídeo limpo para a capa (${String(e.message).slice(0, 100)})`); }
   }
+  // capa: se o vídeo tem modelo de capa escolhido, ela já sai nele (senão fica a capa padrão do Remotion)
+  const modeloCapa = job.fluxo !== "react" ? opts?.capaModelo : null;
+  const tempoCapa = Math.max(0.3, Math.min(dur - 0.3, (resultado.props.destaques[0]?.inicio ?? 1) + 0.2));
+  const fazerCapa = async (titulo, saidaCapa) => {
+    if (!modeloCapa) return false;
+    try { await capaDoModelo(modeloCapa, titulo, arqPrincipal, ini + tempoCapa, estilo.logoUrl, saidaCapa); return true; }
+    catch (e) { if (PAUSA.parar) throw e; anota(`capa no modelo falhou, fica a capa padrão (${String(e.message).slice(0, 100)})`); return false; }
+  };
+  if (await fazerCapa(resultado.props.tituloCapa, resultado.capa)) {
+    resultado.plano.capa_layout = { ...modeloCapa, texto: resultado.props.tituloCapa, tempo: +tempoCapa.toFixed(2), fundoTipo: "video" };
+    anota("capa feita no modelo");
+  }
   const saidaUrl = await enviar(resultado.saida, `${job.id}.mp4`, "video/mp4");
   const capaUrl = await enviar(resultado.capa, `${job.id}-capa.jpg`, "image/jpeg");
+
+  // variações para teste: o mesmo vídeo com outro título ou outro estilo (1 pedido de IA para todos os títulos; estilo não usa IA)
+  const variacoes = [];
+  const v = opts?.variacoes;
+  if (v?.n > 0 && !job.ajuste && job.fluxo !== "react") {
+    let lista = [];
+    try {
+      if (v.variar === "estilo") lista = (v.estilos || []).map((e) => ({ rotulo: `Estilo: ${e.nome}`, props: { ...resultado.props, estilo: e.estilo }, titulo: resultado.props.tituloCapa }));
+      else {
+        const { r } = await farol("ia", { tarefa: "titulos", empresa, titulo: job.titulo, atual: resultado.props.tituloCapa, segmentos: segs, quantidade: v.n });
+        lista = (r.titulos || []).map((t) => ({ rotulo: `Título: ${t}`, props: { ...resultado.props, tituloCapa: t }, titulo: t, titulo_capa: t }));
+      }
+    } catch (e) { if (PAUSA.parar) throw e; anota(`não consegui montar as variações (${String(e.message).slice(0, 120)})`); }
+    for (const [i, x] of lista.slice(0, v.n).entries()) {
+      checar();
+      const arqV = path.join(TRAB, `${job.id}-v${i + 1}.mp4`);
+      const capaV = path.join(TRAB, `${job.id}-v${i + 1}-capa.jpg`);
+      try {
+        log(`variação ${i + 1}/${Math.min(lista.length, v.n)} — ${x.rotulo}`);
+        await renderizar(x.props, arqV, capaV);
+        if (opts?.comprimir) await comprimir(arqV, opts.comprimir.qualidade);
+        await fazerCapa(x.titulo, capaV);
+        variacoes.push({ rotulo: x.rotulo, titulo_capa: x.titulo_capa, saida_url: await enviar(arqV, `${job.id}-v${i + 1}.mp4`, "video/mp4"), capa_url: await enviar(capaV, `${job.id}-v${i + 1}-capa.jpg`, "image/jpeg") });
+      } catch (e) { if (PAUSA.parar) throw e; anota(`variação ${i + 1} falhou (${String(e.message).slice(0, 120)})`); }
+    }
+    if (variacoes.length) anota(`${variacoes.length} variação(ões) criada(s)`);
+  }
   await farol("status", {
     id: job.id,
     status: "aguardando",
@@ -395,6 +447,7 @@ async function processar({ job, estilo, opts, empresa, driveToken }) {
     tentativas,
     erro: null,
     log: historico.join("\n"),
+    variacoes,
   });
   for (const f of [resultado.saida, resultado.capa]) await fsp.rm(f, { force: true });
   log(`✔ pronto para aprovação (nota ${resultado.nota})`);

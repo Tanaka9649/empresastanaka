@@ -32,6 +32,27 @@ export async function salvarModelo(nome: string, config: Record<string, unknown>
     ON CONFLICT (nome) DO UPDATE SET config = EXCLUDED.config, criado_por = EXCLUDED.criado_por, updated_at = now()`);
 }
 
+/* ---------- modelos de capa (valem para todas as empresas, como os de estilo) ---------- */
+export type ModeloCapa = { id: string; nome: string; config: Record<string, unknown>; criado_por: string | null; updated_at: string };
+const CAMPOS_CAPA = ["layout", "fonte", "peso", "tamanho", "maiusculas", "corTexto", "corFundo", "alinhamento", "x", "y", "largura", "escurecer", "zoom", "logo", "logoX", "logoY", "logoTam"];
+
+export async function listarModelosCapa(): Promise<ModeloCapa[]> {
+  return rows<ModeloCapa>(await getDb().execute(sql`SELECT id, nome, config, criado_por, updated_at FROM esteira_modelos_capa ORDER BY nome`));
+}
+
+/** Guarda só o visual (fonte, cores, posição, logo): o texto e o momento do vídeo mudam a cada capa. */
+export async function salvarModeloCapa(nome: string, config: Record<string, unknown>, por: string) {
+  const n = nome.trim().slice(0, 60);
+  if (!n) throw new Error("Dê um nome ao modelo de capa.");
+  const limpo = Object.fromEntries(CAMPOS_CAPA.filter((k) => config[k] !== undefined).map((k) => [k, config[k]]));
+  await getDb().execute(sql`INSERT INTO esteira_modelos_capa (nome, config, criado_por) VALUES (${n}, ${JSON.stringify(limpo)}::jsonb, ${por})
+    ON CONFLICT (nome) DO UPDATE SET config = EXCLUDED.config, criado_por = EXCLUDED.criado_por, updated_at = now()`);
+}
+
+export async function apagarModeloCapa(id: string) {
+  await getDb().execute(sql`DELETE FROM esteira_modelos_capa WHERE id = ${id}::uuid`);
+}
+
 export async function apagarModelo(id: string) {
   await garantirTabela();
   await getDb().execute(sql`DELETE FROM esteira_modelos_estilo WHERE id = ${id}::uuid`);

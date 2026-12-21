@@ -18,10 +18,13 @@ type Job = {
   fontes: Fonte[]; parent_id: string | null; corte: { inicio: number; fim: number } | null; saida_url: string | null; capa_url: string | null;
   legenda: string | null; contas?: string[] | null; plano?: unknown; revisao: { nota?: number; problemas?: string[]; resumo?: string; atencao?: boolean; gancho?: { nota?: number; motivo?: string; sugestao?: string } | null; final?: { nota?: number; motivo?: string } | null } | null; legendas?: Record<string, string> | null; nota_ia: number | null;
   ajuste: string | null; vizard: Record<string, { status: string; erro?: string }>; erro: string | null; log: string | null; created_at: string; updated_at: string;
+  opcoes?: Opcoes | null; worker_em?: string | null;
 };
+type Opcoes = { modeloEstilo?: string | null; modeloCapa?: string | null; variacoes?: number; variar?: "titulo" | "estilo"; edicao_s?: number; variacao_de?: string; rotulo?: string };
+type Modelo = { id: string; nome: string; config: Record<string, unknown> };
 type Estilo = { cor: string; corTexto: string; fundo: string; logoUrl: string | null; legendaPos: "baixo" | "meio"; cta: string; barraProgresso: boolean; zoom: boolean; reactLayout: "empilhado" | "pip" };
-type Config = { pastas: Record<string, string>; estilo: Estilo; contas_vizard: string[]; intervalo_dias: number; scan_em: string | null; pausado?: boolean };
-type Status = { drive: boolean; saEmail: string | null; saErro?: string | null; vizard: boolean; pexels: boolean; worker: boolean; ultimoWorker: string | null; pausado?: boolean };
+type Config = { pastas: Record<string, string>; estilo: Estilo; contas_vizard: string[]; intervalo_dias: number; scan_em: string | null; pausado?: boolean; padroes?: Opcoes };
+type Status = { drive: boolean; saEmail: string | null; saErro?: string | null; vizard: boolean; pexels: boolean; worker: boolean; ultimoWorker: string | null; pausado?: boolean; ia?: { provedor: "gemini" | "chatgpt"; modelos: { modelo: string; pedidos: number; recusados: number }[] } | null };
 type ContaVizard = { id: string; platform: string; username?: string; page?: string; status?: string };
 
 const FLUXOS = [
@@ -31,7 +34,7 @@ const FLUXOS = [
 ] as const;
 
 const ETAPAS = [
-  { id: "fonte", nome: "Drive", desc: "pasta da empresa", st: ["recebido"] },
+  { id: "fonte", nome: "Drive", desc: "pasta da empresa", st: ["novo", "recebido"] },
   { id: "editar", nome: "Editar no PC", desc: "Whisper + Remotion", st: ["processando", "editar", "ajuste"] },
   { id: "revisao", nome: "Revisão IA", desc: "nota 0–10", st: [] as string[] },
   { id: "aprovar", nome: "Aprovação", desc: "você + WhatsApp", st: ["aguardando"] },
@@ -39,6 +42,7 @@ const ETAPAS = [
 ];
 
 const STATUS: Record<string, { label: string; cls: string }> = {
+  novo: { label: "Esperando você iniciar", cls: "bg-sky-500/15 text-sky-600" },
   recebido: { label: "Na fila", cls: "bg-muted text-muted-foreground" },
   editar: { label: "Na fila", cls: "bg-muted text-muted-foreground" },
   ajuste: { label: "Ajustando", cls: "bg-amber-500/15 text-amber-600" },
@@ -123,6 +127,11 @@ function EstudioEmpresa({ jobInicial, conta, nomeEmpresa }: { jobInicial?: strin
   const [aberto, setAberto] = useState<string | null>(jobInicial ?? null);
   const [aba, setAba] = useState<"cortes" | "noticias" | "react">("react");
   const [contasPadrao, setContasPadrao] = useState<Record<string, string[]>>({});
+  const [modelos, setModelos] = useState<{ estilo: Modelo[]; capa: Modelo[] }>({ estilo: [], capa: [] });
+  const carregarModelos = useCallback(() => {
+    fetch("/api/esteira/modelos?tipo=todos", { cache: "no-store" }).then((r) => r.json()).then((j) => { if (j.ok) setModelos({ estilo: j.estilo ?? [], capa: j.capa ?? [] }); }).catch(() => {});
+  }, []);
+  useEffect(() => { carregarModelos(); }, [carregarModelos]);
 
   const carregar = useCallback(async () => {
     const r = await fetch(`/api/esteira?conta=${conta}`, { cache: "no-store" });
@@ -241,6 +250,12 @@ function EstudioEmpresa({ jobInicial, conta, nomeEmpresa }: { jobInicial?: strin
         )}
       </div>
 
+      <Panorama jobs={jobs} pausado={pausado} pcOnline={pcOnline} ia={st?.ia ?? null} />
+
+      <NovosVideos jobs={visiveis.filter((j) => j.status === "novo")} modelos={modelos} padroes={cfg?.padroes ?? {}} pode={podePausar} ocupado={ocupado} pausado={pausado}
+        media={mediaEdicao(jobs)} onIniciar={(ids, opcoes) => acao("iniciar", { ids, opcoes }, pausado ? "Vídeos liberados. Eles entram na edição quando você retomar (a edição está pausada)." : "Vídeos liberados para edição.")}
+        onExcluir={(id) => acao("excluir", { id }, "Vídeo excluído da esteira.")} />
+
       {papel === "dono" && mostrarConfig && cfg && st && (
         <Configuracao
           nome={nomeEmpresa} cfg={cfg} st={st} token={token} contasVz={contasVz} ocupado={ocupado}
@@ -264,7 +279,7 @@ function EstudioEmpresa({ jobInicial, conta, nomeEmpresa }: { jobInicial?: strin
         <CardHeader><CardTitle className="flex items-center gap-2 text-base"><ThumbsUp className="h-4 w-4" /> Aguardando sua aprovação ({pendentes.length})</CardTitle></CardHeader>
         <CardContent className="grid grid-cols-2 items-start gap-3 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
           {!pendentes.length && <p className="col-span-full text-sm text-muted-foreground">Nenhum vídeo esperando. Assim que o PC terminar uma edição, ele aparece aqui e você recebe no WhatsApp.</p>}
-          {pendentes.map((j) => <Aprovar key={j.id} job={j} ocupado={ocupado} acao={acao} destacado={aberto === j.id} contasVz={contasVz} padrao={contasPadrao[j.fluxo] ?? cfg?.contas_vizard ?? []} conta={conta} logoUrl={cfg?.estilo?.logoUrl ?? null} recarregar={carregar} />)}
+          {pendentes.map((j) => <Aprovar key={j.id} job={j} modeloCapa={modelos.capa.find((m) => m.id === (j.opcoes?.modeloCapa ?? cfg?.padroes?.modeloCapa))?.config ?? null} aoSalvarModelo={carregarModelos} ocupado={ocupado} acao={acao} destacado={aberto === j.id} contasVz={contasVz} padrao={contasPadrao[j.fluxo] ?? cfg?.contas_vizard ?? []} conta={conta} logoUrl={cfg?.estilo?.logoUrl ?? null} recarregar={carregar} />)}
         </CardContent>
       </Card>
 
@@ -299,6 +314,134 @@ function EstudioEmpresa({ jobInicial, conta, nomeEmpresa }: { jobInicial?: strin
   );
 }
 
+/* ---------- Panorama e novos vídeos ---------- */
+
+const PRONTO = ["aguardando", "agendado", "publicando", "publicado"];
+const tempo = (s: number) => (s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1).replace(".", ",")} h`);
+/** Média do tempo de edição dos últimos vídeos (em segundos), ou null se ainda não há registro. */
+function mediaEdicao(jobs: Job[]) {
+  const t = jobs.map((j) => Number(j.opcoes?.edicao_s)).filter((n) => n > 0).slice(0, 20);
+  return t.length ? t.reduce((a, b) => a + b, 0) / t.length : null;
+}
+
+function Panorama({ jobs, pausado, pcOnline, ia }: { jobs: Job[]; pausado: boolean; pcOnline: boolean; ia: Status["ia"] }) {
+  const vivos = jobs.filter((j) => j.status !== "descartado");
+  const conta = (st: string[]) => vivos.filter((j) => st.includes(j.status)).length;
+  const fila = conta(["recebido", "editar", "ajuste"]);
+  const editando = vivos.filter((j) => j.status === "processando");
+  const media = mediaEdicao(jobs);
+  const originais = vivos.filter((j) => j.status === "dividido").map((pai) => {
+    const filhos = vivos.filter((f) => f.parent_id === pai.id && !f.opcoes?.variacao_de);
+    return { pai, total: filhos.length, prontos: filhos.filter((f) => PRONTO.includes(f.status)).length, erro: filhos.filter((f) => f.status === "erro").length, andando: filhos.some((f) => ["editar", "ajuste", "processando", "erro"].includes(f.status)) };
+  }).filter((o) => o.total && (o.andando || Date.now() - new Date(o.pai.updated_at).getTime() < 2 * 86400_000)).slice(0, 6);
+  const Num = ({ n, t, cls = "" }: { n: React.ReactNode; t: string; cls?: string }) => (
+    <div className="rounded-lg border px-3 py-2"><div className={`text-xl font-semibold leading-6 ${cls}`}>{n}</div><div className="text-[11px] text-muted-foreground">{t}</div></div>
+  );
+  const usoIa = ia?.provedor === "gemini" ? ia.modelos.reduce((a, m) => a + m.pedidos, 0) : null;
+  return (
+    <Card>
+      <CardHeader className="pb-3"><CardTitle className="flex flex-wrap items-center gap-2 text-base">
+        <Clapperboard className="h-4 w-4" /> Produção
+        <span className={`rounded-full px-2 py-0.5 text-[11px] font-normal ${pausado ? "bg-amber-500/15 text-amber-600" : editando.length ? "bg-sky-500/15 text-sky-600" : "bg-muted text-muted-foreground"}`}>
+          {pausado ? "pausada" : editando.length ? "editando agora" : !pcOnline ? "PC desligado" : fila ? "na fila" : "parada: nada na fila"}
+        </span>
+      </CardTitle></CardHeader>
+      <CardContent className="space-y-3">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+          <Num n={conta(["novo"])} t="esperando você iniciar" cls={conta(["novo"]) ? "text-sky-500" : ""} />
+          <Num n={fila} t="na fila do PC" />
+          <Num n={editando.length} t="editando agora" />
+          <Num n={conta(["aguardando"])} t="aguardando aprovação" cls={conta(["aguardando"]) ? "text-violet-500" : ""} />
+          <Num n={conta(["erro"])} t="com erro" cls={conta(["erro"]) ? "text-rose-500" : ""} />
+          <Num n={media ? tempo(media) : "—"} t="tempo médio por vídeo" />
+          <Num n={media && fila + editando.length ? `~${tempo(media * (fila + editando.length))}` : "—"} t="previsão para zerar a fila" />
+        </div>
+        {editando.map((j) => (
+          <p key={j.id} className="text-xs text-muted-foreground"><Loader2 className="mr-1 inline h-3 w-3 animate-spin" />Editando “{j.titulo}”{j.worker_em ? ` há ${tempo((Date.now() - new Date(j.worker_em).getTime()) / 1000)}` : ""}{media ? ` (a média é ${tempo(media)})` : ""}</p>
+        ))}
+        {!!originais.length && (
+          <div className="space-y-2">
+            {originais.map((o) => (
+              <div key={o.pai.id} className="text-xs">
+                <div className="flex justify-between gap-2"><span className="truncate font-medium">{o.pai.titulo}</span><span className="shrink-0 text-muted-foreground">{o.prontos} de {o.total} cortes prontos{o.erro ? ` · ${o.erro} com erro` : ""}</span></div>
+                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-emerald-500" style={{ width: `${(o.prontos / o.total) * 100}%` }} /></div>
+              </div>
+            ))}
+          </div>
+        )}
+        <p className="text-[11px] text-muted-foreground">
+          {ia?.provedor === "gemini"
+            ? `IA do Estúdio: Gemini (gratuito) · ${usoIa} pedido(s) hoje${ia.modelos.length ? ` (${ia.modelos.map((m) => `${m.modelo}: ${m.pedidos}${m.recusados ? `, ${m.recusados} recusado(s) por limite` : ""}`).join(" · ")})` : ""}. O limite volta todo dia por volta das 5h.`
+            : "IA do Estúdio: assinatura do ChatGPT (Hermes)."}
+          {!media && " O tempo médio aparece depois dos primeiros vídeos editados com o editor do PC atualizado."}
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
+function NovosVideos(p: { jobs: Job[]; modelos: { estilo: Modelo[]; capa: Modelo[] }; padroes: Opcoes; pode: boolean; pausado: boolean; ocupado: string | null; media: number | null;
+  onIniciar: (ids: string[], o: Opcoes) => void; onExcluir: (id: string) => void }) {
+  const [fora, setFora] = useState<string[]>([]);
+  const [o, setO] = useState<Opcoes>({ modeloEstilo: p.padroes.modeloEstilo ?? null, modeloCapa: p.padroes.modeloCapa ?? null, variacoes: p.padroes.variacoes ?? 0, variar: p.padroes.variar ?? "titulo" });
+  if (!p.jobs.length) return null;
+  const marcados = p.jobs.filter((j) => !fora.includes(j.id));
+  const n = Number(o.variacoes) || 0;
+  const outrosEstilos = p.modelos.estilo.filter((m) => m.id !== o.modeloEstilo).length;
+  const sel = "h-8 rounded-md border bg-background px-2 text-xs";
+  return (
+    <Card className="border-sky-500/40">
+      <CardHeader className="pb-3"><CardTitle className="text-base">Novos vídeos ({p.jobs.length}) — confira e mande editar</CardTitle>
+        <p className="text-xs text-muted-foreground">Vídeo novo não é editado sozinho: ele espera aqui. Marque os vídeos, escolha as opções e clique em Iniciar edição. As opções valem para os marcados e ficam como padrão desta empresa.</p></CardHeader>
+      <CardContent className="space-y-3">
+        <div className="divide-y rounded-lg border">
+          {p.jobs.map((j) => {
+            const fl = FLUXOS.find((f) => f.id === j.fluxo);
+            return (
+              <label key={j.id} className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm">
+                <input type="checkbox" checked={!fora.includes(j.id)} onChange={(e) => setFora(e.target.checked ? fora.filter((x) => x !== j.id) : [...fora, j.id])} />
+                <span className="min-w-0 flex-1"><span className="block truncate font-medium">{j.titulo}</span>
+                  <span className="block truncate text-[11px] text-muted-foreground">{fl?.nome ?? j.fluxo} · chegou {atras(j.created_at)} · postar em {fmt(j.agendado_para)}{j.fontes?.[0]?.nome ? ` · ${j.fontes[0].nome}` : ""}</span></span>
+                {p.pode && <button type="button" title="Excluir da esteira" onClick={(e) => { e.preventDefault(); if (confirm(`Excluir "${j.titulo}" da esteira? O arquivo continua no Drive.`)) p.onExcluir(j.id); }}><Trash2 className="h-3.5 w-3.5 text-rose-500" /></button>}
+              </label>
+            );
+          })}
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="space-y-1 text-xs"><span className="font-medium">Modelo de estilo</span>
+            <select className={`${sel} w-full`} value={o.modeloEstilo ?? ""} onChange={(e) => setO({ ...o, modeloEstilo: e.target.value || null })}>
+              <option value="">O do fluxo desta empresa</option>{p.modelos.estilo.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+            </select></label>
+          <label className="space-y-1 text-xs"><span className="font-medium">Modelo de capa</span>
+            <select className={`${sel} w-full`} value={o.modeloCapa ?? ""} onChange={(e) => setO({ ...o, modeloCapa: e.target.value || null })}>
+              <option value="">Capa padrão (sem modelo)</option>{p.modelos.capa.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+            </select>
+            {!p.modelos.capa.length && <span className="block text-[11px] text-muted-foreground">Nenhum modelo de capa salvo ainda: crie em “Editar capa” de um vídeo pronto.</span>}</label>
+          <label className="space-y-1 text-xs"><span className="font-medium">Variações para teste</span>
+            <select className={`${sel} w-full`} value={n} onChange={(e) => setO({ ...o, variacoes: Number(e.target.value) })}>
+              {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((x) => <option key={x} value={x}>{x === 0 ? "Nenhuma (só o vídeo)" : `${x} versão(ões) a mais`}</option>)}
+            </select></label>
+          <label className="space-y-1 text-xs"><span className="font-medium">O que muda nas variações</span>
+            <select className={`${sel} w-full`} disabled={!n} value={o.variar ?? "titulo"} onChange={(e) => setO({ ...o, variar: e.target.value as Opcoes["variar"] })}>
+              <option value="titulo">Título (1 pedido de IA para todos)</option><option value="estilo">Estilo de legenda (sem IA)</option>
+            </select></label>
+        </div>
+        {n > 0 && (
+          <p className="text-[11px] text-muted-foreground">
+            Cada corte sai com 1 + {o.variar === "estilo" ? Math.min(n, outrosEstilos) : n} versões, então o PC leva cerca de {1 + (o.variar === "estilo" ? Math.min(n, outrosEstilos) : n)}x mais tempo por corte{p.media ? ` (~${tempo(p.media * (1 + (o.variar === "estilo" ? Math.min(n, outrosEstilos) : n)))})` : ""}.
+            {o.variar === "estilo" && outrosEstilos < n ? ` Só há ${outrosEstilos} outro(s) modelo(s) de estilo salvo(s): salve mais modelos para ter mais variações.` : ""}
+          </p>
+        )}
+        {p.pode
+          ? <Button size="sm" disabled={!marcados.length || !!p.ocupado} onClick={() => p.onIniciar(marcados.map((j) => j.id), o)}>
+              {p.ocupado === "iniciar" ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Play className="mr-1.5 h-4 w-4" />} Iniciar edição ({marcados.length}){p.pausado ? " — fica na fila até retomar" : ""}
+            </Button>
+          : <p className="text-xs text-muted-foreground">Só quem pode aprovar inicia a edição.</p>}
+      </CardContent>
+    </Card>
+  );
+}
+
 function Situacao({ ok, aviso, titulo, texto, icon: Icon = FolderOpen }: { ok: boolean; aviso?: boolean; titulo: string; texto: string; icon?: typeof FolderOpen }) {
   return (
     <div className="flex items-center gap-3 rounded-lg border p-3">
@@ -310,7 +453,7 @@ function Situacao({ ok, aviso, titulo, texto, icon: Icon = FolderOpen }: { ok: b
   );
 }
 
-function Aprovar({ job, ocupado, acao, destacado, contasVz, padrao, conta, logoUrl, recarregar }: { job: Job; ocupado: string | null; acao: (n: string, b?: Record<string, unknown>, ok?: string) => Promise<unknown>; destacado: boolean; contasVz: ContaVizard[] | null; padrao: string[]; conta: string; logoUrl: string | null; recarregar: () => unknown }) {
+function Aprovar({ job, ocupado, acao, destacado, contasVz, padrao, conta, logoUrl, recarregar, modeloCapa, aoSalvarModelo }: { job: Job; modeloCapa: Record<string, unknown> | null; aoSalvarModelo: () => void; ocupado: string | null; acao: (n: string, b?: Record<string, unknown>, ok?: string) => Promise<unknown>; destacado: boolean; contasVz: ContaVizard[] | null; padrao: string[]; conta: string; logoUrl: string | null; recarregar: () => unknown }) {
   const pl = (job.plano ?? {}) as { titulo_capa?: string; capa_layout?: Partial<CapaLayout> | null; limpo_url?: string };
   const [contas, setContas] = useState<string[] | null>(job.contas?.length ? job.contas : null);
   const escolhidas = contas ?? padrao;
@@ -344,6 +487,7 @@ function Aprovar({ job, ocupado, acao, destacado, contasVz, padrao, conta, logoU
           <video src={job.saida_url} poster={job.capa_url ?? undefined} controls preload="none" className="aspect-[9/16] w-full rounded-lg bg-black" />
         ) : <div className="aspect-[9/16] rounded-lg bg-muted" />}
         <p className="line-clamp-2 min-h-[2.5rem] text-sm font-semibold leading-5" title={titulo}>{titulo}</p>
+        {job.opcoes?.rotulo && <p className="truncate rounded-md bg-violet-500/10 px-2 py-0.5 text-[11px] text-violet-500" title={job.opcoes.rotulo}>Variação · {job.opcoes.rotulo}</p>}
         <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
           {r?.nota != null && (
             <span className={`flex items-center gap-1 rounded-full px-2 py-0.5 ${r.nota >= 7 ? "bg-emerald-500/15 text-emerald-600" : "bg-amber-500/15 text-amber-600"}`}><Bot className="h-3 w-3" /> Nota {r.nota}</span>
@@ -374,7 +518,7 @@ function Aprovar({ job, ocupado, acao, destacado, contasVz, padrao, conta, logoU
         {job.saida_url ? (
           <video src={job.saida_url} poster={job.capa_url ?? undefined} controls className="aspect-[9/16] w-full rounded-lg bg-black" />
         ) : <div className="aspect-[9/16] rounded-lg bg-muted" />}
-        <CapaControles conta={conta} jobId={job.id} capaUrl={job.capa_url} videoUrl={pl.limpo_url || job.saida_url} fundoLimpo={!!pl.limpo_url} logoUrl={logoUrl}
+        <CapaControles conta={conta} jobId={job.id} capaUrl={job.capa_url} videoUrl={pl.limpo_url || job.saida_url} fundoLimpo={!!pl.limpo_url} modelo={modeloCapa} aoSalvarModelo={aoSalvarModelo} logoUrl={logoUrl}
           tituloCapa={pl.titulo_capa || job.titulo} layoutSalvo={pl.capa_layout ?? null} onMudou={recarregar} />
       </div>
       <div className="space-y-3">
@@ -385,6 +529,7 @@ function Aprovar({ job, ocupado, acao, destacado, contasVz, padrao, conta, logoU
               <Bot className="h-3 w-3" /> Nota IA {r.nota}
             </span>
           )}
+          {job.opcoes?.rotulo && <span className="rounded-full bg-violet-500/10 px-2 py-0.5 text-xs text-violet-500">Variação · {job.opcoes.rotulo}</span>}
           <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setAberto(false)}><ChevronUp className="mr-1 h-3.5 w-3.5" /> Recolher</Button>
         </div>
         {r?.atencao && <div className="flex items-center gap-1.5 text-xs text-amber-600"><AlertTriangle className="h-3.5 w-3.5" /> A IA tentou 2 vezes e ainda achou problemas: revise com atenção.</div>}

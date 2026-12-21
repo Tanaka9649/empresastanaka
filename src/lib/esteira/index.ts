@@ -17,13 +17,18 @@ export type Estilo = {
   cor: string; corTexto: string; fundo: string; fonte: string; logoUrl: string | null;
   legendaPos: "baixo" | "meio"; cta: string; barraProgresso: boolean; zoom: boolean; reactLayout: "empilhado" | "pip";
 };
-export type Config = { account_slug: string; pastas: Record<string, string>; estilo: Estilo; contas_vizard: string[]; intervalo_dias: number; scan_em: string | null; pausado: boolean };
+export type Config = { account_slug: string; pastas: Record<string, string>; estilo: Estilo; contas_vizard: string[]; intervalo_dias: number; scan_em: string | null; pausado: boolean; padroes: OpcoesJob };
+/** Escolhas feitas no painel "Novos vídeos" antes de editar (e marcas que o Farol guarda no vídeo). */
+export type OpcoesJob = {
+  modeloEstilo?: string | null; modeloCapa?: string | null; variacoes?: number; variar?: "titulo" | "estilo";
+  edicao_s?: number; variacao_de?: string; rotulo?: string;
+};
 export type Job = {
   id: string; account_slug: string; fluxo: Fluxo; titulo: string; agendado_para: string | null; status: string;
   fontes: Fonte[]; parent_id: string | null; corte: { inicio: number; fim: number; titulo?: string } | null; plano: unknown;
   saida_url: string | null; capa_url: string | null; legenda: string | null; revisao: { nota?: number; problemas?: string[]; resumo?: string } | null;
   nota_ia: number | null; ajuste: string | null; tentativas: number; contas?: string[] | null; legendas?: Record<string, string> | null; vizard: Record<string, { status: string; erro?: string; em?: string; req?: string; url?: string }>;
-  erro: string | null; log: string | null; avisado: boolean; created_at: string; updated_at: string;
+  erro: string | null; log: string | null; avisado: boolean; created_at: string; updated_at: string; opcoes?: OpcoesJob | null; worker_em?: string | null;
 };
 
 export const ESTILO_PADRAO: Estilo = {
@@ -45,6 +50,7 @@ export async function obterConfig(conta: string): Promise<Config> {
     intervalo_dias: r?.intervalo_dias ?? 1,
     scan_em: r?.scan_em ?? null,
     pausado: !!r?.pausado,
+    padroes: (r?.padroes ?? {}) as OpcoesJob,
   };
 }
 
@@ -88,8 +94,8 @@ async function jaVisto(ids: string[]) {
 
 async function criarJob(conta: string, fluxo: Fluxo, titulo: string, agendado: Date | null, fontes: Fonte[]) {
   const r = rows<{ id: string }>(await db().execute(sql`
-    INSERT INTO esteira_jobs (account_slug, fluxo, titulo, agendado_para, fontes)
-    VALUES (${conta}, ${fluxo}, ${titulo}, ${agendado ? agendado.toISOString() : null}, ${JSON.stringify(fontes)}::jsonb) RETURNING id`));
+    INSERT INTO esteira_jobs (account_slug, fluxo, titulo, agendado_para, fontes, status)
+    VALUES (${conta}, ${fluxo}, ${titulo}, ${agendado ? agendado.toISOString() : null}, ${JSON.stringify(fontes)}::jsonb, 'novo') RETURNING id`));
   const id = r[0].id;
   for (const f of fontes) {
     await db().execute(sql`INSERT INTO esteira_drive (drive_id, account_slug, fluxo, nome, job_id) VALUES (${f.drive_id}, ${conta}, ${fluxo}, ${f.nome}, ${id}::uuid) ON CONFLICT (drive_id) DO NOTHING`);
@@ -207,7 +213,7 @@ export async function sincronizarTudo() {
 export async function reivindicar(): Promise<Job | null> {
   // devolve à fila o que ficou preso (PC desligado no meio)
   await db().execute(sql`UPDATE esteira_jobs SET status = CASE WHEN ajuste IS NOT NULL THEN 'ajuste' WHEN corte IS NOT NULL THEN 'editar' ELSE 'recebido' END
-    WHERE status = 'processando' AND worker_em < now() - interval '60 minutes'`);
+    WHERE status = 'processando' AND GREATEST(worker_em, updated_at) < now() - interval '60 minutes'`);
   const r = rows<Job>(await db().execute(sql`
     UPDATE esteira_jobs SET status = 'processando', worker_em = now(), updated_at = now()
     WHERE id = (SELECT id FROM esteira_jobs WHERE status IN ('recebido','editar','ajuste')
@@ -219,7 +225,7 @@ export async function reivindicar(): Promise<Job | null> {
 
 /** O editor do PC avisa que segue trabalhando no job; devolve falso se o job não é mais dele (pausado, excluído). */
 export async function baterPonto(id: string) {
-  const r = rows<{ id: string }>(await db().execute(sql`UPDATE esteira_jobs SET worker_em = now() WHERE id = ${id}::uuid AND status = 'processando' RETURNING id`));
+  const r = rows<{ id: string }>(await db().execute(sql`UPDATE esteira_jobs SET updated_at = now() WHERE id = ${id}::uuid AND status = 'processando' RETURNING id`));
   return r.length > 0;
 }
 
@@ -287,6 +293,49 @@ export async function excluirJob(id: string) {
 }
 
 /** Corte: o vídeo longo vira N vídeos filhos. 1º no horário do nome, os demais a cada `intervalo_dias`. */
+const escolhas = (o?: OpcoesJob | null): OpcoesJob => ({
+  modeloEstilo: o?.modeloEstilo ?? null, modeloCapa: o?.modeloCapa ?? null,
+  variacoes: Math.max(0, Math.min(10, Math.round(Number(o?.variacoes) || 0))), variar: o?.variar === "estilo" ? "estilo" : "titulo",
+});
+
+/** O vídeo novo só entra na fila do PC quando alguém confere as escolhas e manda iniciar. As escolhas viram o padrão da empresa. */
+export async function iniciarEdicao(conta: string, ids: string[], o: OpcoesJob) {
+  const op = escolhas(o);
+  let n = 0;
+  for (const id of ids) {
+    const r = rows<{ id: string }>(await db().execute(sql`UPDATE esteira_jobs SET status = 'recebido', opcoes = COALESCE(opcoes, '{}'::jsonb) || ${JSON.stringify(op)}::jsonb, updated_at = now()
+      WHERE id = ${id}::uuid AND account_slug = ${conta} AND status = 'novo' RETURNING id`));
+    n += r.length;
+  }
+  await db().execute(sql`INSERT INTO esteira_config (account_slug, padroes) VALUES (${conta}, ${JSON.stringify(op)}::jsonb)
+    ON CONFLICT (account_slug) DO UPDATE SET padroes = EXCLUDED.padroes, updated_at = now()`);
+  return n;
+}
+
+/** Guarda quanto tempo o PC levou para editar (para a média e a previsão da fila). */
+export async function marcarTempoEdicao(id: string) {
+  await db().execute(sql`UPDATE esteira_jobs SET opcoes = COALESCE(opcoes, '{}'::jsonb) || jsonb_build_object('edicao_s', round(extract(epoch FROM now() - worker_em)))
+    WHERE id = ${id}::uuid AND worker_em IS NOT NULL`);
+}
+
+/** Versões extras do mesmo vídeo (teste de variações): cada uma vira um cartão na aprovação, marcado como variação. */
+export async function criarVariacoes(id: string, lista: { saida_url: string; capa_url?: string | null; rotulo: string; titulo_capa?: string }[]) {
+  const pai = await obterJob(id);
+  if (!pai) return 0;
+  let n = 0;
+  for (const v of lista.slice(0, 10)) {
+    if (!/^https:\/\//.test(String(v.saida_url ?? ""))) continue;
+    const plano = { ...((pai.plano ?? {}) as Record<string, unknown>), ...(v.titulo_capa ? { titulo_capa: v.titulo_capa } : {}), capa_layout: null };
+    await db().execute(sql`
+      INSERT INTO esteira_jobs (account_slug, fluxo, titulo, agendado_para, status, fontes, parent_id, corte, plano, saida_url, capa_url, legenda, revisao, nota_ia, opcoes, avisado)
+      VALUES (${pai.account_slug}, ${pai.fluxo}, ${pai.titulo}, ${pai.agendado_para}, 'aguardando', ${JSON.stringify(pai.fontes)}::jsonb, ${pai.parent_id}::uuid, ${JSON.stringify(pai.corte)}::jsonb,
+        ${JSON.stringify(plano)}::jsonb, ${v.saida_url}, ${v.capa_url ?? null}, ${pai.legenda}, ${JSON.stringify(pai.revisao)}::jsonb, ${pai.nota_ia},
+        ${JSON.stringify({ variacao_de: pai.id, rotulo: String(v.rotulo ?? "").slice(0, 80) })}::jsonb, true)`);
+    n++;
+  }
+  return n;
+}
+
 export async function dividirCortes(paiId: string, cortes: { inicio: number; fim: number; titulo: string }[]) {
   const pai = await obterJob(paiId);
   if (!pai) throw new Error("job não encontrado");
@@ -296,9 +345,9 @@ export async function dividirCortes(paiId: string, cortes: { inicio: number; fim
   for (const c of cortes) {
     const quando = base ? new Date(base + i * cfg.intervalo_dias * 86400_000).toISOString() : null;
     await db().execute(sql`
-      INSERT INTO esteira_jobs (account_slug, fluxo, titulo, agendado_para, status, fontes, parent_id, corte)
+      INSERT INTO esteira_jobs (account_slug, fluxo, titulo, agendado_para, status, fontes, parent_id, corte, opcoes)
       VALUES (${pai.account_slug}, 'cortes', ${c.titulo || `${pai.titulo} (${i + 1})`}, ${quando}, 'editar', ${JSON.stringify(pai.fontes)}::jsonb, ${pai.id}::uuid,
-        ${JSON.stringify({ inicio: c.inicio, fim: c.fim, titulo: c.titulo })}::jsonb)`);
+        ${JSON.stringify({ inicio: c.inicio, fim: c.fim, titulo: c.titulo })}::jsonb, ${JSON.stringify(escolhas(pai.opcoes))}::jsonb)`);
     i++;
   }
   await atualizarJob(paiId, { status: "dividido", log: `${cortes.length} cortes criados` });

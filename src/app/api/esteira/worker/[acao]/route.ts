@@ -1,8 +1,9 @@
 import { NextResponse, after } from "next/server";
 import { workerAutorizado } from "@/lib/esteira/auth";
 import { tokenDrive } from "@/lib/esteira/drive";
-import { escolherCortes, legendasPorRede, planejar, revisar, type Segmento } from "@/lib/esteira/ia";
-import { aposEntrega, baterPonto, edicaoPausada, atualizarJob, dividirCortes, obterConfig, obterJob, publicarVencidos, reivindicar, sincronizarTudo } from "@/lib/esteira";
+import { escolherCortes, legendasPorRede, planejar, revisar, variarTitulos, type Segmento } from "@/lib/esteira/ia";
+import { listarModelos, listarModelosCapa } from "@/lib/esteira/modelos";
+import { aposEntrega, baterPonto, criarVariacoes, marcarTempoEdicao, edicaoPausada, atualizarJob, dividirCortes, obterConfig, obterJob, publicarVencidos, reivindicar, sincronizarTudo } from "@/lib/esteira";
 import { fluxoResolvido } from "@/lib/esteira/fluxos";
 import { contaAtiva } from "@/lib/postagens";
 
@@ -31,10 +32,16 @@ export async function POST(req: Request, ctx: { params: Promise<{ acao: string }
       const job = await reivindicar();
       if (!job) return NextResponse.json({ ok: true, job: null });
       const [cfg, conta, drive, fl] = await Promise.all([obterConfig(job.account_slug), contaAtiva(job.account_slug), tokenDrive(), fluxoResolvido(job.account_slug, job.fluxo)]);
-      // estilo do bloco "Estilo de vídeo" do fluxo; logo vem da configuração geral se o bloco não tiver
-      const b = fl?.estilo;
+      // estilo: o modelo escolhido para este vídeo em "Novos vídeos"; sem escolha, o do bloco "Estilo de vídeo" do fluxo
+      const op = job.opcoes ?? {};
+      const [modelosEstilo, modelosCapa] = await Promise.all([
+        op.modeloEstilo || (op.variacoes && op.variar === "estilo") ? listarModelos().catch(() => []) : Promise.resolve([]),
+        op.modeloCapa ? listarModelosCapa().catch(() => []) : Promise.resolve([]),
+      ]);
+      type Bloco = NonNullable<NonNullable<typeof fl>["estilo"]>;
+      const escolhido = modelosEstilo.find((m) => m.id === op.modeloEstilo);
       const a = (fl?.acao ?? {}) as Record<string, unknown>;
-      const estilo = {
+      const montar = (b: Bloco | undefined) => ({
         ...cfg.estilo,
         ...(b ? {
           cor: b.destaque, corTexto: b.cor, fonte: b.fonte, peso: b.peso, contorno: b.contorno, corContorno: b.corContorno,
@@ -51,8 +58,16 @@ export async function POST(req: Request, ctx: { params: Promise<{ acao: string }
         enquadramento: a.enquadramento ?? "preencher", videoPosX: a.posX ?? 50, videoPosY: a.posY ?? 50,
         ...(a.layout ? { reactLayout: a.layout } : {}),
         ...(a.volumeViral != null ? { volumeViral: Number(a.volumeViral) / 100 } : {}),
-      };
-      return NextResponse.json({ ok: true, job, estilo, opts: { acao: fl?.acao ?? null, comprimir: fl?.comprimir ?? null }, empresa: conta?.nome ?? job.account_slug, driveToken: drive.token });
+      });
+      const estilo = montar((escolhido?.config as Bloco | undefined) ?? fl?.estilo);
+      const n = Math.max(0, Math.min(10, Number(op.variacoes) || 0));
+      const variacoes = n > 0 && job.fluxo !== "react"
+        ? op.variar === "estilo"
+          ? { variar: "estilo" as const, n, estilos: modelosEstilo.filter((m) => m.id !== escolhido?.id).slice(0, n).map((m) => ({ nome: m.nome, estilo: montar(m.config as Bloco) })) }
+          : { variar: "titulo" as const, n }
+        : null;
+      const capaModelo = modelosCapa.find((m) => m.id === op.modeloCapa)?.config ?? null;
+      return NextResponse.json({ ok: true, job, estilo, opts: { acao: fl?.acao ?? null, comprimir: fl?.comprimir ?? null, variacoes, capaModelo }, empresa: conta?.nome ?? job.account_slug, driveToken: drive.token });
     }
 
     if (acao === "vivo") {
@@ -72,6 +87,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ acao: string }
         return NextResponse.json({ ok: true, r });
       }
       if (t === "revisao") return NextResponse.json({ ok: true, r: await revisar(d) });
+      if (t === "titulos") return NextResponse.json({ ok: true, r: { titulos: await variarTitulos(d) } });
       return NextResponse.json({ ok: false, error: "tarefa inválida" }, { status: 400 });
     }
 
@@ -120,7 +136,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ acao: string }
         avisado: campos.status === "aguardando" || campos.status === "erro" ? false : undefined,
         ajuste: campos.status === "aguardando" ? null : undefined,
       });
-      if (campos.status === "aguardando") await aposEntrega(id);
+      if (campos.status === "aguardando") {
+        await marcarTempoEdicao(id).catch(() => {});
+        if (Array.isArray(b.variacoes) && b.variacoes.length) await criarVariacoes(id, b.variacoes as Parameters<typeof criarVariacoes>[1]).catch(() => 0);
+        await aposEntrega(id);
+      }
       return NextResponse.json({ ok: true });
     }
 

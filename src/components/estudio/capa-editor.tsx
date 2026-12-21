@@ -6,25 +6,10 @@ import { ImageUp, Loader2, RefreshCw, Save, Sparkles, X } from "lucide-react";
 
 /** Capa 1080x1920 desenhada no navegador: fundo (quadro do vídeo ou foto), texto em vários layouts e logo. */
 
-export type CapaLayout = {
-  texto: string;
-  layout: "caixa" | "faixa" | "grande" | "degrade" | "limpo";
-  fonte: string; peso: number; tamanho: number; maiusculas: boolean;
-  corTexto: string; corFundo: string; alinhamento: "centro" | "esquerda";
-  x: number; y: number; largura: number; // 0..1
-  escurecer: number; // 0..80 %
-  fundoTipo: "video" | "imagem"; tempo: number; zoom: number;
-  logo: boolean; logoX: number; logoY: number; logoTam: number;
-};
-
-export const LAYOUT_PADRAO: CapaLayout = {
-  texto: "", layout: "caixa", fonte: "Montserrat", peso: 900, tamanho: 120, maiusculas: true,
-  corTexto: "#000000", corFundo: "#3DFF2E", alinhamento: "centro", x: 0.5, y: 0.25, largura: 0.82,
-  escurecer: 0, fundoTipo: "video", tempo: 1, zoom: 1, logo: true, logoX: 0.5, logoY: 0.9, logoTam: 0.16,
-};
+import { desenharCapa, LAYOUT_PADRAO, W, H, type CapaLayout, type Caixas } from "@/lib/esteira/capa-desenho";
+export { desenharCapa, LAYOUT_PADRAO, type CapaLayout };
 
 const FONTES = ["Montserrat", "Inter", "Poppins", "Anton", "Bebas Neue", "Oswald", "Archivo Black"];
-const W = 1080, H = 1920;
 const POS_Y = { topo: 0.2, meio: 0.48, baixo: 0.74 } as const;
 
 let fontesCarregadas = false;
@@ -35,99 +20,6 @@ function carregarFontes() {
   l.rel = "stylesheet";
   l.href = "https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;900&family=Inter:wght@400;600;700;900&family=Poppins:wght@400;600;700;900&family=Anton&family=Bebas+Neue&family=Oswald:wght@400;600;700&family=Archivo+Black&display=swap";
   document.head.appendChild(l);
-}
-
-function quebrar(ctx: CanvasRenderingContext2D, texto: string, max: number) {
-  const linhas: string[] = [];
-  for (const par of texto.split("\n")) {
-    let atual = "";
-    for (const p of par.split(/\s+/).filter(Boolean)) {
-      const t = atual ? `${atual} ${p}` : p;
-      if (ctx.measureText(t).width > max && atual) { linhas.push(atual); atual = p; } else atual = t;
-    }
-    if (atual) linhas.push(atual);
-  }
-  return linhas;
-}
-
-type Caixas = { texto?: [number, number, number, number]; logo?: [number, number, number, number] };
-
-/** Desenha a capa. Devolve as áreas do texto e da logo (para arrastar). */
-export function desenharCapa(ctx: CanvasRenderingContext2D, L: CapaLayout, fundo: CanvasImageSource | null, logo: HTMLImageElement | null): Caixas {
-  const caixas: Caixas = {};
-  ctx.clearRect(0, 0, W, H);
-  ctx.fillStyle = "#111";
-  ctx.fillRect(0, 0, W, H);
-  if (fundo) {
-    const sw = (fundo as HTMLVideoElement).videoWidth || (fundo as HTMLImageElement).naturalWidth || W;
-    const sh = (fundo as HTMLVideoElement).videoHeight || (fundo as HTMLImageElement).naturalHeight || H;
-    const esc = Math.max(W / sw, H / sh) * (L.zoom || 1);
-    const dw = sw * esc, dh = sh * esc;
-    try { ctx.drawImage(fundo, (W - dw) / 2, (H - dh) / 2, dw, dh); } catch { /* quadro ainda não carregou */ }
-  }
-  if (L.escurecer > 0) { ctx.fillStyle = `rgba(0,0,0,${L.escurecer / 100})`; ctx.fillRect(0, 0, W, H); }
-
-  const texto = L.maiusculas ? L.texto.toUpperCase() : L.texto;
-  if (texto.trim()) {
-    ctx.font = `${L.peso} ${L.tamanho}px "${L.fonte}", Montserrat, Arial, sans-serif`;
-    ctx.textBaseline = "middle";
-    const maxW = L.largura * W;
-    const linhas = quebrar(ctx, texto, maxW);
-    const lh = L.tamanho * 1.12;
-    const alturaTotal = linhas.length * lh;
-    const cy = L.y * H;
-    const topo = cy - alturaTotal / 2;
-    const larguras = linhas.map((l) => ctx.measureText(l).width);
-    const maior = Math.max(...larguras);
-    const esquerda = L.alinhamento === "esquerda";
-    const baseX = esquerda ? L.x * W - maxW / 2 : L.x * W;
-    const pad = L.tamanho * 0.22;
-
-    if (L.layout === "degrade") {
-      const g = ctx.createLinearGradient(0, topo - H * 0.25, 0, topo + alturaTotal + H * 0.25);
-      g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(0.5, "rgba(0,0,0,0.78)"); g.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = g; ctx.fillRect(0, topo - H * 0.25, W, alturaTotal + H * 0.5);
-    }
-    if (L.layout === "faixa") {
-      ctx.fillStyle = L.corFundo;
-      ctx.fillRect(0, topo - pad * 1.6, W, alturaTotal + pad * 3.2);
-    }
-    linhas.forEach((ln, i) => {
-      const y = topo + lh * i + lh / 2;
-      const lw = larguras[i];
-      const x0 = esquerda ? baseX : baseX - lw / 2;
-      if (L.layout === "caixa") {
-        ctx.fillStyle = L.corFundo;
-        const r = pad * 0.5;
-        const bx = x0 - pad, by = y - lh / 2 + lh * 0.04, bw = lw + pad * 2, bh = lh * 0.96;
-        ctx.beginPath();
-        ctx.roundRect ? ctx.roundRect(bx, by, bw, bh, r) : ctx.rect(bx, by, bw, bh);
-        ctx.fill();
-      }
-      ctx.lineJoin = "round";
-      ctx.shadowColor = "transparent";
-      if (L.layout === "grande") {
-        ctx.lineWidth = Math.max(6, L.tamanho * 0.1);
-        ctx.strokeStyle = L.corFundo;
-        ctx.strokeText(ln, x0, y);
-      }
-      if (L.layout === "limpo" || L.layout === "degrade") { ctx.shadowColor = "rgba(0,0,0,0.6)"; ctx.shadowBlur = L.tamanho * 0.25; }
-      ctx.fillStyle = L.corTexto;
-      ctx.textAlign = "left";
-      ctx.fillText(ln, x0, y);
-      ctx.shadowColor = "transparent"; ctx.shadowBlur = 0;
-    });
-    const xMin = esquerda ? baseX : baseX - maior / 2;
-    caixas.texto = [xMin - pad, topo - pad, maior + pad * 2, alturaTotal + pad * 2];
-  }
-
-  if (L.logo && logo && logo.naturalWidth) {
-    const lw = L.logoTam * W;
-    const lh = lw * (logo.naturalHeight / logo.naturalWidth);
-    const lx = L.logoX * W - lw / 2, ly = L.logoY * H - lh / 2;
-    try { ctx.drawImage(logo, lx, ly, lw, lh); caixas.logo = [lx, ly, lw, lh]; } catch { /* logo sem permissão */ }
-  }
-  return caixas;
 }
 
 async function enviarCapa(jobId: string, blob: Blob, nome = "capa.jpg") {
@@ -208,11 +100,21 @@ const MODELOS: { nome: string; l: Partial<CapaLayout> }[] = [
 
 /* ---------------- Editor ---------------- */
 
-export function CapaEditor({ conta, jobId, videoUrl, logoUrl, inicial, onFechar, onSalvo }: {
+type ModeloCapa = { id: string; nome: string; config: Partial<CapaLayout> };
+
+export function CapaEditor({ conta, jobId, videoUrl, logoUrl, inicial, onFechar, onSalvo, aoSalvarModelo }: {
   conta: string; jobId: string; videoUrl: string | null; logoUrl: string | null; inicial: CapaLayout;
-  onFechar: () => void; onSalvo: () => void;
+  onFechar: () => void; onSalvo: () => void; aoSalvarModelo?: () => void;
 }) {
   const [L, setL] = useState<CapaLayout>(inicial);
+  const [salvos, setSalvos] = useState<ModeloCapa[]>([]);
+  useEffect(() => { fetch("/api/esteira/modelos?tipo=capa", { cache: "no-store" }).then((r) => r.json()).then((j) => { if (j.ok) setSalvos(j.modelos); }).catch(() => {}); }, []);
+  async function modelo(body: Record<string, unknown>, ok: string) {
+    const r = await fetch("/api/esteira/modelos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tipo: "capa", ...body }) });
+    const j = await r.json().catch(() => ({}));
+    if (!j.ok) { setMsg(j.error ?? "Não consegui salvar o modelo."); return; }
+    setSalvos(j.modelos); setMsg(ok); aoSalvarModelo?.();
+  }
   const set = <K extends keyof CapaLayout>(k: K, v: CapaLayout[K]) => setL((o) => ({ ...o, [k]: v }));
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const caixas = useRef<Caixas>({});
@@ -296,7 +198,20 @@ export function CapaEditor({ conta, jobId, videoUrl, logoUrl, inicial, onFechar,
             {L.fundoTipo === "video" && (erroVideo || !videoUrl) && <p className="text-[11px] text-amber-600">{erroVideo ?? "Este vídeo ainda não tem arquivo final."} Use uma foto de fundo.</p>}
           </div>
           <div className="space-y-4">
-            <Campo t="Modelos de layout">
+            <Campo t="Seus modelos de capa">
+              <div className="flex flex-wrap items-center gap-1">
+                {salvos.map((m) => (
+                  <span key={m.id} className="inline-flex h-7 items-center rounded-md border border-[#39ff14]/40 text-[11px]">
+                    <button type="button" title="Aplicar este modelo" onClick={() => setL((o) => ({ ...o, ...m.config }))} className="h-full px-2 hover:text-[#39ff14]">{m.nome}</button>
+                    <button type="button" title="Apagar modelo" onClick={() => { if (confirm(`Apagar o modelo de capa "${m.nome}"?`)) void modelo({ acao: "apagar", id: m.id }, "Modelo apagado."); }} className="h-full border-l border-border px-1.5 text-muted-foreground hover:text-rose-500"><X className="h-3 w-3" /></button>
+                  </span>
+                ))}
+                <button type="button" onClick={() => { const nome = window.prompt("Nome do modelo de capa (ex.: CP, DM, Kore RH). Se já existir um com esse nome, ele é atualizado.", ""); if (nome?.trim()) void modelo({ nome, config: L }, `Modelo "${nome.trim()}" salvo. Escolha-o em Novos vídeos para as próximas capas já saírem assim.`); }}
+                  className="inline-flex h-7 items-center gap-1 rounded-md border border-dashed border-border px-2 text-[11px] hover:border-[#39ff14]/60"><Save className="h-3 w-3" /> Salvar como modelo</button>
+              </div>
+              <p className="mt-1 text-[11px] text-muted-foreground">O modelo guarda o visual (fonte, cores, posição, logo). O texto e o momento do vídeo mudam a cada capa.</p>
+            </Campo>
+            <Campo t="Pontos de partida">
               <div className="flex flex-wrap gap-1">
                 {MODELOS.map((m) => <button key={m.nome} type="button" onClick={() => setL((o) => ({ ...o, ...m.l }))} className="h-7 rounded-md border border-border px-2 text-[11px] hover:border-[#39ff14]/60">{m.nome}</button>)}
               </div>
@@ -359,8 +274,8 @@ export function CapaEditor({ conta, jobId, videoUrl, logoUrl, inicial, onFechar,
 
 type Opcao = { titulo: string; tempo: number; layout: "caixa" | "faixa" | "grande" | "degrade"; posicao: "topo" | "meio" | "baixo"; motivo?: string };
 
-export function CapaOpcoes({ conta, jobId, videoUrl, logoUrl, base, onFechar, onSalvo, onEditar }: {
-  conta: string; jobId: string; videoUrl: string | null; logoUrl: string | null; base: CapaLayout;
+export function CapaOpcoes({ conta, jobId, videoUrl, logoUrl, base, onFechar, onSalvo, onEditar, modelo }: {
+  conta: string; jobId: string; videoUrl: string | null; logoUrl: string | null; base: CapaLayout; modelo?: Partial<CapaLayout> | null;
   onFechar: () => void; onSalvo: () => void; onEditar: (l: CapaLayout) => void;
 }) {
   const { video, pronto, duracao, irPara } = useVideo(videoUrl);
@@ -385,10 +300,13 @@ export function CapaOpcoes({ conta, jobId, videoUrl, logoUrl, base, onFechar, on
       const MOD: Record<string, Partial<CapaLayout>> = {
         caixa: MODELOS[0].l, faixa: MODELOS[1].l, grande: MODELOS[2].l, degrade: MODELOS[3].l,
       };
-      setOpcoes((j.opcoes as Opcao[]).map((o) => ({ ...base, ...MOD[o.layout], texto: o.titulo, tempo: o.tempo, fundoTipo: "video", y: POS_Y[o.posicao] ?? 0.25 })));
+      // com modelo de capa: as 3 opções saem no modelo e só mudam o texto e o momento do vídeo
+      setOpcoes((j.opcoes as Opcao[]).map((o) => modelo
+        ? { ...base, ...modelo, texto: o.titulo, tempo: o.tempo, fundoTipo: "video" as const }
+        : { ...base, ...MOD[o.layout], texto: o.titulo, tempo: o.tempo, fundoTipo: "video" as const, y: POS_Y[o.posicao] ?? 0.25 }));
       setMotivos((j.opcoes as Opcao[]).map((o) => o.motivo ?? ""));
     } catch (e) { setMsg(e instanceof Error ? e.message : "Falhou."); } finally { setCarregando(false); }
-  }, [conta, jobId, duracao, pedido, base]);
+  }, [conta, jobId, duracao, pedido, base, modelo]);
 
   useEffect(() => { if (pronto && !opcoes && !carregando) void gerar(); }, [pronto]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -463,17 +381,19 @@ export function CapaOpcoes({ conta, jobId, videoUrl, logoUrl, base, onFechar, on
 
 /* ---------------- Bloco no cartão de aprovação ---------------- */
 
-export function CapaControles({ conta, jobId, capaUrl, videoUrl, logoUrl, tituloCapa, layoutSalvo, estilo, onMudou, fundoLimpo }: {
+export function CapaControles({ conta, jobId, capaUrl, videoUrl, logoUrl, tituloCapa, layoutSalvo, estilo, onMudou, fundoLimpo, modelo, aoSalvarModelo }: {
   conta: string; jobId: string; capaUrl: string | null; videoUrl: string | null; logoUrl: string | null;
   tituloCapa: string; layoutSalvo: Partial<CapaLayout> | null; estilo?: { fonte?: string; destaque?: string; cor?: string };
-  onMudou: () => void; fundoLimpo?: boolean;
+  onMudou: () => void; fundoLimpo?: boolean; modelo?: Record<string, unknown> | null; aoSalvarModelo?: () => void;
 }) {
+  const mod = (modelo ?? null) as Partial<CapaLayout> | null;
   const base: CapaLayout = {
     ...LAYOUT_PADRAO,
     ...(estilo?.fonte ? { fonte: estilo.fonte } : {}),
     ...(estilo?.destaque ? { corFundo: estilo.destaque } : {}),
     texto: tituloCapa,
     logo: !!logoUrl,
+    ...(mod ?? {}),
     ...(layoutSalvo ?? {}),
   };
   const [aberto, setAberto] = useState<null | { tipo: "editor"; l: CapaLayout } | { tipo: "opcoes" }>(null);
@@ -510,8 +430,8 @@ export function CapaControles({ conta, jobId, capaUrl, videoUrl, logoUrl, titulo
       </div>
       {msg && <p className="text-[11px] text-amber-600">{msg}</p>}
       {aberto && fundoLimpo === false && videoUrl && <p className="text-[11px] text-amber-600">Este vídeo foi editado antes da correção da capa: o quadro vem com o título e a legenda do vídeo. Para uma capa limpa, use uma foto de fundo ou peça ajuste para o PC editar de novo.</p>}
-      {aberto?.tipo === "editor" && <CapaEditor conta={conta} jobId={jobId} videoUrl={videoUrl} logoUrl={logoUrl} inicial={aberto.l} onFechar={() => setAberto(null)} onSalvo={feito} />}
-      {aberto?.tipo === "opcoes" && <CapaOpcoes conta={conta} jobId={jobId} videoUrl={videoUrl} logoUrl={logoUrl} base={base} onFechar={() => setAberto(null)} onSalvo={feito} onEditar={(l) => setAberto({ tipo: "editor", l })} />}
+      {aberto?.tipo === "editor" && <CapaEditor conta={conta} jobId={jobId} videoUrl={videoUrl} logoUrl={logoUrl} inicial={aberto.l} onFechar={() => setAberto(null)} onSalvo={feito} aoSalvarModelo={aoSalvarModelo} />}
+      {aberto?.tipo === "opcoes" && <CapaOpcoes conta={conta} jobId={jobId} videoUrl={videoUrl} logoUrl={logoUrl} base={base} modelo={mod} onFechar={() => setAberto(null)} onSalvo={feito} onEditar={(l) => setAberto({ tipo: "editor", l })} />}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import React from "react";
 import { Composition, registerRoot } from "remotion";
 import { VideoEsteira, type Props } from "./Video";
+import { CapaModelo } from "./Capa";
 
 const padrao: Props = {
   modo: "principal",
@@ -15,6 +16,8 @@ const padrao: Props = {
 };
 
 const Root: React.FC = () => (
+  <>
+  <Composition id="Capa" component={CapaModelo} fps={30} width={1080} height={1920} durationInFrames={1} defaultProps={{ layout: { texto: "Título" }, fundo: null, logo: null }} />
   <Composition
     id="Esteira"
     component={VideoEsteira}
@@ -25,6 +28,7 @@ const Root: React.FC = () => (
     defaultProps={padrao}
     calculateMetadata={({ props }) => ({ durationInFrames: Math.max(30, Math.round(props.duracao * 30)) })}
   />
+  </>
 );
 
 registerRoot(Root);
