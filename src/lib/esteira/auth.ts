@@ -24,7 +24,12 @@ export async function novoTokenWorker(nome = "PC do Tanaka") {
   return token;
 }
 
+/** O editor novo diz a versão a cada consulta; o antigo não diz nada (fica como estava: nulo). */
+export async function registrarVersaoWorker(v: string | null) {
+  await getDb().execute(sql`UPDATE esteira_tokens SET versao = ${v} WHERE versao IS DISTINCT FROM ${v}`).catch(() => {});
+}
+
 export async function statusWorker() {
-  const r = await getDb().execute(sql`SELECT nome, criado_em, usado_em FROM esteira_tokens ORDER BY criado_em DESC LIMIT 1`);
-  return ((((r as unknown as { rows?: unknown[] }).rows ?? []) as { nome: string; criado_em: string; usado_em: string | null }[])[0]) ?? null;
+  const r = await getDb().execute(sql`SELECT nome, criado_em, usado_em, versao FROM esteira_tokens ORDER BY usado_em DESC NULLS LAST, criado_em DESC LIMIT 1`);
+  return ((((r as unknown as { rows?: unknown[] }).rows ?? []) as { nome: string; criado_em: string; usado_em: string | null; versao: string | null }[])[0]) ?? null;
 }

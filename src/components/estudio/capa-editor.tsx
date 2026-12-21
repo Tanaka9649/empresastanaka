@@ -102,9 +102,9 @@ const MODELOS: { nome: string; l: Partial<CapaLayout> }[] = [
 
 type ModeloCapa = { id: string; nome: string; config: Partial<CapaLayout> };
 
-export function CapaEditor({ conta, jobId, videoUrl, logoUrl, inicial, onFechar, onSalvo, aoSalvarModelo }: {
+export function CapaEditor({ conta, jobId, videoUrl, logoUrl, inicial, onFechar, onSalvo, aoSalvarModelo, aviso }: {
   conta: string; jobId: string; videoUrl: string | null; logoUrl: string | null; inicial: CapaLayout;
-  onFechar: () => void; onSalvo: () => void; aoSalvarModelo?: () => void;
+  onFechar: () => void; onSalvo: () => void; aoSalvarModelo?: () => void; aviso?: React.ReactNode;
 }) {
   const [L, setL] = useState<CapaLayout>(inicial);
   const [salvos, setSalvos] = useState<ModeloCapa[]>([]);
@@ -195,6 +195,7 @@ export function CapaEditor({ conta, jobId, videoUrl, logoUrl, inicial, onFechar,
             <canvas ref={canvas} width={W} height={H} onPointerDown={inicioArrasto} onPointerMove={moverArrasto} onPointerUp={() => (arrasto.current = null)}
               className="aspect-[9/16] w-full cursor-move touch-none rounded-lg border border-border bg-black" />
             <p className="text-[11px] text-muted-foreground">Arraste o texto e a logo direto na capa.</p>
+            {aviso}
             {L.fundoTipo === "video" && (erroVideo || !videoUrl) && <p className="text-[11px] text-amber-600">{erroVideo ?? "Este vídeo ainda não tem arquivo final."} Use uma foto de fundo.</p>}
           </div>
           <div className="space-y-4">
@@ -274,8 +275,8 @@ export function CapaEditor({ conta, jobId, videoUrl, logoUrl, inicial, onFechar,
 
 type Opcao = { titulo: string; tempo: number; layout: "caixa" | "faixa" | "grande" | "degrade"; posicao: "topo" | "meio" | "baixo"; motivo?: string };
 
-export function CapaOpcoes({ conta, jobId, videoUrl, logoUrl, base, onFechar, onSalvo, onEditar, modelo }: {
-  conta: string; jobId: string; videoUrl: string | null; logoUrl: string | null; base: CapaLayout; modelo?: Partial<CapaLayout> | null;
+export function CapaOpcoes({ conta, jobId, videoUrl, logoUrl, base, onFechar, onSalvo, onEditar, modelo, aviso }: {
+  conta: string; jobId: string; videoUrl: string | null; logoUrl: string | null; base: CapaLayout; modelo?: Partial<CapaLayout> | null; aviso?: React.ReactNode;
   onFechar: () => void; onSalvo: () => void; onEditar: (l: CapaLayout) => void;
 }) {
   const { video, pronto, duracao, irPara } = useVideo(videoUrl);
@@ -348,6 +349,7 @@ export function CapaOpcoes({ conta, jobId, videoUrl, logoUrl, base, onFechar, on
           <button onClick={onFechar} className="text-muted-foreground hover:text-foreground"><X className="h-4 w-4" /></button>
         </div>
         <div className="space-y-4 overflow-auto p-4">
+          {aviso}
           <div className="flex gap-2">
             <input value={pedido} onChange={(e) => setPedido(e.target.value)} placeholder="Pedido opcional para a IA (ex.: título mais curto, use um momento com o rosto)" className="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-xs" />
             <button onClick={gerar} disabled={carregando || !pronto} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border px-3 text-xs disabled:opacity-50">
@@ -381,11 +383,29 @@ export function CapaOpcoes({ conta, jobId, videoUrl, logoUrl, base, onFechar, on
 
 /* ---------------- Bloco no cartão de aprovação ---------------- */
 
-export function CapaControles({ conta, jobId, capaUrl, videoUrl, logoUrl, tituloCapa, layoutSalvo, estilo, onMudou, fundoLimpo, modelo, aoSalvarModelo }: {
+export function CapaControles({ conta, jobId, capaUrl, videoUrl, logoUrl, tituloCapa, layoutSalvo, estilo, onMudou, fundoLimpo, modelo, aoSalvarModelo, limpar, editorAtualizado }: {
   conta: string; jobId: string; capaUrl: string | null; videoUrl: string | null; logoUrl: string | null;
   tituloCapa: string; layoutSalvo: Partial<CapaLayout> | null; estilo?: { fonte?: string; destaque?: string; cor?: string };
   onMudou: () => void; fundoLimpo?: boolean; modelo?: Record<string, unknown> | null; aoSalvarModelo?: () => void;
+  limpar?: string | null; editorAtualizado?: boolean;
 }) {
+  const [pedido, setPedido] = useState(false);
+  async function pedirLimpo() {
+    setPedido(true);
+    await fetch("/api/esteira", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acao: "quadro_limpo", conta, id: jobId }) }).catch(() => {});
+    onMudou();
+  }
+  const gerando = pedido || limpar === "pedido" || limpar === "fazendo";
+  const avisoSujo = fundoLimpo === false && videoUrl ? (
+    <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-[11px] text-amber-600">
+      Este vídeo foi editado antes da correção: o fundo da capa vem com o título e a legenda do vídeo por cima.{" "}
+      {gerando
+        ? <b>O PC está gerando o quadro limpo (leva alguns minutos). Feche, aguarde e abra de novo.</b>
+        : <><button type="button" onClick={() => void pedirLimpo()} className="font-semibold underline">Gerar quadro limpo</button> — o PC recorta o trecho do vídeo original, sem reeditar e sem usar IA.</>}
+      {limpar === "erro" && !pedido && " A última tentativa falhou; veja a janela do editor no PC."}
+      {editorAtualizado === false && " Precisa do editor do PC atualizado (ele ainda está na versão antiga)."}
+    </div>
+  ) : null;
   const mod = (modelo ?? null) as Partial<CapaLayout> | null;
   const base: CapaLayout = {
     ...LAYOUT_PADRAO,
@@ -429,9 +449,8 @@ export function CapaControles({ conta, jobId, capaUrl, videoUrl, logoUrl, titulo
         </div>
       </div>
       {msg && <p className="text-[11px] text-amber-600">{msg}</p>}
-      {aberto && fundoLimpo === false && videoUrl && <p className="text-[11px] text-amber-600">Este vídeo foi editado antes da correção da capa: o quadro vem com o título e a legenda do vídeo. Para uma capa limpa, use uma foto de fundo ou peça ajuste para o PC editar de novo.</p>}
-      {aberto?.tipo === "editor" && <CapaEditor conta={conta} jobId={jobId} videoUrl={videoUrl} logoUrl={logoUrl} inicial={aberto.l} onFechar={() => setAberto(null)} onSalvo={feito} aoSalvarModelo={aoSalvarModelo} />}
-      {aberto?.tipo === "opcoes" && <CapaOpcoes conta={conta} jobId={jobId} videoUrl={videoUrl} logoUrl={logoUrl} base={base} modelo={mod} onFechar={() => setAberto(null)} onSalvo={feito} onEditar={(l) => setAberto({ tipo: "editor", l })} />}
+      {aberto?.tipo === "editor" && <CapaEditor conta={conta} jobId={jobId} videoUrl={videoUrl} logoUrl={logoUrl} inicial={aberto.l} onFechar={() => setAberto(null)} onSalvo={feito} aoSalvarModelo={aoSalvarModelo} aviso={avisoSujo} />}
+      {aberto?.tipo === "opcoes" && <CapaOpcoes conta={conta} jobId={jobId} videoUrl={videoUrl} logoUrl={logoUrl} base={base} modelo={mod} aviso={avisoSujo} onFechar={() => setAberto(null)} onSalvo={feito} onEditar={(l) => setAberto({ tipo: "editor", l })} />}
     </div>
   );
 }

@@ -21,7 +21,7 @@ export type Config = { account_slug: string; pastas: Record<string, string>; est
 /** Escolhas feitas no painel "Novos vídeos" antes de editar (e marcas que o Farol guarda no vídeo). */
 export type OpcoesJob = {
   modeloEstilo?: string | null; modeloCapa?: string | null; variacoes?: number; variar?: "titulo" | "estilo";
-  edicao_s?: number; variacao_de?: string; rotulo?: string;
+  edicao_s?: number; variacao_de?: string; rotulo?: string; limpar?: "pedido" | "fazendo" | "erro" | null; limpar_em?: string;
 };
 export type Job = {
   id: string; account_slug: string; fluxo: Fluxo; titulo: string; agendado_para: string | null; status: string;
@@ -310,6 +310,31 @@ export async function iniciarEdicao(conta: string, ids: string[], o: OpcoesJob) 
   await db().execute(sql`INSERT INTO esteira_config (account_slug, padroes) VALUES (${conta}, ${JSON.stringify(op)}::jsonb)
     ON CONFLICT (account_slug) DO UPDATE SET padroes = EXCLUDED.padroes, updated_at = now()`);
   return n;
+}
+
+/* Quadro limpo para a capa de vídeos editados antes da correção: o PC só recorta o trecho do original (sem IA, sem reeditar). */
+export async function pedirLimpo(conta: string, ids: string[] | "todos") {
+  const r = rows<{ id: string }>(await db().execute(sql`
+    UPDATE esteira_jobs SET opcoes = COALESCE(opcoes, '{}'::jsonb) || '{"limpar":"pedido"}'::jsonb
+    WHERE account_slug = ${conta} AND fluxo <> 'react' AND saida_url IS NOT NULL AND status IN ('aguardando', 'agendado')
+      AND COALESCE(plano->>'limpo_url', '') = '' AND COALESCE(opcoes->>'limpar', '') NOT IN ('pedido', 'fazendo')
+      ${ids === "todos" ? sql`` : sql`AND id::text IN (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})`} RETURNING id`));
+  return r.length;
+}
+
+export async function reivindicarLimpo(): Promise<Job | null> {
+  const r = rows<Job>(await db().execute(sql`
+    UPDATE esteira_jobs SET opcoes = opcoes || jsonb_build_object('limpar', 'fazendo', 'limpar_em', now())
+    WHERE id = (SELECT id FROM esteira_jobs WHERE status IN ('aguardando', 'agendado') AND (opcoes->>'limpar' = 'pedido'
+        OR (opcoes->>'limpar' = 'fazendo' AND (opcoes->>'limpar_em')::timestamptz < now() - interval '30 minutes'))
+      ORDER BY updated_at DESC LIMIT 1 FOR UPDATE SKIP LOCKED)
+    RETURNING *`));
+  return r[0] ?? null;
+}
+
+export async function salvarLimpo(id: string, url: string | null) {
+  if (url && /^https:\/\//.test(url)) await db().execute(sql`UPDATE esteira_jobs SET plano = COALESCE(plano, '{}'::jsonb) || jsonb_build_object('limpo_url', ${url}::text), opcoes = opcoes - 'limpar' - 'limpar_em' WHERE id = ${id}::uuid`);
+  else await db().execute(sql`UPDATE esteira_jobs SET opcoes = opcoes || '{"limpar":"erro"}'::jsonb WHERE id = ${id}::uuid`);
 }
 
 /** Guarda quanto tempo o PC levou para editar (para a média e a previsão da fila). */

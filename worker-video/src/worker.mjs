@@ -19,6 +19,7 @@ const MODELO = process.env.WHISPER_MODEL || "small";
 const INTERVALO = Number(process.env.INTERVALO_SEG || 30) * 1000;
 const TRAB = path.join(RAIZ, "trabalho");
 const NOTA_MIN = 7;
+const VERSAO = "2026.12.21c"; // igual a src/lib/esteira/versao.ts do Farol
 
 if (!TOKEN) {
   console.error("Falta WORKER_TOKEN no arquivo .env");
@@ -478,16 +479,39 @@ async function limparJob(id) {
   for (const f of await fsp.readdir(TRAB).catch(() => [])) if (f.startsWith(id)) await fsp.rm(path.join(TRAB, f), { force: true }).catch(() => {});
 }
 
+// Vídeo editado antes da correção da capa: recorta do original só o trecho usado (sem título nem legenda) para a capa. Sem IA.
+async function quadroLimpo({ job, driveToken }) {
+  log(`▶ quadro limpo para a capa de "${job.titulo}" (${job.id.slice(0, 8)})`);
+  try {
+    const fonte = job.fontes.find((f) => f.papel === "principal") || job.fontes[0];
+    const arq = await baixarDrive(fonte, driveToken);
+    const ini = job.corte ? Number(job.corte.inicio) : 0;
+    const dur = job.corte ? Number(job.corte.fim) - ini : Math.min(await duracao(arq), 180);
+    const limpo = path.join(TRAB, `${job.id}-limpo.mp4`);
+    await rodar("ffmpeg", ["-y", "-ss", ini.toFixed(3), "-i", arq, "-t", dur.toFixed(3), "-an",
+      "-vf", "scale='if(gt(iw,ih),min(1920,iw),-2)':'if(gt(iw,ih),-2,min(1920,ih))'", "-c:v", "libx264", "-preset", "veryfast", "-crf", "27", "-g", "15", "-pix_fmt", "yuv420p", "-movflags", "+faststart", limpo]);
+    const url = await enviar(limpo, `${job.id}-limpo.mp4`, "video/mp4");
+    await farol("limpo", { id: job.id, url });
+    log("✔ quadro limpo enviado");
+  } catch (e) {
+    log("✖ quadro limpo falhou:", e.message);
+    await farol("limpo", { id: job.id, erro: String(e.message).slice(0, 200) }).catch(() => {});
+  } finally {
+    await limparJob(job.id).catch(() => {});
+  }
+}
+
 async function ciclo() {
   let dados;
   try {
-    dados = await farol("proximo");
+    dados = await farol("proximo", { v: VERSAO });
   } catch (e) {
     log("sem conexão com o Farol:", e.message);
     return;
   }
   if (!dados.job) return;
   PAUSA.parar = false; PAUSA.cancelar = null;
+  if (dados.tarefa === "limpo") { await quadroLimpo(dados); return; }
   // a cada 8 s pergunta ao Farol se segue editando (falha de rede não interrompe)
   const vigia = setInterval(async () => {
     const j = await farol("vivo", { id: dados.job.id }).catch(() => null);

@@ -20,11 +20,11 @@ type Job = {
   ajuste: string | null; vizard: Record<string, { status: string; erro?: string }>; erro: string | null; log: string | null; created_at: string; updated_at: string;
   opcoes?: Opcoes | null; worker_em?: string | null;
 };
-type Opcoes = { modeloEstilo?: string | null; modeloCapa?: string | null; variacoes?: number; variar?: "titulo" | "estilo"; edicao_s?: number; variacao_de?: string; rotulo?: string };
+type Opcoes = { modeloEstilo?: string | null; modeloCapa?: string | null; variacoes?: number; variar?: "titulo" | "estilo"; edicao_s?: number; variacao_de?: string; rotulo?: string; limpar?: string | null };
 type Modelo = { id: string; nome: string; config: Record<string, unknown> };
 type Estilo = { cor: string; corTexto: string; fundo: string; logoUrl: string | null; legendaPos: "baixo" | "meio"; cta: string; barraProgresso: boolean; zoom: boolean; reactLayout: "empilhado" | "pip" };
 type Config = { pastas: Record<string, string>; estilo: Estilo; contas_vizard: string[]; intervalo_dias: number; scan_em: string | null; pausado?: boolean; padroes?: Opcoes };
-type Status = { drive: boolean; saEmail: string | null; saErro?: string | null; vizard: boolean; pexels: boolean; worker: boolean; ultimoWorker: string | null; pausado?: boolean; ia?: { provedor: "gemini" | "chatgpt"; modelos: { modelo: string; pedidos: number; recusados: number }[] } | null };
+type Status = { drive: boolean; saEmail: string | null; saErro?: string | null; vizard: boolean; pexels: boolean; worker: boolean; ultimoWorker: string | null; pausado?: boolean; editorAtualizado?: boolean; ia?: { provedor: "gemini" | "chatgpt"; modelos: { modelo: string; pedidos: number; recusados: number }[] } | null };
 type ContaVizard = { id: string; platform: string; username?: string; page?: string; status?: string };
 
 const FLUXOS = [
@@ -223,7 +223,7 @@ function EstudioEmpresa({ jobInicial, conta, nomeEmpresa }: { jobInicial?: strin
       {/* Situação das conexões */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Situacao ok={!!st?.drive && !!cfg?.pastas.cortes} titulo="Google Drive" texto={!st?.drive ? "falta configurar a service account" : !cfg?.pastas.cortes ? "pastas ainda não criadas" : `varrido ${atras(cfg.scan_em)}`} />
-        <Situacao ok={pcOnline} aviso={!!st?.worker && !pcOnline} titulo="PC (editor)" texto={!st?.worker ? "não conectado" : pcOnline ? "ligado" : `visto ${atras(st.ultimoWorker)}`} icon={Cpu} />
+        <Situacao ok={pcOnline} aviso={!!st?.worker && !pcOnline} titulo="PC (editor)" texto={!st?.worker ? "não conectado" : pcOnline ? (st.editorAtualizado ? "ligado · atualizado" : "ligado · versão antiga") : `visto ${atras(st.ultimoWorker)}`} icon={Cpu} />
         <Situacao ok={!!st?.vizard && !!cfg?.contas_vizard.length} titulo="Publicação" texto={!st?.vizard ? "falta a chave da Vizard ou do Upload-Post" : cfg?.contas_vizard.length ? `${cfg.contas_vizard.length} conta(s) escolhida(s)` : "escolha as contas"} icon={Send} />
         <Situacao ok={!!st?.pexels} aviso={!st?.pexels} titulo="Banco de imagens" texto={st?.pexels ? "ligado" : "opcional: falta a chave"} icon={Palette} />
       </div>
@@ -249,6 +249,13 @@ function EstudioEmpresa({ jobInicial, conta, nomeEmpresa }: { jobInicial?: strin
           </a>
         )}
       </div>
+
+      {!!st?.worker && st.editorAtualizado === false && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
+          <span><b>O editor do PC está na versão antiga.</b> Capa sem legenda, modelo de capa automático, variações, pausa rápida e a correção do .MOV só funcionam depois de atualizar: baixe o ZIP, substitua a pasta do editor e abra de novo.</span>
+          <a href="/downloads/farol-worker.zip"><Button size="sm" variant="outline"><Download className="mr-1.5 h-4 w-4" /> Baixar editor novo</Button></a>
+        </div>
+      )}
 
       <Panorama jobs={jobs} pausado={pausado} pcOnline={pcOnline} ia={st?.ia ?? null} />
 
@@ -279,7 +286,7 @@ function EstudioEmpresa({ jobInicial, conta, nomeEmpresa }: { jobInicial?: strin
         <CardHeader><CardTitle className="flex items-center gap-2 text-base"><ThumbsUp className="h-4 w-4" /> Aguardando sua aprovação ({pendentes.length})</CardTitle></CardHeader>
         <CardContent className="grid grid-cols-2 items-start gap-3 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
           {!pendentes.length && <p className="col-span-full text-sm text-muted-foreground">Nenhum vídeo esperando. Assim que o PC terminar uma edição, ele aparece aqui e você recebe no WhatsApp.</p>}
-          {pendentes.map((j) => <Aprovar key={j.id} job={j} modeloCapa={modelos.capa.find((m) => m.id === (j.opcoes?.modeloCapa ?? cfg?.padroes?.modeloCapa))?.config ?? null} aoSalvarModelo={carregarModelos} ocupado={ocupado} acao={acao} destacado={aberto === j.id} contasVz={contasVz} padrao={contasPadrao[j.fluxo] ?? cfg?.contas_vizard ?? []} conta={conta} logoUrl={cfg?.estilo?.logoUrl ?? null} recarregar={carregar} />)}
+          {pendentes.map((j) => <Aprovar key={j.id} job={j} modeloCapa={modelos.capa.find((m) => m.id === (j.opcoes?.modeloCapa ?? cfg?.padroes?.modeloCapa))?.config ?? null} aoSalvarModelo={carregarModelos} editorAtualizado={st?.editorAtualizado} ocupado={ocupado} acao={acao} destacado={aberto === j.id} contasVz={contasVz} padrao={contasPadrao[j.fluxo] ?? cfg?.contas_vizard ?? []} conta={conta} logoUrl={cfg?.estilo?.logoUrl ?? null} recarregar={carregar} />)}
         </CardContent>
       </Card>
 
@@ -453,7 +460,7 @@ function Situacao({ ok, aviso, titulo, texto, icon: Icon = FolderOpen }: { ok: b
   );
 }
 
-function Aprovar({ job, ocupado, acao, destacado, contasVz, padrao, conta, logoUrl, recarregar, modeloCapa, aoSalvarModelo }: { job: Job; modeloCapa: Record<string, unknown> | null; aoSalvarModelo: () => void; ocupado: string | null; acao: (n: string, b?: Record<string, unknown>, ok?: string) => Promise<unknown>; destacado: boolean; contasVz: ContaVizard[] | null; padrao: string[]; conta: string; logoUrl: string | null; recarregar: () => unknown }) {
+function Aprovar({ job, ocupado, acao, destacado, contasVz, padrao, conta, logoUrl, recarregar, modeloCapa, aoSalvarModelo, editorAtualizado }: { job: Job; modeloCapa: Record<string, unknown> | null; aoSalvarModelo: () => void; editorAtualizado?: boolean; ocupado: string | null; acao: (n: string, b?: Record<string, unknown>, ok?: string) => Promise<unknown>; destacado: boolean; contasVz: ContaVizard[] | null; padrao: string[]; conta: string; logoUrl: string | null; recarregar: () => unknown }) {
   const pl = (job.plano ?? {}) as { titulo_capa?: string; capa_layout?: Partial<CapaLayout> | null; limpo_url?: string };
   const [contas, setContas] = useState<string[] | null>(job.contas?.length ? job.contas : null);
   const escolhidas = contas ?? padrao;
@@ -518,7 +525,7 @@ function Aprovar({ job, ocupado, acao, destacado, contasVz, padrao, conta, logoU
         {job.saida_url ? (
           <video src={job.saida_url} poster={job.capa_url ?? undefined} controls className="aspect-[9/16] w-full rounded-lg bg-black" />
         ) : <div className="aspect-[9/16] rounded-lg bg-muted" />}
-        <CapaControles conta={conta} jobId={job.id} capaUrl={job.capa_url} videoUrl={pl.limpo_url || job.saida_url} fundoLimpo={!!pl.limpo_url} modelo={modeloCapa} aoSalvarModelo={aoSalvarModelo} logoUrl={logoUrl}
+        <CapaControles conta={conta} jobId={job.id} capaUrl={job.capa_url} videoUrl={pl.limpo_url || job.saida_url} fundoLimpo={!!pl.limpo_url} modelo={modeloCapa} aoSalvarModelo={aoSalvarModelo} limpar={job.opcoes?.limpar ?? null} editorAtualizado={editorAtualizado} logoUrl={logoUrl}
           tituloCapa={pl.titulo_capa || job.titulo} layoutSalvo={pl.capa_layout ?? null} onMudou={recarregar} />
       </div>
       <div className="space-y-3">

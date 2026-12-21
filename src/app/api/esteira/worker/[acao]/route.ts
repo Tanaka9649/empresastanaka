@@ -1,9 +1,9 @@
 import { NextResponse, after } from "next/server";
-import { workerAutorizado } from "@/lib/esteira/auth";
+import { registrarVersaoWorker, workerAutorizado } from "@/lib/esteira/auth";
 import { tokenDrive } from "@/lib/esteira/drive";
 import { escolherCortes, legendasPorRede, planejar, revisar, variarTitulos, type Segmento } from "@/lib/esteira/ia";
 import { listarModelos, listarModelosCapa } from "@/lib/esteira/modelos";
-import { aposEntrega, baterPonto, criarVariacoes, marcarTempoEdicao, edicaoPausada, atualizarJob, dividirCortes, obterConfig, obterJob, publicarVencidos, reivindicar, sincronizarTudo } from "@/lib/esteira";
+import { aposEntrega, reivindicarLimpo, salvarLimpo, baterPonto, criarVariacoes, marcarTempoEdicao, edicaoPausada, atualizarJob, dividirCortes, obterConfig, obterJob, publicarVencidos, reivindicar, sincronizarTudo } from "@/lib/esteira";
 import { fluxoResolvido } from "@/lib/esteira/fluxos";
 import { contaAtiva } from "@/lib/postagens";
 
@@ -29,8 +29,15 @@ export async function POST(req: Request, ctx: { params: Promise<{ acao: string }
         await sincronizarTudo().catch(() => {});
         await publicarVencidos().catch(() => {});
       });
+      const versao = typeof b.v === "string" ? b.v.slice(0, 20) : null;
+      await registrarVersaoWorker(versao);
       const job = await reivindicar();
-      if (!job) return NextResponse.json({ ok: true, job: null });
+      if (!job) {
+        // sem vídeo para editar: o editor novo aproveita para gerar o quadro limpo de capa dos vídeos antigos (não usa IA, vale mesmo com a edição pausada)
+        const limpo = versao ? await reivindicarLimpo() : null;
+        if (limpo) return NextResponse.json({ ok: true, job: limpo, tarefa: "limpo", driveToken: (await tokenDrive()).token });
+        return NextResponse.json({ ok: true, job: null });
+      }
       const [cfg, conta, drive, fl] = await Promise.all([obterConfig(job.account_slug), contaAtiva(job.account_slug), tokenDrive(), fluxoResolvido(job.account_slug, job.fluxo)]);
       // estilo: o modelo escolhido para este vídeo em "Novos vídeos"; sem escolha, o do bloco "Estilo de vídeo" do fluxo
       const op = job.opcoes ?? {};
@@ -68,6 +75,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ acao: string }
         : null;
       const capaModelo = modelosCapa.find((m) => m.id === op.modeloCapa)?.config ?? null;
       return NextResponse.json({ ok: true, job, estilo, opts: { acao: fl?.acao ?? null, comprimir: fl?.comprimir ?? null, variacoes, capaModelo }, empresa: conta?.nome ?? job.account_slug, driveToken: drive.token });
+    }
+
+    if (acao === "limpo") {
+      await salvarLimpo(String(b.id ?? ""), b.url ? String(b.url) : null);
+      return NextResponse.json({ ok: true });
     }
 
     if (acao === "vivo") {
