@@ -463,10 +463,10 @@ export function CapaOpcoes({ conta, jobId, videoUrl, logoUrl, base, onFechar, on
 
 /* ---------------- Bloco no cartão de aprovação ---------------- */
 
-export function CapaControles({ conta, jobId, capaUrl, videoUrl, logoUrl, tituloCapa, layoutSalvo, estilo, onMudou }: {
+export function CapaControles({ conta, jobId, capaUrl, videoUrl, logoUrl, tituloCapa, layoutSalvo, estilo, onMudou, fundoLimpo }: {
   conta: string; jobId: string; capaUrl: string | null; videoUrl: string | null; logoUrl: string | null;
   tituloCapa: string; layoutSalvo: Partial<CapaLayout> | null; estilo?: { fonte?: string; destaque?: string; cor?: string };
-  onMudou: () => void;
+  onMudou: () => void; fundoLimpo?: boolean;
 }) {
   const base: CapaLayout = {
     ...LAYOUT_PADRAO,
@@ -509,6 +509,7 @@ export function CapaControles({ conta, jobId, capaUrl, videoUrl, logoUrl, titulo
         </div>
       </div>
       {msg && <p className="text-[11px] text-amber-600">{msg}</p>}
+      {aberto && fundoLimpo === false && videoUrl && <p className="text-[11px] text-amber-600">Este vídeo foi editado antes da correção da capa: o quadro vem com o título e a legenda do vídeo. Para uma capa limpa, use uma foto de fundo ou peça ajuste para o PC editar de novo.</p>}
       {aberto?.tipo === "editor" && <CapaEditor conta={conta} jobId={jobId} videoUrl={videoUrl} logoUrl={logoUrl} inicial={aberto.l} onFechar={() => setAberto(null)} onSalvo={feito} />}
       {aberto?.tipo === "opcoes" && <CapaOpcoes conta={conta} jobId={jobId} videoUrl={videoUrl} logoUrl={logoUrl} base={base} onFechar={() => setAberto(null)} onSalvo={feito} onEditar={(l) => setAberto({ tipo: "editor", l })} />}
     </div>

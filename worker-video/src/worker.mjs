@@ -372,6 +372,15 @@ async function processar({ job, estilo, opts, empresa, driveToken }) {
 
   checar();
   anota("enviando o vídeo para o Farol");
+  // versão limpa (sem título, legenda nem barra) só para tirar o quadro da capa; se falhar, a capa usa o vídeo editado
+  if (job.fluxo !== "react") {
+    try {
+      const limpo = path.join(TRAB, `${job.id}-limpo.mp4`);
+      await rodar("ffmpeg", ["-y", "-ss", ini.toFixed(3), "-i", arqPrincipal, "-t", dur.toFixed(3), "-an",
+        "-vf", "scale='if(gt(iw,ih),min(1920,iw),-2)':'if(gt(iw,ih),-2,min(1920,ih))'", "-c:v", "libx264", "-preset", "veryfast", "-crf", "27", "-g", "15", "-pix_fmt", "yuv420p", "-movflags", "+faststart", limpo]);
+      resultado.plano.limpo_url = await enviar(limpo, `${job.id}-limpo.mp4`, "video/mp4");
+    } catch (e) { if (PAUSA.parar) throw e; anota(`sem vídeo limpo para a capa (${String(e.message).slice(0, 100)})`); }
+  }
   const saidaUrl = await enviar(resultado.saida, `${job.id}.mp4`, "video/mp4");
   const capaUrl = await enviar(resultado.capa, `${job.id}-capa.jpg`, "image/jpeg");
   await farol("status", {

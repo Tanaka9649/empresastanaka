@@ -311,7 +311,7 @@ function Situacao({ ok, aviso, titulo, texto, icon: Icon = FolderOpen }: { ok: b
 }
 
 function Aprovar({ job, ocupado, acao, destacado, contasVz, padrao, conta, logoUrl, recarregar }: { job: Job; ocupado: string | null; acao: (n: string, b?: Record<string, unknown>, ok?: string) => Promise<unknown>; destacado: boolean; contasVz: ContaVizard[] | null; padrao: string[]; conta: string; logoUrl: string | null; recarregar: () => unknown }) {
-  const pl = (job.plano ?? {}) as { titulo_capa?: string; capa_layout?: Partial<CapaLayout> | null };
+  const pl = (job.plano ?? {}) as { titulo_capa?: string; capa_layout?: Partial<CapaLayout> | null; limpo_url?: string };
   const [contas, setContas] = useState<string[] | null>(job.contas?.length ? job.contas : null);
   const escolhidas = contas ?? padrao;
   const ativas = (contasVz ?? []).filter((c) => !c.status || !/not|disconn|expir|inativ/i.test(c.status));
@@ -374,7 +374,7 @@ function Aprovar({ job, ocupado, acao, destacado, contasVz, padrao, conta, logoU
         {job.saida_url ? (
           <video src={job.saida_url} poster={job.capa_url ?? undefined} controls className="aspect-[9/16] w-full rounded-lg bg-black" />
         ) : <div className="aspect-[9/16] rounded-lg bg-muted" />}
-        <CapaControles conta={conta} jobId={job.id} capaUrl={job.capa_url} videoUrl={job.saida_url} logoUrl={logoUrl}
+        <CapaControles conta={conta} jobId={job.id} capaUrl={job.capa_url} videoUrl={pl.limpo_url || job.saida_url} fundoLimpo={!!pl.limpo_url} logoUrl={logoUrl}
           tituloCapa={pl.titulo_capa || job.titulo} layoutSalvo={pl.capa_layout ?? null} onMudou={recarregar} />
       </div>
       <div className="space-y-3">
