@@ -8,7 +8,13 @@ function extrairJson<T>(txt: string): T {
   const limpo = txt.replace(/```(?:json)?/gi, "").trim();
   const i = limpo.indexOf("{");
   const f = limpo.lastIndexOf("}");
-  if (i < 0 || f < i) throw new Error("A IA não devolveu JSON.");
+  if (i < 0 || f < i) {
+    const dito = limpo.replace(/\s+/g, " ").slice(0, 180);
+    const limite = /limit|quota|rate|usage|cota|limite|exceed|too many|429/i.test(limpo);
+    throw new Error(limite
+      ? `A IA (assinatura do ChatGPT usada pelo Hermes) parece ter atingido o limite de uso. Resposta dela: "${dito}"`
+      : `A IA não devolveu a resposta no formato esperado.${dito ? ` Resposta dela: "${dito}"` : " Ela respondeu vazio."}`);
+  }
   return JSON.parse(limpo.slice(i, f + 1)) as T;
 }
 
