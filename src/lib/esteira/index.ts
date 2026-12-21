@@ -17,7 +17,7 @@ export type Estilo = {
   cor: string; corTexto: string; fundo: string; fonte: string; logoUrl: string | null;
   legendaPos: "baixo" | "meio"; cta: string; barraProgresso: boolean; zoom: boolean; reactLayout: "empilhado" | "pip";
 };
-export type Config = { account_slug: string; pastas: Record<string, string>; estilo: Estilo; contas_vizard: string[]; intervalo_dias: number; scan_em: string | null };
+export type Config = { account_slug: string; pastas: Record<string, string>; estilo: Estilo; contas_vizard: string[]; intervalo_dias: number; scan_em: string | null; pausado: boolean };
 export type Job = {
   id: string; account_slug: string; fluxo: Fluxo; titulo: string; agendado_para: string | null; status: string;
   fontes: Fonte[]; parent_id: string | null; corte: { inicio: number; fim: number; titulo?: string } | null; plano: unknown;
@@ -44,6 +44,7 @@ export async function obterConfig(conta: string): Promise<Config> {
     contas_vizard: r?.contas_vizard ?? [],
     intervalo_dias: r?.intervalo_dias ?? 1,
     scan_em: r?.scan_em ?? null,
+    pausado: !!r?.pausado,
   };
 }
 
@@ -205,14 +206,32 @@ export async function sincronizarTudo() {
 
 export async function reivindicar(): Promise<Job | null> {
   // devolve à fila o que ficou preso (PC desligado no meio)
-  await db().execute(sql`UPDATE esteira_jobs SET status = CASE WHEN ajuste IS NOT NULL THEN 'ajuste' ELSE 'recebido' END
+  await db().execute(sql`UPDATE esteira_jobs SET status = CASE WHEN ajuste IS NOT NULL THEN 'ajuste' WHEN corte IS NOT NULL THEN 'editar' ELSE 'recebido' END
     WHERE status = 'processando' AND worker_em < now() - interval '60 minutes'`);
   const r = rows<Job>(await db().execute(sql`
     UPDATE esteira_jobs SET status = 'processando', worker_em = now(), updated_at = now()
     WHERE id = (SELECT id FROM esteira_jobs WHERE status IN ('recebido','editar','ajuste')
+      AND account_slug NOT IN (SELECT account_slug FROM esteira_config WHERE pausado)
       ORDER BY agendado_para ASC NULLS LAST, created_at ASC LIMIT 1 FOR UPDATE SKIP LOCKED)
     RETURNING *`));
   return r[0] ?? null;
+}
+
+/** O editor do PC avisa que segue trabalhando no job; devolve falso se o job não é mais dele (pausado, excluído). */
+export async function baterPonto(id: string) {
+  const r = rows<{ id: string }>(await db().execute(sql`UPDATE esteira_jobs SET worker_em = now() WHERE id = ${id}::uuid AND status = 'processando' RETURNING id`));
+  return r.length > 0;
+}
+
+/** Pausa/retoma a edição da empresa. Ao pausar, o que o PC está editando volta para a fila (o editor para sozinho em segundos). */
+export async function pausarEdicao(conta: string, pausar: boolean) {
+  await db().execute(sql`INSERT INTO esteira_config (account_slug, pausado) VALUES (${conta}, ${pausar})
+    ON CONFLICT (account_slug) DO UPDATE SET pausado = EXCLUDED.pausado, updated_at = now()`);
+  if (!pausar) return 0;
+  const r = rows<{ id: string }>(await db().execute(sql`
+    UPDATE esteira_jobs SET status = CASE WHEN ajuste IS NOT NULL THEN 'ajuste' WHEN corte IS NOT NULL THEN 'editar' ELSE 'recebido' END, updated_at = now()
+    WHERE account_slug = ${conta} AND status = 'processando' RETURNING id`));
+  return r.length;
 }
 
 export async function obterJob(id: string) {

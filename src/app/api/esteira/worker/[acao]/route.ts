@@ -2,7 +2,7 @@ import { NextResponse, after } from "next/server";
 import { workerAutorizado } from "@/lib/esteira/auth";
 import { tokenDrive } from "@/lib/esteira/drive";
 import { escolherCortes, legendasPorRede, planejar, revisar, type Segmento } from "@/lib/esteira/ia";
-import { aposEntrega, atualizarJob, dividirCortes, obterConfig, obterJob, publicarVencidos, reivindicar, sincronizarTudo } from "@/lib/esteira";
+import { aposEntrega, baterPonto, atualizarJob, dividirCortes, obterConfig, obterJob, publicarVencidos, reivindicar, sincronizarTudo } from "@/lib/esteira";
 import { fluxoResolvido } from "@/lib/esteira/fluxos";
 import { contaAtiva } from "@/lib/postagens";
 
@@ -15,6 +15,7 @@ export const maxDuration = 300;
  *  POST proximo  → varre o Drive, publica vencidos e entrega 1 job + token do Drive + estilo
  *  POST ia       → {tarefa:"cortes"|"plano"|"revisao", ...}  decisões de IA (Luiz)
  *  POST imagem   → {busca, tipo} imagem de apoio (Pexels)
+ *  POST vivo     → {id} o job ainda é para editar? (falso quando pausaram ou excluíram no meio)
  *  POST status   → {id, ...campos} atualiza o job (concluído, erro, cortes)
  */
 export async function POST(req: Request, ctx: { params: Promise<{ acao: string }> }) {
@@ -52,6 +53,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ acao: string }
         ...(a.volumeViral != null ? { volumeViral: Number(a.volumeViral) / 100 } : {}),
       };
       return NextResponse.json({ ok: true, job, estilo, opts: { acao: fl?.acao ?? null, comprimir: fl?.comprimir ?? null }, empresa: conta?.nome ?? job.account_slug, driveToken: drive.token });
+    }
+
+    if (acao === "vivo") {
+      return NextResponse.json({ ok: true, continuar: await baterPonto(String(b.id ?? "")) });
     }
 
     if (acao === "ia") {
@@ -92,7 +97,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ acao: string }
 
     if (acao === "status") {
       const id = String(b.id ?? "");
-      if (!(await obterJob(id))) return NextResponse.json({ ok: false, error: "job não encontrado" }, { status: 404 });
+      const atual = await obterJob(id);
+      if (!atual) return NextResponse.json({ ok: false, error: "job não encontrado" }, { status: 404 });
+      // pausaram (ou tiraram da fila) enquanto o PC editava: o que o editor mandar depois disso não vale
+      if (atual.status !== "processando" && (["excluido", "descartado"].includes(atual.status) || (await obterConfig(atual.account_slug)).pausado)) return NextResponse.json({ ok: true, ignorado: true });
       if (Array.isArray(b.cortes)) {
         await dividirCortes(id, b.cortes as { inicio: number; fim: number; titulo: string }[]);
         return NextResponse.json({ ok: true });

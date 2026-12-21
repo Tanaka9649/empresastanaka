@@ -7,7 +7,7 @@ import { Calendario } from "./calendario";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle, Bot, Clapperboard, CalendarClock, Check, CheckCircle2, Cpu, Download, FolderOpen, KeyRound, Loader2, Palette,
-  RefreshCw, RotateCcw, Scissors, Send, Settings2, ThumbsUp, Trash2, Wand2, X,
+  Pause, Play, RefreshCw, RotateCcw, Scissors, Send, Settings2, ThumbsUp, Trash2, Wand2, X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,7 +20,7 @@ type Job = {
   ajuste: string | null; vizard: Record<string, { status: string; erro?: string }>; erro: string | null; log: string | null; created_at: string; updated_at: string;
 };
 type Estilo = { cor: string; corTexto: string; fundo: string; logoUrl: string | null; legendaPos: "baixo" | "meio"; cta: string; barraProgresso: boolean; zoom: boolean; reactLayout: "empilhado" | "pip" };
-type Config = { pastas: Record<string, string>; estilo: Estilo; contas_vizard: string[]; intervalo_dias: number; scan_em: string | null };
+type Config = { pastas: Record<string, string>; estilo: Estilo; contas_vizard: string[]; intervalo_dias: number; scan_em: string | null; pausado?: boolean };
 type Status = { drive: boolean; saEmail: string | null; saErro?: string | null; vizard: boolean; pexels: boolean; worker: boolean; ultimoWorker: string | null };
 type ContaVizard = { id: string; platform: string; username?: string; page?: string; status?: string };
 
@@ -136,6 +136,10 @@ export function EstudioBoard({ jobInicial }: { jobInicial?: string }) {
     return c;
   }, [visiveis]);
 
+  const pausado = !!cfg?.pausado;
+  const naFila = visiveis.filter((j) => ["recebido", "editar", "ajuste"].includes(j.status)).length;
+  const editando = visiveis.filter((j) => j.status === "processando").length;
+  const podePausar = papel === "dono" || papel === "aprovar";
   const pcOnline = st?.ultimoWorker ? Date.now() - new Date(st.ultimoWorker).getTime() < 5 * 60_000 : false;
   const configIncompleta = !cfg?.pastas.cortes || !cfg?.contas_vizard.length || !st?.ultimoWorker;
   const mostrarConfig = config || configIncompleta;
@@ -148,6 +152,17 @@ export function EstudioBoard({ jobInicial }: { jobInicial?: string }) {
         <div className={`flex items-start justify-between gap-3 rounded-lg border px-4 py-3 text-sm ${aviso.tipo === "ok" ? "border-emerald-500/30 bg-emerald-500/10" : "border-rose-500/30 bg-rose-500/10"}`}>
           <span>{aviso.msg}</span>
           <button onClick={() => setAviso(null)}><X className="h-4 w-4" /></button>
+        </div>
+      )}
+
+      {pausado && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
+          <span className="flex items-center gap-2"><Pause className="h-4 w-4" /> <b>Edição pausada.</b> O PC não pega vídeo novo{naFila ? ` (${naFila} na fila esperando)` : ""}. Aprovação e postagens agendadas continuam normais.</span>
+          {podePausar && (
+            <Button size="sm" disabled={ocupado === "pausar_edicao"} onClick={() => acao("pausar_edicao", { pausar: false }, "Edição retomada. O PC volta a pegar os vídeos da fila.")}>
+              <Play className="mr-1.5 h-4 w-4" /> Retomar edição
+            </Button>
+          )}
         </div>
       )}
 
@@ -164,6 +179,16 @@ export function EstudioBoard({ jobInicial }: { jobInicial?: string }) {
         <Button variant="outline" size="sm" disabled={!cfg?.pastas.cortes || ocupado === "sincronizar"} onClick={() => acao("sincronizar", {}, "Drive verificado.")}>
           {ocupado === "sincronizar" ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-1.5 h-4 w-4" />} Verificar Drive agora
         </Button>
+        {podePausar && !pausado && (
+          <Button variant="outline" size="sm" disabled={ocupado === "pausar_edicao"}
+            onClick={async () => {
+              if (editando && !window.confirm(`O PC está editando ${editando} vídeo(s) agora. Ao pausar, essa edição é interrompida e recomeça do início quando você retomar. Pausar mesmo assim?`)) return;
+              const j = await acao("pausar_edicao", { pausar: true });
+              if (j) setAviso({ tipo: "ok", msg: j.voltaram ? `Edição pausada. ${j.voltaram} vídeo(s) que estavam em edição voltaram para a fila; o PC para em alguns segundos.` : "Edição pausada. O PC não pega vídeo novo até você retomar." });
+            }}>
+            {ocupado === "pausar_edicao" ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Pause className="mr-1.5 h-4 w-4" />} Pausar edição
+          </Button>
+        )}
         {cfg?.pastas.empresa && (
           <a href={`https://drive.google.com/drive/folders/${cfg.pastas.empresa}`} target="_blank" rel="noreferrer">
             <Button variant="outline" size="sm"><FolderOpen className="mr-1.5 h-4 w-4" /> Abrir pastas da CP</Button>

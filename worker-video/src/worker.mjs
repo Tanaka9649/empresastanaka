@@ -8,7 +8,7 @@ import os from "node:os";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { bundle } from "@remotion/bundler";
-import { renderMedia, renderStill, selectComposition, ensureBrowser } from "@remotion/renderer";
+import { renderMedia, renderStill, selectComposition, ensureBrowser, makeCancelSignal } from "@remotion/renderer";
 import { upload } from "@vercel/blob/client";
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -39,9 +39,22 @@ async function farol(acao, body) {
   return j;
 }
 
+// Pausa pelo Farol: enquanto edita, o worker pergunta se o job ainda é dele; se não for, para tudo na hora.
+const PAUSA = { parar: false, filhos: new Set(), cancelar: null };
+class Interrompido extends Error {}
+const checar = () => { if (PAUSA.parar) throw new Interrompido("edição interrompida pelo Farol"); };
+function interromper() {
+  PAUSA.parar = true;
+  for (const p of PAUSA.filhos) { try { p.kill(); } catch {} }
+  try { PAUSA.cancelar?.(); } catch {}
+}
+
 function rodar(cmd, args) {
   return new Promise((ok, falha) => {
+    checar();
     const p = spawn(cmd, args, { windowsHide: true });
+    PAUSA.filhos.add(p);
+    p.on("close", () => PAUSA.filhos.delete(p));
     let err = "";
     let out = "";
     p.stdout.on("data", (d) => (out += d));
@@ -143,11 +156,14 @@ async function prepararRemotion() {
 async function renderizar(props, saida, capaSaida) {
   const serveUrl = await prepararRemotion();
   const browserExecutable = process.env.BROWSER || undefined;
+  checar();
+  const { cancelSignal, cancel } = makeCancelSignal();
+  PAUSA.cancelar = cancel;
   const ESPERA = 180_000; // tempo máximo para o Remotion carregar um quadro (o padrão de 30 s é pouco para vídeo pesado)
   const comp = await selectComposition({ serveUrl, id: "Esteira", inputProps: props, browserExecutable, timeoutInMilliseconds: ESPERA });
   let ultimo = -1;
   await renderMedia({
-    composition: comp, serveUrl, codec: "h264", crf: 20, outputLocation: saida, inputProps: props, browserExecutable, timeoutInMilliseconds: ESPERA,
+    composition: comp, serveUrl, codec: "h264", crf: 20, outputLocation: saida, inputProps: props, browserExecutable, timeoutInMilliseconds: ESPERA, cancelSignal,
     concurrency: Math.max(1, Math.min(Number(process.env.CONCORRENCIA || 4), os.cpus().length)),
     onProgress: ({ progress }) => {
       const p = Math.floor(progress * 10);
@@ -156,7 +172,8 @@ async function renderizar(props, saida, capaSaida) {
   });
   const capaComp = await selectComposition({ serveUrl, id: "Esteira", inputProps: { ...props, capa: true }, browserExecutable, timeoutInMilliseconds: ESPERA });
   const frameCapa = Math.min(capaComp.durationInFrames - 1, Math.round(((props.destaques[0]?.inicio ?? 1) + 0.2) * 30));
-  await renderStill({ composition: capaComp, serveUrl, output: capaSaida, frame: frameCapa, imageFormat: "jpeg", inputProps: { ...props, capa: true }, browserExecutable, timeoutInMilliseconds: ESPERA });
+  await renderStill({ composition: capaComp, serveUrl, output: capaSaida, frame: frameCapa, imageFormat: "jpeg", inputProps: { ...props, capa: true }, browserExecutable, timeoutInMilliseconds: ESPERA, cancelSignal });
+  PAUSA.cancelar = null;
 }
 
 async function enviar(arq, nomeDestino, tipo) {
@@ -248,6 +265,7 @@ async function processar({ job, estilo, opts, empresa, driveToken }) {
   // Corte (vídeo longo, ainda sem trecho): só escolhe os trechos e divide
   if (job.fluxo === "cortes" && !job.corte && acao.resultado !== "inteiro") {
     const max = Number(acao.duracaoMax) || 90;
+    checar();
     const { r } = await farol("ia", { tarefa: "cortes", empresa, titulo: job.titulo, segmentos: segmentos(palavrasTodas), duracao: durTotal, quantidade: acao.quantidade, duracaoMax: max });
     const cortes = (r.cortes || [])
       .slice(0, Number(acao.quantidade) || 10)
@@ -289,6 +307,7 @@ async function processar({ job, estilo, opts, empresa, driveToken }) {
   let resultado = null;
 
   for (;;) {
+    checar();
     const { r: plano } = await farol("ia", { tarefa: "plano", empresa, fluxo: job.fluxo, titulo: job.titulo, segmentos: segs, duracao: dur, ajuste: job.ajuste, problemas });
     anota(`plano: ${plano.broll?.length || 0} imagens, ${plano.destaques?.length || 0} destaques`);
 
@@ -340,6 +359,7 @@ async function processar({ job, estilo, opts, empresa, driveToken }) {
       palavras_longas_na_legenda: palavras.filter((p) => p.t.length > 16).map((p) => p.t),
       imagens_de_apoio: broll.length,
     };
+    checar();
     const { r: rev } = await farol("ia", { tarefa: "revisao", empresa, fluxo: job.fluxo, titulo: job.titulo, duracao: durFinal, segmentos: segs, plano, checagens });
     const nota = Math.max(0, Math.min(10, Number(rev.nota) || 0));
     anota(`revisão IA: nota ${nota}${rev.problemas?.length ? ` — ${rev.problemas.join("; ")}` : ""}`);
@@ -350,6 +370,7 @@ async function processar({ job, estilo, opts, empresa, driveToken }) {
     anota(`nota baixa: refazendo (tentativa ${tentativas}/2)`);
   }
 
+  checar();
   anota("enviando o vídeo para o Farol");
   const saidaUrl = await enviar(resultado.saida, `${job.id}.mp4`, "video/mp4");
   const capaUrl = await enviar(resultado.capa, `${job.id}-capa.jpg`, "image/jpeg");
@@ -404,11 +425,18 @@ async function ciclo() {
     return;
   }
   if (!dados.job) return;
+  PAUSA.parar = false; PAUSA.cancelar = null;
+  // a cada 8 s pergunta ao Farol se segue editando (falha de rede não interrompe)
+  const vigia = setInterval(async () => {
+    const j = await farol("vivo", { id: dados.job.id }).catch(() => null);
+    if (j && j.continuar === false && !PAUSA.parar) { log("⏸ o Farol pediu para parar este vídeo — interrompendo"); interromper(); }
+  }, 8000);
   try {
     const livre = await limparAntigos().catch(() => null);
     if (livre != null && livre < 3) throw new Error(`Disco do PC do editor quase cheio (${livre.toFixed(1)} GB livres). Libere espaço e clique em "Tentar de novo".`);
     await processar(dados);
   } catch (e) {
+    if (PAUSA.parar) { log("⏸ edição interrompida (pausada ou retirada da fila no Farol). O vídeo volta do início quando retomarem."); return; }
     const semEspaco = /ENOSPC|no space left/i.test(e.message || "");
     log("✖ erro:", e.message);
     if (semEspaco) await limparAntigos(true).catch(() => {});
@@ -416,6 +444,7 @@ async function ciclo() {
     const msg = semEspaco ? `O disco do PC do editor ficou sem espaço${livre != null ? ` (${livre.toFixed(1)} GB livres agora, depois da limpeza)` : ""}. Libere espaço no PC e clique em "Tentar de novo".` : e.message;
     await farol("status", { id: dados.job.id, status: "erro", erro: msg }).catch(() => {});
   } finally {
+    clearInterval(vigia);
     await limparJob(dados.job.id).catch(() => {});
   }
 }
