@@ -96,7 +96,7 @@ export async function listarConexoes(): Promise<{ conexoes: Conexao[]; empresas:
   if (upChave) {
     try {
       const padrao = Object.fromEntries(await Promise.all(todas.map(async (s) => [s, await contasPadrao(s).catch(() => ({}))] as const)));
-      contasUp = (await contasUploadPost()).map((c) => ({
+      contasUp = (await contasUploadPost()).filter((c) => !c.id.endsWith("#teste")).map((c) => ({
         nome: `${(c.username ?? c.id).replace(" · Upload-Post", "")}${c.status === "expired" ? " (reconectar)" : ""}`, rede: c.platform,
         empresas: todas.filter((s) => Object.values((padrao[s] ?? {}) as Record<string, string[]>).some((l) => l.includes(c.id))),
       }));

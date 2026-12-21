@@ -4,7 +4,7 @@ import { getDb } from "@/lib/db";
 import { garantirPasta, listarPasta, moverArquivo } from "./drive";
 import { lerNome } from "./nome";
 import { publicarVizard } from "./vizard";
-import { ehUploadPost, publicarUploadPost, separar, statusUploadPost } from "./uploadpost";
+import { SUFIXO_TESTE, ehUploadPost, publicarUploadPost, separar, statusUploadPost } from "./uploadpost";
 import { fluxoResolvido } from "./fluxos";
 
 /* Esteira de vídeos automáticos: Drive → worker do PC (Whisper + Remotion) → revisão IA → aprovação → Vizard.
@@ -342,7 +342,12 @@ export async function publicarVencidos() {
     const agora = () => new Date().toISOString();
     // Upload-Post: um envio por perfil, com todas as redes dele juntas (e a capa)
     const porPerfil: Record<string, string[]> = {};
-    for (const conta of contas) if (ehUploadPost(conta) && res[conta]?.status !== "publicado") (porPerfil[separar(conta).perfil] ??= []).push(conta);
+    const testes: string[] = []; // Reel de teste do Instagram: envio separado, só para o Instagram
+    for (const conta of contas) {
+      if (!ehUploadPost(conta) || res[conta]?.status === "publicado") continue;
+      if (separar(conta).teste) testes.push(conta);
+      else (porPerfil[separar(conta).perfil] ??= []).push(conta);
+    }
     for (const [perfil, ids] of Object.entries(porPerfil)) {
       try {
         const { requestId } = await publicarUploadPost({
@@ -352,6 +357,20 @@ export async function publicarVencidos() {
         for (const i of ids) res[i] = { status: "enviado", req: requestId, em: agora() };
       } catch (e) {
         for (const i of ids) res[i] = { status: "erro", erro: e instanceof Error ? e.message : String(e), em: agora() };
+      }
+    }
+    for (const id of testes) {
+      const { perfil } = separar(id);
+      // se o Reel normal também vai para a mesma conta, o teste não é compartilhado sozinho com os seguidores (evita post repetido)
+      const comNormal = contas.includes(id.slice(0, -SUFIXO_TESTE.length));
+      try {
+        const { requestId } = await publicarUploadPost({
+          perfil, redes: ["instagram"], videoUrl: j.saida_url!, titulo: j.titulo, legenda: j.legenda ?? "",
+          capaUrl: j.capa_url, requestId: `${j.id.slice(0, 8)}-${perfil}-t-${Date.now()}`, reelTeste: comNormal ? "manual" : "auto",
+        });
+        res[id] = { status: "enviado", req: requestId, em: agora() };
+      } catch (e) {
+        res[id] = { status: "erro", erro: e instanceof Error ? e.message : String(e), em: agora() };
       }
     }
     for (const conta of contas) {

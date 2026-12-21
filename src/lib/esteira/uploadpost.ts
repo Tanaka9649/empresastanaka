@@ -23,9 +23,12 @@ async function chamar(caminho: string, init?: RequestInit) {
 }
 
 export const ehUploadPost = (id: string) => id.startsWith("up:");
+/** Sufixo do id da conta para o Reel de teste do Instagram: "up:cp:instagram#teste". */
+export const SUFIXO_TESTE = "#teste";
 export function separar(id: string) {
-  const [, perfil, rede] = id.split(":");
-  return { perfil, rede };
+  const teste = id.endsWith(SUFIXO_TESTE);
+  const [, perfil, rede] = (teste ? id.slice(0, -SUFIXO_TESTE.length) : id).split(":");
+  return { perfil, rede, teste };
 }
 
 const REDES = ["instagram", "facebook", "tiktok", "youtube"] as const;
@@ -47,6 +50,12 @@ export async function contasUploadPost(): Promise<ContaUP[]> {
         username: `${c.handle || c.display_name || p.username} · Upload-Post`,
         status: c.reauth_required ? "expired" : "active",
       });
+      // Instagram: a mesma conta também aparece como "Reel de teste" (mostrado primeiro a quem não segue)
+      if (rede === "instagram") out.push({
+        id: `up:${p.username}:${rede}${SUFIXO_TESTE}`, platform: "instagram",
+        username: `${c.handle || c.display_name || p.username} · Reel de teste · Upload-Post`,
+        status: c.reauth_required ? "expired" : "active",
+      });
     }
   }
   return out;
@@ -55,6 +64,8 @@ export async function contasUploadPost(): Promise<ContaUP[]> {
 /** Envia o vídeo para as redes de UM perfil. Volta o request_id para conferir depois. */
 export async function publicarUploadPost(d: {
   perfil: string; redes: string[]; videoUrl: string; titulo: string; legenda: string; capaUrl?: string | null; requestId: string;
+  /** Reel de teste do Instagram: "auto" = o Instagram mostra aos seguidores se for bem em 72h; "manual" = só quem não segue, você decide depois no app. */
+  reelTeste?: "auto" | "manual";
 }) {
   const titulo = d.titulo.slice(0, 100);
   const corpo: Record<string, unknown> = {
@@ -62,6 +73,7 @@ export async function publicarUploadPost(d: {
     async_upload: true, request_id: d.requestId, external_id: d.requestId,
     tiktok_title: (d.legenda || titulo).slice(0, 2200),
   };
+  if (d.reelTeste) corpo.share_mode = d.reelTeste === "auto" ? "TRIAL_REELS_SHARE_TO_FOLLOWERS_IF_LIKED" : "TRIAL_REELS_DONT_SHARE_TO_FOLLOWERS";
   if (d.capaUrl) {
     corpo.cover_url = d.capaUrl; // Instagram Reels e capa do Reel no Facebook
     corpo.tiktok_cover_image_url = d.capaUrl;

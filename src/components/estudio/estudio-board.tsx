@@ -288,6 +288,14 @@ function Aprovar({ job, ocupado, acao, destacado, contasVz, padrao, conta, logoU
             ) : <p className="mt-1 text-xs text-rose-600">Nenhuma conta de rede ativa.</p>
           ) : <p className="mt-1 text-xs text-muted-foreground">Carregando contas das redes…</p>}
           {contasVz && !escolhidas.length && <p className="mt-1 text-xs text-amber-600">Escolha pelo menos uma rede.</p>}
+          {escolhidas.some((id) => id.endsWith("#teste")) && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              Reel de teste: o Instagram mostra primeiro a quem não segue a conta (exige conta pública com 1.000+ seguidores).{" "}
+              {escolhidas.some((id) => id.endsWith("#teste") && escolhidas.includes(id.replace("#teste", "")))
+                ? "Com o Reel normal marcado junto, saem dois posts: o normal para todos e o de teste só para não seguidores."
+                : "Sem o Reel normal, o Instagram libera para os seguidores sozinho se ele for bem em 72 horas."}
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-end gap-3">
           <div>
