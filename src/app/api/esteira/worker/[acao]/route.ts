@@ -2,7 +2,7 @@ import { NextResponse, after } from "next/server";
 import { workerAutorizado } from "@/lib/esteira/auth";
 import { tokenDrive } from "@/lib/esteira/drive";
 import { escolherCortes, legendasPorRede, planejar, revisar, type Segmento } from "@/lib/esteira/ia";
-import { aposEntrega, baterPonto, atualizarJob, dividirCortes, obterConfig, obterJob, publicarVencidos, reivindicar, sincronizarTudo } from "@/lib/esteira";
+import { aposEntrega, baterPonto, edicaoPausada, atualizarJob, dividirCortes, obterConfig, obterJob, publicarVencidos, reivindicar, sincronizarTudo } from "@/lib/esteira";
 import { fluxoResolvido } from "@/lib/esteira/fluxos";
 import { contaAtiva } from "@/lib/postagens";
 
@@ -100,7 +100,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ acao: string }
       const atual = await obterJob(id);
       if (!atual) return NextResponse.json({ ok: false, error: "job não encontrado" }, { status: 404 });
       // pausaram (ou tiraram da fila) enquanto o PC editava: o que o editor mandar depois disso não vale
-      if (atual.status !== "processando" && (["excluido", "descartado"].includes(atual.status) || (await obterConfig(atual.account_slug)).pausado)) return NextResponse.json({ ok: true, ignorado: true });
+      if (atual.status !== "processando" && (["excluido", "descartado"].includes(atual.status) || (await edicaoPausada()))) return NextResponse.json({ ok: true, ignorado: true });
       if (Array.isArray(b.cortes)) {
         await dividirCortes(id, b.cortes as { inicio: number; fim: number; titulo: string }[]);
         return NextResponse.json({ ok: true });

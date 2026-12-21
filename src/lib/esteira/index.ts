@@ -211,7 +211,7 @@ export async function reivindicar(): Promise<Job | null> {
   const r = rows<Job>(await db().execute(sql`
     UPDATE esteira_jobs SET status = 'processando', worker_em = now(), updated_at = now()
     WHERE id = (SELECT id FROM esteira_jobs WHERE status IN ('recebido','editar','ajuste')
-      AND account_slug NOT IN (SELECT account_slug FROM esteira_config WHERE pausado)
+      AND NOT EXISTS (SELECT 1 FROM esteira_config WHERE pausado)
       ORDER BY agendado_para ASC NULLS LAST, created_at ASC LIMIT 1 FOR UPDATE SKIP LOCKED)
     RETURNING *`));
   return r[0] ?? null;
@@ -223,14 +223,29 @@ export async function baterPonto(id: string) {
   return r.length > 0;
 }
 
-/** Pausa/retoma a edição da empresa. Ao pausar, o que o PC está editando volta para a fila (o editor para sozinho em segundos). */
+/** A edição está pausada? A pausa vale para todas as empresas: é um PC só e uma assinatura de IA só. */
+export async function edicaoPausada() {
+  return rows<{ p: boolean }>(await db().execute(sql`SELECT EXISTS (SELECT 1 FROM esteira_config WHERE pausado) AS p`))[0]?.p === true;
+}
+
+/** Empresas que podem usar o Estúdio, com a marca de quais já têm pastas no Drive; e a empresa de um vídeo (para abrir link direto). */
+export async function empresasEstudio(jobId?: string) {
+  const empresas = rows<{ slug: string; nome: string; ligada: boolean }>(await db().execute(sql`
+    SELECT a.slug, a.nome, COALESCE(c.pastas ? 'cortes', false) AS ligada FROM social_accounts a
+    LEFT JOIN esteira_config c ON c.account_slug = a.slug ORDER BY COALESCE(c.pastas ? 'cortes', false) DESC, a.ordem, a.nome`));
+  const doJob = jobId && /^[0-9a-f-]{36}$/i.test(jobId) ? rows<{ account_slug: string }>(await db().execute(sql`SELECT account_slug FROM esteira_jobs WHERE id = ${jobId}::uuid`))[0]?.account_slug ?? null : null;
+  return { empresas, doJob };
+}
+
+/** Pausa/retoma a edição (todas as empresas). Ao pausar, o que o PC está editando volta para a fila (o editor para sozinho em segundos). */
 export async function pausarEdicao(conta: string, pausar: boolean) {
   await db().execute(sql`INSERT INTO esteira_config (account_slug, pausado) VALUES (${conta}, ${pausar})
     ON CONFLICT (account_slug) DO UPDATE SET pausado = EXCLUDED.pausado, updated_at = now()`);
+  await db().execute(sql`UPDATE esteira_config SET pausado = ${pausar}, updated_at = now() WHERE pausado IS DISTINCT FROM ${pausar}`);
   if (!pausar) return 0;
   const r = rows<{ id: string }>(await db().execute(sql`
     UPDATE esteira_jobs SET status = CASE WHEN ajuste IS NOT NULL THEN 'ajuste' WHEN corte IS NOT NULL THEN 'editar' ELSE 'recebido' END, updated_at = now()
-    WHERE account_slug = ${conta} AND status = 'processando' RETURNING id`));
+    WHERE status = 'processando' RETURNING id`));
   return r.length;
 }
 

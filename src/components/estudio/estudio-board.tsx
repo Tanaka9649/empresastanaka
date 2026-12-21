@@ -21,7 +21,7 @@ type Job = {
 };
 type Estilo = { cor: string; corTexto: string; fundo: string; logoUrl: string | null; legendaPos: "baixo" | "meio"; cta: string; barraProgresso: boolean; zoom: boolean; reactLayout: "empilhado" | "pip" };
 type Config = { pastas: Record<string, string>; estilo: Estilo; contas_vizard: string[]; intervalo_dias: number; scan_em: string | null; pausado?: boolean };
-type Status = { drive: boolean; saEmail: string | null; saErro?: string | null; vizard: boolean; pexels: boolean; worker: boolean; ultimoWorker: string | null };
+type Status = { drive: boolean; saEmail: string | null; saErro?: string | null; vizard: boolean; pexels: boolean; worker: boolean; ultimoWorker: string | null; pausado?: boolean };
 type ContaVizard = { id: string; platform: string; username?: string; page?: string; status?: string };
 
 const FLUXOS = [
@@ -63,8 +63,53 @@ const atras = (iso: string | null) => {
   return m < 1 ? "agora" : m < 60 ? `há ${m} min` : m < 1440 ? `há ${Math.round(m / 60)} h` : `há ${Math.round(m / 1440)} d`;
 };
 
+type Empresa = { slug: string; nome: string; ligada: boolean };
+
+/** Estúdio com seletor de empresa: cada empresa tem as suas pastas no Drive, os seus fluxos (com o seu estilo) e a sua fila. */
 export function EstudioBoard({ jobInicial }: { jobInicial?: string }) {
-  const conta = "cp";
+  const [empresas, setEmpresas] = useState<Empresa[]>([]);
+  const [conta, setConta] = useState<string | null>(null);
+  useEffect(() => {
+    fetch(`/api/esteira?empresas=1${jobInicial ? `&job=${encodeURIComponent(jobInicial)}` : ""}`, { cache: "no-store" }).then((r) => r.json()).then((j) => {
+      const lista: Empresa[] = j.ok ? j.empresas : [];
+      setEmpresas(lista);
+      let guardada: string | null = null;
+      try { guardada = window.localStorage.getItem("estudio-empresa"); } catch {}
+      const existe = (s: string | null) => !!s && lista.some((e) => e.slug === s);
+      setConta(existe(j.doJob) ? j.doJob : existe(guardada) ? guardada : lista.find((e) => e.ligada)?.slug ?? "cp");
+    }).catch(() => setConta("cp"));
+  }, [jobInicial]);
+  const escolher = (s: string) => { setConta(s); try { window.localStorage.setItem("estudio-empresa", s); } catch {} };
+  if (!conta) return <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Carregando…</div>;
+  const atual = empresas.find((e) => e.slug === conta);
+  return (
+    <div className="space-y-4">
+      {empresas.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-medium text-muted-foreground">Empresa</span>
+          {empresas.filter((e) => e.ligada || e.slug === conta).map((e) => (
+            <button key={e.slug} type="button" onClick={() => escolher(e.slug)}
+              className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${e.slug === conta ? "border-foreground/40 bg-foreground text-background" : "text-muted-foreground hover:text-foreground"}`}>{e.nome}</button>
+          ))}
+          {empresas.some((e) => !e.ligada && e.slug !== conta) && (
+            <select value="" onChange={(ev) => ev.target.value && escolher(ev.target.value)} className="h-8 rounded-full border bg-background px-3 text-xs text-muted-foreground">
+              <option value="">+ Ligar outra empresa…</option>
+              {empresas.filter((e) => !e.ligada && e.slug !== conta).map((e) => <option key={e.slug} value={e.slug}>{e.nome}</option>)}
+            </select>
+          )}
+        </div>
+      )}
+      {atual && !atual.ligada && (
+        <div className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-sm">
+          <b>{atual.nome}</b> ainda não está ligada no Estúdio. Em <b>Configurar</b>, clique em criar as pastas no Drive. Depois monte o estilo dela no fluxo abaixo e clique em <b>Salvar</b>: ele só vale para os vídeos colocados nas pastas dessa empresa.
+        </div>
+      )}
+      <EstudioEmpresa key={conta} conta={conta} nomeEmpresa={atual?.nome ?? conta} jobInicial={jobInicial} />
+    </div>
+  );
+}
+
+function EstudioEmpresa({ jobInicial, conta, nomeEmpresa }: { jobInicial?: string; conta: string; nomeEmpresa: string }) {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [cfg, setCfg] = useState<Config | null>(null);
   const [papel, setPapel] = useState<string>("dono");
@@ -90,7 +135,7 @@ export function EstudioBoard({ jobInicial }: { jobInicial?: string }) {
       setSt(j.status);
     }
     setCarregando(false);
-  }, []);
+  }, [conta]);
 
   // contas da Vizard para escolher onde postar na aprovação (carrega uma vez quando há vídeo esperando)
   const temPendente = jobs.some((j) => j.status === "aguardando");
@@ -98,7 +143,7 @@ export function EstudioBoard({ jobInicial }: { jobInicial?: string }) {
     if (!temPendente || contasVz) return;
     fetch("/api/esteira", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acao: "contas_vizard", conta }) })
       .then((r) => r.json()).then((j) => { if (j.ok && j.contas) setContasVz(j.contas); }).catch(() => {});
-  }, [temPendente, contasVz]);
+  }, [temPendente, contasVz, conta]);
 
   useEffect(() => {
     carregar();
@@ -136,7 +181,7 @@ export function EstudioBoard({ jobInicial }: { jobInicial?: string }) {
     return c;
   }, [visiveis]);
 
-  const pausado = !!cfg?.pausado;
+  const pausado = !!st?.pausado || !!cfg?.pausado;
   const naFila = visiveis.filter((j) => ["recebido", "editar", "ajuste"].includes(j.status)).length;
   const editando = visiveis.filter((j) => j.status === "processando").length;
   const podePausar = papel === "dono" || papel === "aprovar";
@@ -157,7 +202,7 @@ export function EstudioBoard({ jobInicial }: { jobInicial?: string }) {
 
       {pausado && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
-          <span className="flex items-center gap-2"><Pause className="h-4 w-4" /> <b>Edição pausada.</b> O PC não pega vídeo novo{naFila ? ` (${naFila} na fila esperando)` : ""}. Aprovação e postagens agendadas continuam normais.</span>
+          <span className="flex items-center gap-2"><Pause className="h-4 w-4" /> <b>Edição pausada em todas as empresas.</b> O PC não pega vídeo novo{naFila ? ` (${naFila} na fila esperando)` : ""}. Aprovação e postagens agendadas continuam normais.</span>
           {podePausar && (
             <Button size="sm" disabled={ocupado === "pausar_edicao"} onClick={() => acao("pausar_edicao", { pausar: false }, "Edição retomada. O PC volta a pegar os vídeos da fila.")}>
               <Play className="mr-1.5 h-4 w-4" /> Retomar edição
@@ -191,14 +236,14 @@ export function EstudioBoard({ jobInicial }: { jobInicial?: string }) {
         )}
         {cfg?.pastas.empresa && (
           <a href={`https://drive.google.com/drive/folders/${cfg.pastas.empresa}`} target="_blank" rel="noreferrer">
-            <Button variant="outline" size="sm"><FolderOpen className="mr-1.5 h-4 w-4" /> Abrir pastas da CP</Button>
+            <Button variant="outline" size="sm"><FolderOpen className="mr-1.5 h-4 w-4" /> Abrir pastas de {nomeEmpresa}</Button>
           </a>
         )}
       </div>
 
       {papel === "dono" && mostrarConfig && cfg && st && (
         <Configuracao
-          cfg={cfg} st={st} token={token} contasVz={contasVz} ocupado={ocupado}
+          nome={nomeEmpresa} cfg={cfg} st={st} token={token} contasVz={contasVz} ocupado={ocupado}
           onPastas={() => acao("preparar_pastas", {}, "Pastas criadas no Drive.")}
           onToken={async () => { const j = await acao("token_worker"); if (j?.token) setToken(j.token); }}
           onContasVz={async () => { const j = await acao("contas_vizard"); if (j?.contas) setContasVz(j.contas); }}
@@ -207,7 +252,7 @@ export function EstudioBoard({ jobInicial }: { jobInicial?: string }) {
       )}
 
       {/* Fluxos editáveis */}
-      <EditorFluxos />
+      <EditorFluxos conta={conta} />
       {papel === "dono" && <EquipeEstudio />}
 
       <Calendario jobs={jobs} podeMover={papel === "dono" || papel === "aprovar"}
@@ -227,7 +272,7 @@ export function EstudioBoard({ jobInicial }: { jobInicial?: string }) {
       <Card>
         <CardHeader><CardTitle className="text-base">Esteira</CardTitle></CardHeader>
         <CardContent className="divide-y">
-          {!visiveis.length && <p className="text-sm text-muted-foreground">Nada ainda. Coloque um vídeo numa das pastas da CP no Drive.</p>}
+          {!visiveis.length && <p className="text-sm text-muted-foreground">Nada ainda. Coloque um vídeo numa das pastas de {nomeEmpresa} no Drive.</p>}
           {visiveis.filter((j) => j.status !== "aguardando").map((j) => {
             const s = STATUS[j.status] ?? { label: j.status, cls: "bg-muted" };
             const fl = FLUXOS.find((f) => f.id === j.fluxo);
@@ -417,7 +462,7 @@ function Aprovar({ job, ocupado, acao, destacado, contasVz, padrao, conta, logoU
 
 function Configuracao(p: {
   cfg: Config; st: Status; token: string | null; contasVz: ContaVizard[] | null; ocupado: string | null;
-  onPastas: () => void; onToken: () => void; onContasVz: () => void; onSalvar: (d: Record<string, unknown>) => void;
+  nome: string; onPastas: () => void; onToken: () => void; onContasVz: () => void; onSalvar: (d: Record<string, unknown>) => void;
 }) {
   const [estilo, setEstilo] = useState<Estilo>(p.cfg.estilo);
   const [escolhidas, setEscolhidas] = useState<string[]>(p.cfg.contas_vizard);
@@ -425,7 +470,7 @@ function Configuracao(p: {
   const set = <K extends keyof Estilo>(k: K, v: Estilo[K]) => setEstilo((e) => ({ ...e, [k]: v }));
   return (
     <Card>
-      <CardHeader><CardTitle className="text-base">Primeiros passos · Configuração da CP</CardTitle><p className="text-xs text-muted-foreground">Faça os passos 1, 2 e 3 abaixo. Este quadro some sozinho quando tudo estiver pronto (o botão Configurar abre de novo).</p></CardHeader>
+      <CardHeader><CardTitle className="text-base">Primeiros passos · Configuração de {p.nome}</CardTitle><p className="text-xs text-muted-foreground">Faça os passos 1, 2 e 3 abaixo. Este quadro some sozinho quando tudo estiver pronto (o botão Configurar abre de novo).</p></CardHeader>
       <CardContent className="grid gap-6 lg:grid-cols-2">
         <section className="space-y-2 text-sm">
           <h3 className="font-semibold">1. Google Drive</h3>
@@ -433,7 +478,7 @@ function Configuracao(p: {
             <p className="text-xs text-muted-foreground">Compartilhe a pasta raiz como <b>Editor</b> com: <code className="select-all rounded bg-muted px-1">{p.st.saEmail}</code></p>
           ) : <p className="text-xs text-rose-600">{p.st.saErro ?? "Falta a service account (GOOGLE_SA_JSON) na Vercel."}</p>}
           <Button size="sm" variant="outline" disabled={!p.st.drive || !!p.ocupado} onClick={p.onPastas}><FolderOpen className="mr-1.5 h-4 w-4" /> {p.cfg.pastas.cortes ? "Conferir pastas" : "Criar pastas no Drive"}</Button>
-          {p.cfg.pastas.cortes && <p className="text-xs text-emerald-600">Pastas prontas: CP/Cortes, CP/Notícias, CP/Viral, CP/_Processados</p>}
+          {p.cfg.pastas.cortes && <p className="text-xs text-emerald-600">Pastas prontas: {p.nome}/Cortes, {p.nome}/Notícias, {p.nome}/Viral, {p.nome}/_Processados</p>}
         </section>
 
         <section className="space-y-2 text-sm">

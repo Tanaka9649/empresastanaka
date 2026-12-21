@@ -322,7 +322,7 @@ function Painel(p: { n: N; ligacoes: Edge[]; nodes: N[]; contas: ContaVz[]; pode
 }
 
 /* ---------- Editor ---------- */
-function Editor({ fluxo, contas, podeEditar, onSalvo }: { fluxo: Fluxo; contas: ContaVz[]; podeEditar: boolean; onSalvo: (f: Fluxo[]) => void }) {
+function Editor({ fluxo, contas, podeEditar, onSalvo, conta }: { fluxo: Fluxo; contas: ContaVz[]; podeEditar: boolean; onSalvo: (f: Fluxo[]) => void; conta: string }) {
   const [nodes, setNodes] = useState<N[]>(() => paraNodes(fluxo.nodes));
   const [edges, setEdges] = useState<Edge[]>(() => paraEdges(fluxo.edges));
   const [sel, setSel] = useState<string | null>(null);
@@ -354,7 +354,7 @@ function Editor({ fluxo, contas, podeEditar, onSalvo }: { fluxo: Fluxo; contas: 
 
   const salvar = async (extra?: Record<string, unknown>) => {
     setMsg("Salvando…");
-    const r = await fetch("/api/esteira/fluxos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ conta: "cp", tipo: fluxo.tipo, nodes: deNodes(nodes), edges: deEdges(edges), ...extra }) });
+    const r = await fetch("/api/esteira/fluxos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ conta, tipo: fluxo.tipo, nodes: deNodes(nodes), edges: deEdges(edges), ...extra }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) { setMsg(j.error ?? "Não consegui salvar."); return; }
     setSujo(false); setMsg("Fluxo salvo."); onSalvo(j.fluxos);
@@ -427,7 +427,7 @@ function Editor({ fluxo, contas, podeEditar, onSalvo }: { fluxo: Fluxo; contas: 
   );
 }
 
-export function EditorFluxos({ contadores }: { contadores?: Partial<Record<TipoFluxo, string>> }) {
+export function EditorFluxos({ contadores, conta = "cp" }: { contadores?: Partial<Record<TipoFluxo, string>>; conta?: string }) {
   const [fluxos, setFluxos] = useState<Fluxo[] | null>(null);
   const [papel, setPapel] = useState<string>("ver");
   const [aba, setAba] = useState<TipoFluxo>("cortes");
@@ -435,10 +435,10 @@ export function EditorFluxos({ contadores }: { contadores?: Partial<Record<TipoF
   const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch("/api/esteira/fluxos?conta=cp", { cache: "no-store" }).then((r) => r.json()).then((j) => { if (j.ok) { setFluxos(j.fluxos); setPapel(j.papel); } else setErro(j.error ?? "Erro ao carregar os fluxos"); }).catch(() => setErro("Erro ao carregar os fluxos"));
-    fetch("/api/esteira", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acao: "contas_vizard", conta: "cp" }) })
+    fetch(`/api/esteira/fluxos?conta=${encodeURIComponent(conta)}`, { cache: "no-store" }).then((r) => r.json()).then((j) => { if (j.ok) { setFluxos(j.fluxos); setPapel(j.papel); } else setErro(j.error ?? "Erro ao carregar os fluxos"); }).catch(() => setErro("Erro ao carregar os fluxos"));
+    fetch("/api/esteira", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acao: "contas_vizard", conta }) })
       .then((r) => r.json()).then((j) => { if (j?.contas) { const cs = (j.contas as (ContaVz & { status?: string })[]).filter((c) => !c.status || /conect|active|ok|normal/i.test(c.status)); setContas(cs); (globalThis as { __contasVz?: ContaVz[] }).__contasVz = cs; } }).catch(() => {});
-  }, []);
+  }, [conta]);
 
   if (erro) return <div className="rounded-xl border border-red-900/60 p-4 text-sm text-red-400">{erro}</div>;
   if (!fluxos) return <div className="h-[620px] animate-pulse rounded-xl border border-[#2a2a30] bg-[#111113]" />;
@@ -460,7 +460,7 @@ export function EditorFluxos({ contadores }: { contadores?: Partial<Record<TipoF
         {!podeEditar && <span className="text-[11px] text-muted-foreground">Você só pode visualizar.</span>}
       </div>
       <ReactFlowProvider key={f.tipo}>
-        <Editor fluxo={f} contas={contas} podeEditar={podeEditar} onSalvo={setFluxos} />
+        <Editor fluxo={f} contas={contas} podeEditar={podeEditar} onSalvo={setFluxos} conta={conta} />
       </ReactFlowProvider>
     </div>
   );

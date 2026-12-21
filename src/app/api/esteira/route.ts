@@ -3,7 +3,7 @@ import { emailServiceAccount, erroServiceAccount } from "@/lib/esteira/drive";
 import { novoTokenWorker, statusWorker } from "@/lib/esteira/auth";
 import { contasVizard } from "@/lib/esteira/vizard";
 import { contasUploadPost, uploadPostAtivo } from "@/lib/esteira/uploadpost";
-import { aprovar, pausarEdicao, atualizarJob, contasPadrao, excluirJob, salvarCapa, obterConfig, obterJob, painel, prepararPastas, salvarConfig, sincronizarDrive, type Estilo } from "@/lib/esteira";
+import { aprovar, pausarEdicao, edicaoPausada, empresasEstudio, atualizarJob, contasPadrao, excluirJob, salvarCapa, obterConfig, obterJob, painel, prepararPastas, salvarConfig, sincronizarDrive, type Estilo } from "@/lib/esteira";
 import { contaAtiva } from "@/lib/postagens";
 import { opcoesCapa } from "@/lib/esteira/ia";
 import { fluxoResolvido } from "@/lib/esteira/fluxos";
@@ -19,8 +19,10 @@ const ERR = (e: unknown, status = 400) => NextResponse.json({ ok: false, error: 
 export async function GET(req: Request) {
   const sess = await sessaoAtual();
   if (!sess) return NextResponse.json({ ok: false, error: "Não autorizado" }, { status: 401 });
-  const conta = new URL(req.url).searchParams.get("conta") ?? "cp";
-  const [jobs, cfg, w, padrao] = await Promise.all([painel(conta), obterConfig(conta), statusWorker(), contasPadrao(conta).catch(() => ({}))]);
+  const sp = new URL(req.url).searchParams;
+  if (sp.get("empresas")) return NextResponse.json({ ok: true, ...(await empresasEstudio(sp.get("job") ?? undefined)) });
+  const conta = sp.get("conta") ?? "cp";
+  const [jobs, cfg, w, padrao, pausado] = await Promise.all([painel(conta), obterConfig(conta), statusWorker(), contasPadrao(conta).catch(() => ({})), edicaoPausada()]);
   return NextResponse.json({
     ok: true,
     papel: sess.papel,
@@ -36,6 +38,7 @@ export async function GET(req: Request) {
       pexels: !!process.env.PEXELS_API_KEY || !!process.env.PIXABAY_API_KEY,
       worker: !!w || !!process.env.ESTEIRA_WORKER_TOKEN,
       ultimoWorker: w?.usado_em ?? null,
+      pausado,
     },
   });
 }
