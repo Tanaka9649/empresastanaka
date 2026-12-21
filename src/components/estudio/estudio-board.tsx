@@ -6,7 +6,7 @@ import { Calendario } from "./calendario";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  AlertTriangle, Bot, Clapperboard, CalendarClock, Check, CheckCircle2, Cpu, Download, FolderOpen, KeyRound, Loader2, Palette,
+  AlertTriangle, Bot, Clapperboard, CalendarClock, Check, CheckCircle2, ChevronDown, ChevronUp, Cpu, Download, FolderOpen, KeyRound, Loader2, Palette,
   Pause, Play, RefreshCw, RotateCcw, Scissors, Send, Settings2, ThumbsUp, Trash2, Wand2, X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -217,8 +217,8 @@ export function EstudioBoard({ jobInicial }: { jobInicial?: string }) {
       {/* Aprovação */}
       <Card id="aprovacao">
         <CardHeader><CardTitle className="flex items-center gap-2 text-base"><ThumbsUp className="h-4 w-4" /> Aguardando sua aprovação ({pendentes.length})</CardTitle></CardHeader>
-        <CardContent className="space-y-4">
-          {!pendentes.length && <p className="text-sm text-muted-foreground">Nenhum vídeo esperando. Assim que o PC terminar uma edição, ele aparece aqui e você recebe no WhatsApp.</p>}
+        <CardContent className="grid grid-cols-2 items-start gap-3 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+          {!pendentes.length && <p className="col-span-full text-sm text-muted-foreground">Nenhum vídeo esperando. Assim que o PC terminar uma edição, ele aparece aqui e você recebe no WhatsApp.</p>}
           {pendentes.map((j) => <Aprovar key={j.id} job={j} ocupado={ocupado} acao={acao} destacado={aberto === j.id} contasVz={contasVz} padrao={contasPadrao[j.fluxo] ?? cfg?.contas_vizard ?? []} conta={conta} logoUrl={cfg?.estilo?.logoUrl ?? null} recarregar={carregar} />)}
         </CardContent>
       </Card>
@@ -281,8 +281,50 @@ function Aprovar({ job, ocupado, acao, destacado, contasVz, padrao, conta, logoU
   const [ajuste, setAjuste] = useState("");
   const [pedindo, setPedindo] = useState(false);
   const r = job.revisao;
+  const [aberto, setAberto] = useState(destacado);
+  useEffect(() => { if (destacado) setAberto(true); }, [destacado]);
+  const semRede = !!contasVz && !escolhidas.length;
+  const aprovar = () => {
+    // a IA às vezes deixa um recado para a equipe dentro da legenda: não deixa passar sem avisar
+    if (/\[\s*nota interna/i.test([legenda, ...Object.values(legRede)].join("\n")) && !window.confirm("A legenda tem uma \"Nota interna\" escrita pela IA, que seria publicada junto. Abra os Detalhes e apague antes.\n\nAprovar mesmo assim?")) { setAberto(true); return; }
+    return acao("aprovar", { id: job.id, legenda, titulo, agendado_para: new Date(quando).toISOString(), ...(contasVz ? { contas: escolhidas } : {}), ...(temPorRede ? { legendas: legRede } : {}) }, "Aprovado e agendado.");
+  };
+
+  // Cartão compacto: vídeo, título, notas e as ações principais. "Detalhes" abre o cartão inteiro.
+  if (!aberto) {
+    const nG = r?.gancho?.nota;
+    return (
+      <div id={`job-${job.id}`} className="flex flex-col gap-2 rounded-xl border p-2.5">
+        {job.saida_url ? (
+          <video src={job.saida_url} poster={job.capa_url ?? undefined} controls preload="none" className="aspect-[9/16] w-full rounded-lg bg-black" />
+        ) : <div className="aspect-[9/16] rounded-lg bg-muted" />}
+        <p className="line-clamp-2 min-h-[2.5rem] text-sm font-semibold leading-5" title={titulo}>{titulo}</p>
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          {r?.nota != null && (
+            <span className={`flex items-center gap-1 rounded-full px-2 py-0.5 ${r.nota >= 7 ? "bg-emerald-500/15 text-emerald-600" : "bg-amber-500/15 text-amber-600"}`}><Bot className="h-3 w-3" /> Nota {r.nota}</span>
+          )}
+          {nG != null && <span className={`rounded-full border px-2 py-0.5 ${Number(nG) >= 7 ? "text-emerald-500" : Number(nG) >= 5 ? "text-amber-500" : "text-rose-500"}`}>Gancho {nG}</span>}
+          {(r?.atencao || !!r?.problemas?.length) && (
+            <button type="button" onClick={() => setAberto(true)} className="flex items-center gap-1 text-amber-600 hover:underline" title="Ver o que a IA apontou">
+              <AlertTriangle className="h-3 w-3" /> {r?.problemas?.length ? `${r.problemas.length} ponto(s)` : "revisar"}
+            </button>
+          )}
+        </div>
+        <input type="datetime-local" value={quando} onChange={(e) => setQuando(e.target.value)} className="w-full rounded-md border bg-background px-2 py-1 text-xs" title="Postar em" />
+        <div className="flex gap-1.5">
+          <Button size="sm" className="h-8 flex-1 px-2 text-xs" disabled={!!ocupado || semRede} onClick={aprovar} title="Aprovar e agendar com a legenda e as redes atuais">
+            {ocupado === "aprovar" + job.id ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <CalendarClock className="mr-1 h-3.5 w-3.5" />} Aprovar
+          </Button>
+          <Button size="sm" variant="outline" className="h-8 px-2 text-xs" onClick={() => setAberto(true)} title="Ver legenda, redes, capa e revisão da IA">
+            <ChevronDown className="mr-1 h-3.5 w-3.5" /> Detalhes
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div id={`job-${job.id}`} className={`grid gap-4 rounded-xl border p-4 md:grid-cols-[220px_1fr] ${destacado ? "ring-2 ring-violet-500" : ""}`}>
+    <div id={`job-${job.id}`} className={`col-span-full grid gap-4 rounded-xl border p-4 md:grid-cols-[220px_1fr] ${destacado ? "ring-2 ring-violet-500" : ""}`}>
       <div className="space-y-3">
         {job.saida_url ? (
           <video src={job.saida_url} poster={job.capa_url ?? undefined} controls className="aspect-[9/16] w-full rounded-lg bg-black" />
@@ -298,6 +340,7 @@ function Aprovar({ job, ocupado, acao, destacado, contasVz, padrao, conta, logoU
               <Bot className="h-3 w-3" /> Nota IA {r.nota}
             </span>
           )}
+          <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setAberto(false)}><ChevronUp className="mr-1 h-3.5 w-3.5" /> Recolher</Button>
         </div>
         {r?.atencao && <div className="flex items-center gap-1.5 text-xs text-amber-600"><AlertTriangle className="h-3.5 w-3.5" /> A IA tentou 2 vezes e ainda achou problemas: revise com atenção.</div>}
         {r?.resumo && <p className="text-xs text-muted-foreground">{r.resumo}</p>}
@@ -355,7 +398,7 @@ function Aprovar({ job, ocupado, acao, destacado, contasVz, padrao, conta, logoU
             <label className="block text-xs font-medium">Postar em</label>
             <input type="datetime-local" value={quando} onChange={(e) => setQuando(e.target.value)} className="rounded-md border bg-background px-2 py-1 text-sm" />
           </div>
-          <Button size="sm" disabled={!!ocupado || (!!contasVz && !escolhidas.length)} onClick={() => acao("aprovar", { id: job.id, legenda, titulo, agendado_para: new Date(quando).toISOString(), ...(contasVz ? { contas: escolhidas } : {}), ...(temPorRede ? { legendas: legRede } : {}) }, "Aprovado e agendado.")}>
+          <Button size="sm" disabled={!!ocupado || semRede} onClick={aprovar}>
             {ocupado === "aprovar" + job.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <CalendarClock className="mr-1 h-4 w-4" />} Aprovar e agendar
           </Button>
           <Button size="sm" variant="outline" disabled={!!ocupado} onClick={() => setPedindo((v) => !v)}><Wand2 className="mr-1 h-4 w-4" /> Pedir ajuste</Button>
