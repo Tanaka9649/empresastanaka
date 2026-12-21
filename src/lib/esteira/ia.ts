@@ -54,6 +54,8 @@ export async function escolherCortes(d: { empresa: string; titulo: string; segme
 export type Plano = {
   titulo_capa: string;
   legenda: string;
+  /** Legenda escrita para cada rede (cada uma premia uma coisa diferente). */
+  legendas?: Partial<Record<"instagram" | "tiktok" | "youtube" | "facebook", string>>;
   destaques: { inicio: number; fim: number }[];
   broll: { inicio: number; fim: number; tipo: "pexels" | "ia" | "texto"; busca?: string; texto?: string; motivo?: string }[];
   so_fala_a_partir_de?: number | null;
@@ -74,22 +76,30 @@ export async function planejar(d: { empresa: string; fluxo: string; titulo: stri
     CABECALHO(d.empresa) +
       `Tema: "${d.titulo}". Duração: ${d.duracao.toFixed(1)} s. Transcrição com tempos:\n${fmt(d.segmentos, 30000)}\n${especifico}\n` +
       `Marque também 1 a 4 "destaques" (frases mais fortes, 1-3 s) para dar zoom. Crie "titulo_capa" (até 6 palavras, chamativo) e "legenda" do post ` +
-      `(gancho na 1ª linha, 2-4 linhas, CTA, 3-5 hashtags do nicho).` +
+      `(gancho na 1ª linha, 2-4 linhas, CTA, 3-5 hashtags do nicho). ` +
+      `Crie também "legendas", uma versão para cada rede, com o MESMO conteúdo e sem inventar fatos: ` +
+      `"instagram" (1ª linha que dê vontade de enviar para alguém, 2-4 linhas, CTA de enviar/salvar, 3-5 hashtags); ` +
+      `"tiktok" (curta; a expressão que a pessoa digitaria na busca logo nos primeiros 50 caracteres; 2-3 hashtags); ` +
+      `"youtube" (1ª frase com a palavra-chave de busca do tema, 1-2 frases de contexto, 2-3 hashtags; serve de descrição do Short); ` +
+      `"facebook" (tom de conversa, 2-3 linhas, termina com uma pergunta para comentar, no máximo 2 hashtags).` +
       (d.ajuste ? `\nPEDIDO DE AJUSTE DO TANAKA (prioridade máxima): ${d.ajuste}` : "") +
       (d.problemas?.length ? `\nProblemas apontados na revisão anterior, corrija: ${d.problemas.join("; ")}` : "") +
-      `\nResponda só com JSON: {"titulo_capa":"","legenda":"","destaques":[{"inicio":0,"fim":0}],"broll":[{"inicio":0,"fim":0,"tipo":"pexels","busca":"","texto":"","motivo":""}],"so_fala_a_partir_de":null}`,
+      `\nResponda só com JSON: {"titulo_capa":"","legenda":"","legendas":{"instagram":"","tiktok":"","youtube":"","facebook":""},"destaques":[{"inicio":0,"fim":0}],"broll":[{"inicio":0,"fim":0,"tipo":"pexels","busca":"","texto":"","motivo":""}],"so_fala_a_partir_de":null}`,
   );
 }
 
 export async function revisar(d: { empresa: string; fluxo: string; titulo: string; duracao: number; segmentos: Segmento[]; plano: Plano; checagens: Record<string, unknown> }) {
-  return perguntar<{ nota: number; problemas: string[]; resumo: string }>(
+  return perguntar<{ nota: number; problemas: string[]; resumo: string; gancho?: { nota: number; motivo: string; sugestao?: string }; final?: { nota: number; motivo: string } }>(
     "revisao",
     CABECALHO(d.empresa) +
       `Revise o vídeo final antes de ir para aprovação humana. Fluxo: ${d.fluxo}. Tema: "${d.titulo}". Duração final: ${d.duracao.toFixed(1)} s.\n` +
       `Transcrição do vídeo final:\n${fmt(d.segmentos, 15000)}\nPlano usado: ${JSON.stringify(d.plano).slice(0, 4000)}\nChecagens automáticas: ${JSON.stringify(d.checagens)}\n` +
       `Critérios: gancho forte nos 3 primeiros segundos; não começa nem termina no meio da frase; duração adequada (15-90 s); imagens de apoio coerentes com a fala; ` +
       `legenda do post adequada e sem promessas; nada que exponha a empresa. Dê nota de 0 a 10 (7+ = pronto para aprovação).\n` +
-      `Responda só com JSON: {"nota":8,"problemas":["..."],"resumo":"uma frase"}`,
+      `Avalie À PARTE o GANCHO (só o que é dito e mostrado nos 3 primeiros segundos): nota de 0 a 10 para a chance de a pessoa parar de rolar ` +
+      `(10 = promessa clara, curiosidade ou conflito já na 1ª frase; 5 = começa com contexto ou cumprimento; 0 = silêncio/enrolação), o "motivo" em 1 frase ` +
+      `e uma "sugestao" de 1ª frase mais forte usando só o que está no vídeo. Avalie também o FINAL: nota de 0 a 10 (fecha a ideia, dá motivo para enviar/comentar ou emenda bem com o começo em loop) e o "motivo".\n` +
+      `Responda só com JSON: {"nota":8,"problemas":["..."],"resumo":"uma frase","gancho":{"nota":7,"motivo":"","sugestao":""},"final":{"nota":7,"motivo":""}}`,
   );
 }
 

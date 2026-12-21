@@ -22,7 +22,7 @@ export type Job = {
   id: string; account_slug: string; fluxo: Fluxo; titulo: string; agendado_para: string | null; status: string;
   fontes: Fonte[]; parent_id: string | null; corte: { inicio: number; fim: number; titulo?: string } | null; plano: unknown;
   saida_url: string | null; capa_url: string | null; legenda: string | null; revisao: { nota?: number; problemas?: string[]; resumo?: string } | null;
-  nota_ia: number | null; ajuste: string | null; tentativas: number; contas?: string[] | null; vizard: Record<string, { status: string; erro?: string; em?: string; req?: string; url?: string }>;
+  nota_ia: number | null; ajuste: string | null; tentativas: number; contas?: string[] | null; legendas?: Record<string, string> | null; vizard: Record<string, { status: string; erro?: string; em?: string; req?: string; url?: string }>;
   erro: string | null; log: string | null; avisado: boolean; created_at: string; updated_at: string;
 };
 
@@ -286,7 +286,28 @@ async function garantirColunaContas() {
   colunaContas = true;
 }
 
-export async function aprovar(id: string, d: { agendado_para: string; legenda: string; titulo?: string; contas?: string[] }) {
+let colunaLegendas = false;
+/** Coluna com a legenda de cada rede, como ficou na aprovação (criada no primeiro uso). */
+async function garantirColunaLegendas() {
+  if (colunaLegendas) return;
+  await db().execute(sql`ALTER TABLE esteira_jobs ADD COLUMN IF NOT EXISTS legendas jsonb`);
+  colunaLegendas = true;
+}
+const REDES_LEG = ["instagram", "tiktok", "youtube", "facebook"];
+/** Legendas por rede de um vídeo: as editadas na aprovação ou, se não houver, as que a IA escreveu. */
+export function legendasDoJob(j: Pick<Job, "plano"> & { legendas?: Record<string, string> | null }) {
+  const ia = ((j.plano ?? {}) as { legendas?: Record<string, string> }).legendas ?? {};
+  const out: Record<string, string> = {};
+  for (const r of REDES_LEG) { const t = (j.legendas?.[r] ?? ia[r] ?? "").trim(); if (t) out[r] = t; }
+  return out;
+}
+
+export async function aprovar(id: string, d: { agendado_para: string; legenda: string; titulo?: string; contas?: string[]; legendas?: Record<string, string> }) {
+  if (d.legendas) {
+    await garantirColunaLegendas();
+    const limpo = Object.fromEntries(REDES_LEG.map((r) => [r, String(d.legendas![r] ?? "").trim().slice(0, 5000)]).filter(([, t]) => t));
+    await db().execute(sql`UPDATE esteira_jobs SET legendas = ${JSON.stringify(limpo)}::jsonb WHERE id = ${id}::uuid`);
+  }
   if (d.contas) {
     await garantirColunaContas();
     await db().execute(sql`UPDATE esteira_jobs SET contas = ${JSON.stringify(d.contas)}::jsonb WHERE id = ${id}::uuid`);
@@ -352,7 +373,7 @@ export async function publicarVencidos() {
       try {
         const { requestId } = await publicarUploadPost({
           perfil, redes: ids.map((i) => separar(i).rede), videoUrl: j.saida_url!, titulo: j.titulo, legenda: j.legenda ?? "",
-          capaUrl: j.capa_url, requestId: `${j.id.slice(0, 8)}-${perfil}-${Date.now()}`,
+          capaUrl: j.capa_url, legendas: legendasDoJob(j), requestId: `${j.id.slice(0, 8)}-${perfil}-${Date.now()}`,
         });
         for (const i of ids) res[i] = { status: "enviado", req: requestId, em: agora() };
       } catch (e) {
@@ -366,7 +387,7 @@ export async function publicarVencidos() {
       try {
         const { requestId } = await publicarUploadPost({
           perfil, redes: ["instagram"], videoUrl: j.saida_url!, titulo: j.titulo, legenda: j.legenda ?? "",
-          capaUrl: j.capa_url, requestId: `${j.id.slice(0, 8)}-${perfil}-t-${Date.now()}`, reelTeste: comNormal ? "manual" : "auto",
+          capaUrl: j.capa_url, legendas: legendasDoJob(j), requestId: `${j.id.slice(0, 8)}-${perfil}-t-${Date.now()}`, reelTeste: comNormal ? "manual" : "auto",
         });
         res[id] = { status: "enviado", req: requestId, em: agora() };
       } catch (e) {

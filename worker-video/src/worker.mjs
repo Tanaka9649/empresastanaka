@@ -349,7 +349,7 @@ async function processar({ job, estilo, opts, empresa, driveToken }) {
     capa_url: capaUrl,
     legenda: resultado.plano.legenda || "",
     plano: resultado.plano,
-    revisao: { nota: resultado.nota, problemas: resultado.rev.problemas || [], resumo: resultado.rev.resumo || "", atencao: resultado.nota < NOTA_MIN },
+    revisao: { nota: resultado.nota, problemas: resultado.rev.problemas || [], resumo: resultado.rev.resumo || "", atencao: resultado.nota < NOTA_MIN, gancho: resultado.rev.gancho || null, final: resultado.rev.final || null },
     nota_ia: resultado.nota,
     tentativas,
     erro: null,

@@ -66,6 +66,8 @@ export async function publicarUploadPost(d: {
   perfil: string; redes: string[]; videoUrl: string; titulo: string; legenda: string; capaUrl?: string | null; requestId: string;
   /** Reel de teste do Instagram: "auto" = o Instagram mostra aos seguidores se for bem em 72h; "manual" = só quem não segue, você decide depois no app. */
   reelTeste?: "auto" | "manual";
+  /** Legenda própria de cada rede; sem ela, vale a legenda geral. */
+  legendas?: Partial<Record<string, string>> | null;
 }) {
   const titulo = d.titulo.slice(0, 100);
   const corpo: Record<string, unknown> = {
@@ -73,6 +75,11 @@ export async function publicarUploadPost(d: {
     async_upload: true, request_id: d.requestId, external_id: d.requestId,
     tiktok_title: (d.legenda || titulo).slice(0, 2200),
   };
+  const L = d.legendas ?? {};
+  if (L.instagram?.trim()) corpo.instagram_description = L.instagram.trim().slice(0, 2200);
+  if (L.tiktok?.trim()) corpo.tiktok_title = L.tiktok.trim().slice(0, 2200);
+  if (L.youtube?.trim()) corpo.youtube_description = L.youtube.trim().slice(0, 4900);
+  if (L.facebook?.trim()) corpo.facebook_description = L.facebook.trim().slice(0, 5000);
   if (d.reelTeste) corpo.share_mode = d.reelTeste === "auto" ? "TRIAL_REELS_SHARE_TO_FOLLOWERS_IF_LIKED" : "TRIAL_REELS_DONT_SHARE_TO_FOLLOWERS";
   if (d.capaUrl) {
     corpo.cover_url = d.capaUrl; // Instagram Reels e capa do Reel no Facebook

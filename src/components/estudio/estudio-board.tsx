@@ -15,7 +15,7 @@ type Fonte = { drive_id: string; nome: string; papel: string };
 type Job = {
   id: string; account_slug: string; fluxo: "cortes" | "noticias" | "react"; titulo: string; agendado_para: string | null; status: string;
   fontes: Fonte[]; parent_id: string | null; corte: { inicio: number; fim: number } | null; saida_url: string | null; capa_url: string | null;
-  legenda: string | null; contas?: string[] | null; plano?: unknown; revisao: { nota?: number; problemas?: string[]; resumo?: string; atencao?: boolean } | null; nota_ia: number | null;
+  legenda: string | null; contas?: string[] | null; plano?: unknown; revisao: { nota?: number; problemas?: string[]; resumo?: string; atencao?: boolean; gancho?: { nota?: number; motivo?: string; sugestao?: string } | null; final?: { nota?: number; motivo?: string } | null } | null; legendas?: Record<string, string> | null; nota_ia: number | null;
   ajuste: string | null; vizard: Record<string, { status: string; erro?: string }>; erro: string | null; log: string | null; created_at: string; updated_at: string;
 };
 type Estilo = { cor: string; corTexto: string; fundo: string; logoUrl: string | null; legendaPos: "baixo" | "meio"; cta: string; barraProgresso: boolean; zoom: boolean; reactLayout: "empilhado" | "pip" };
@@ -242,6 +242,10 @@ function Aprovar({ job, ocupado, acao, destacado, contasVz, padrao, conta, logoU
   const ativas = (contasVz ?? []).filter((c) => !c.status || !/not|disconn|expir|inativ/i.test(c.status));
   const alternar = (id: string) => setContas(escolhidas.includes(id) ? escolhidas.filter((x) => x !== id) : [...escolhidas, id]);
   const [legenda, setLegenda] = useState(job.legenda ?? "");
+  const REDES = [["geral", "Geral"], ["instagram", "Instagram"], ["tiktok", "TikTok"], ["youtube", "YouTube"], ["facebook", "Facebook"]] as const;
+  const [legRede, setLegRede] = useState<Record<string, string>>(() => ({ ...(((job.plano ?? {}) as { legendas?: Record<string, string> }).legendas ?? {}), ...(job.legendas ?? {}) }));
+  const [abaLeg, setAbaLeg] = useState<string>("geral");
+  const temPorRede = Object.values(legRede).some((t) => t?.trim());
   const [titulo, setTitulo] = useState(job.titulo);
   const [quando, setQuando] = useState(paraInput(job.agendado_para));
   const [ajuste, setAjuste] = useState("");
@@ -268,8 +272,27 @@ function Aprovar({ job, ocupado, acao, destacado, contasVz, padrao, conta, logoU
         {r?.atencao && <div className="flex items-center gap-1.5 text-xs text-amber-600"><AlertTriangle className="h-3.5 w-3.5" /> A IA tentou 2 vezes e ainda achou problemas: revise com atenção.</div>}
         {r?.resumo && <p className="text-xs text-muted-foreground">{r.resumo}</p>}
         {!!r?.problemas?.length && <ul className="list-disc pl-5 text-xs text-muted-foreground">{r.problemas.map((p, i) => <li key={i}>{p}</li>)}</ul>}
-        <label className="block text-xs font-medium">Legenda do post</label>
-        <textarea value={legenda} onChange={(e) => setLegenda(e.target.value)} rows={5} className="w-full rounded-md border bg-background p-2 text-sm" />
+        {r?.gancho?.nota != null && (
+          <div className="rounded-md border p-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2 font-medium">
+              <span className={Number(r.gancho.nota) >= 7 ? "text-emerald-500" : Number(r.gancho.nota) >= 5 ? "text-amber-500" : "text-rose-500"}>Gancho (3 primeiros segundos): {r.gancho.nota}/10</span>
+              {r.final?.nota != null && <span className="text-muted-foreground">· Final: {r.final.nota}/10</span>}
+            </div>
+            {r.gancho.motivo && <p className="mt-1 text-muted-foreground">{r.gancho.motivo}</p>}
+            {r.gancho.sugestao && Number(r.gancho.nota) < 8 && <p className="mt-1 text-muted-foreground">Abertura mais forte: “{r.gancho.sugestao}”</p>}
+            {r.final?.motivo && <p className="mt-1 text-muted-foreground">Final: {r.final.motivo}</p>}
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="text-xs font-medium">Legenda do post</label>
+          {temPorRede && REDES.map(([k, t]) => (
+            <button key={k} type="button" onClick={() => setAbaLeg(k)} className={`h-6 rounded-md border px-2 text-[11px] ${abaLeg === k ? "border-foreground/40 bg-foreground text-background" : "text-muted-foreground hover:text-foreground"}`}>{t}</button>
+          ))}
+        </div>
+        {abaLeg === "geral"
+          ? <textarea value={legenda} onChange={(e) => setLegenda(e.target.value)} rows={5} className="w-full rounded-md border bg-background p-2 text-sm" />
+          : <textarea value={legRede[abaLeg] ?? ""} onChange={(e) => setLegRede({ ...legRede, [abaLeg]: e.target.value })} rows={5} placeholder="Vazio = usa a legenda geral nessa rede" className="w-full rounded-md border bg-background p-2 text-sm" />}
+        {temPorRede && <p className="text-[11px] text-muted-foreground">{abaLeg === "geral" ? "A geral vale para a Vizard e para qualquer rede sem legenda própria." : "Legenda própria dessa rede. Vale quando a publicação é pelo Upload-Post."}</p>}
         <div>
           <label className="block text-xs font-medium">Onde postar</label>
           {contasVz ? (
@@ -302,7 +325,7 @@ function Aprovar({ job, ocupado, acao, destacado, contasVz, padrao, conta, logoU
             <label className="block text-xs font-medium">Postar em</label>
             <input type="datetime-local" value={quando} onChange={(e) => setQuando(e.target.value)} className="rounded-md border bg-background px-2 py-1 text-sm" />
           </div>
-          <Button size="sm" disabled={!!ocupado || (!!contasVz && !escolhidas.length)} onClick={() => acao("aprovar", { id: job.id, legenda, titulo, agendado_para: new Date(quando).toISOString(), ...(contasVz ? { contas: escolhidas } : {}) }, "Aprovado e agendado.")}>
+          <Button size="sm" disabled={!!ocupado || (!!contasVz && !escolhidas.length)} onClick={() => acao("aprovar", { id: job.id, legenda, titulo, agendado_para: new Date(quando).toISOString(), ...(contasVz ? { contas: escolhidas } : {}), ...(temPorRede ? { legendas: legRede } : {}) }, "Aprovado e agendado.")}>
             {ocupado === "aprovar" + job.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <CalendarClock className="mr-1 h-4 w-4" />} Aprovar e agendar
           </Button>
           <Button size="sm" variant="outline" disabled={!!ocupado} onClick={() => setPedindo((v) => !v)}><Wand2 className="mr-1 h-4 w-4" /> Pedir ajuste</Button>

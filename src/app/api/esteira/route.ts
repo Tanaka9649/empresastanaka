@@ -103,7 +103,8 @@ export async function POST(req: Request) {
         const data = fl?.publicar?.quando === "imediato" ? new Date().toISOString() : new Date(quando).toISOString();
         const contas = Array.isArray(b.contas) ? (b.contas as unknown[]).map(String).filter(Boolean) : undefined;
         if (contas && !contas.length) return ERR("Escolha pelo menos uma rede para postar.");
-        await aprovar(id, { agendado_para: data, legenda, titulo: b.titulo ? String(b.titulo) : undefined, contas });
+        const legendas = b.legendas && typeof b.legendas === "object" ? Object.fromEntries(Object.entries(b.legendas as Record<string, unknown>).map(([k, v]) => [k, String(v ?? "")])) : undefined;
+        await aprovar(id, { agendado_para: data, legenda, titulo: b.titulo ? String(b.titulo) : undefined, contas, legendas });
         return NextResponse.json({ ok: true });
       }
       case "ajuste": {
