@@ -5,7 +5,7 @@ import { contasVizard } from "@/lib/esteira/vizard";
 import { contasUploadPost, uploadPostAtivo } from "@/lib/esteira/uploadpost";
 import { aprovar, decidirCortes, pedirLimpo, iniciarEdicao, type OpcoesJob, pausarEdicao, edicaoPausada, empresasEstudio, atualizarJob, contasPadrao, excluirJob, salvarCapa, obterConfig, obterJob, painel, prepararPastas, salvarConfig, sincronizarDrive, type Estilo } from "@/lib/esteira";
 import { contaAtiva } from "@/lib/postagens";
-import { opcoesCapa, usoIA } from "@/lib/esteira/ia";
+import { gastoClaude, opcoesCapa, usoIA } from "@/lib/esteira/ia";
 import { fluxoResolvido } from "@/lib/esteira/fluxos";
 import { sessaoAtual, pode, type PapelSessao } from "@/lib/equipe";
 import { VERSAO_EDITOR } from "@/lib/esteira/versao";
@@ -24,6 +24,12 @@ export async function GET(req: Request) {
   if (sp.get("empresas")) return NextResponse.json({ ok: true, ...(await empresasEstudio(sp.get("job") ?? undefined)) });
   const conta = sp.get("conta") ?? "cp";
   const [jobs, cfg, w, padrao, pausado, ia] = await Promise.all([painel(conta), obterConfig(conta), statusWorker(), contasPadrao(conta).catch(() => ({})), edicaoPausada(), usoIA().catch(() => null)]);
+  const claude = await gastoClaude().catch(() => null);
+  // empresa já ligada mas sem a pasta de Referências (criada depois): cria na primeira visita
+  if (cfg.pastas.cortes && !cfg.pastas.referencias && sess.papel === "dono") {
+    const c = await contaAtiva(conta);
+    if (c) await prepararPastas(conta, c.nome).then((p) => { cfg.pastas = p; }).catch(() => {});
+  }
   return NextResponse.json({
     ok: true,
     papel: sess.papel,
@@ -42,6 +48,7 @@ export async function GET(req: Request) {
       editorAtualizado: w?.versao === VERSAO_EDITOR,
       pausado,
       ia,
+      claude,
     },
   });
 }

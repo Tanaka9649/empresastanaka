@@ -142,11 +142,14 @@ async function perguntar<T>(tarefa: string, prompt: string): Promise<T> {
 /** A IA às vezes deixa recado para a equipe dentro da legenda ("[Nota interna — …]"): isso nunca pode ir para o post. */
 const semNotaInterna = (t: string) => t.replace(/\[\s*nota interna[^\]]*\]/gi, "").replace(/\n{3,}/g, "\n\n").trim();
 
+/** Regras que o Tanaka escreveu para o vídeo em "Novos vídeos": valem acima do resto. */
+const REGRAS = (obs?: string | null) => (obs?.trim() ? `\nREGRAS DO TANAKA PARA ESTE VÍDEO (obrigatórias, acima de qualquer outra instrução): ${obs.trim().slice(0, 1500)}\n` : "");
+
 const CABECALHO = (empresa: string) =>
   `[Tarefa automática da esteira de vídeos do Farol PIER7 — empresa: ${empresa}. Vídeos curtos verticais para Reels/TikTok/Shorts. ` +
   `Conteúdo jurídico/patrimonial: nunca prometa resultado, nunca invente fatos.]\n`;
 
-export async function escolherCortes(d: { empresa: string; titulo: string; segmentos: Segmento[]; duracao: number; quantidade?: number; duracaoMax?: number; maximo?: boolean }) {
+export async function escolherCortes(d: { empresa: string; titulo: string; segmentos: Segmento[]; duracao: number; quantidade?: number; duracaoMax?: number; maximo?: boolean; obs?: string | null }) {
   const qtd = Math.max(1, Math.min(12, Number(d.quantidade) || 6));
   const max = Math.max(15, Math.min(90, Number(d.duracaoMax) || 90));
   const min = Math.min(30, Math.max(10, Math.round(max / 2)));
@@ -156,7 +159,7 @@ export async function escolherCortes(d: { empresa: string; titulo: string; segme
       `Este é um vídeo longo (${Math.round(d.duracao / 60)} min) com o tema "${d.titulo}". Transcrição com tempos em segundos:\n${fmt(d.segmentos)}\n` +
       `Escolha ${d.maximo ? `TODOS os trechos realmente bons (no máximo ${qtd}; se só houver 2 bons, devolva 2)` : `até ${qtd} trechos`} que funcionem SOZINHOS como vídeos curtos de ${min} a ${max} segundos (nunca mais de ${max}s): começo com gancho forte (frase que prende nos 3 primeiros segundos), ` +
       `ideia completa, final fechado (não corte no meio da frase). Use os tempos exatos dos segmentos. Não sobreponha trechos.\n` +
-      `Dê a cada trecho uma "nota" de 0 a 10 pela força como vídeo curto (gancho + ideia completa).\n` +
+      `Dê a cada trecho uma "nota" de 0 a 10 pela força como vídeo curto (gancho + ideia completa).\n` + REGRAS(d.obs) +
       `Responda só com JSON: {"cortes":[{"inicio":12.3,"fim":71.0,"titulo":"título curto e chamativo","motivo":"por que funciona","nota":8}]}`,
   );
 }
@@ -171,7 +174,7 @@ export type Plano = {
   so_fala_a_partir_de?: number | null;
 };
 
-export async function planejar(d: { empresa: string; fluxo: string; titulo: string; segmentos: Segmento[]; duracao: number; ajuste?: string | null; problemas?: string[] }) {
+export async function planejar(d: { empresa: string; fluxo: string; titulo: string; segmentos: Segmento[]; duracao: number; ajuste?: string | null; problemas?: string[]; obs?: string | null }) {
   const especifico =
     d.fluxo === "noticias"
       ? `É um vídeo de NOTÍCIA: a pessoa da empresa fala para a câmera. Planeje IMAGENS DE APOIO (b-roll) em 3 a 8 momentos-chave, cada uma de 2 a 5 s, nunca no gancho inicial. ` +
@@ -187,6 +190,7 @@ export async function planejar(d: { empresa: string; fluxo: string; titulo: stri
       `Tema: "${d.titulo}". Duração: ${d.duracao.toFixed(1)} s. Transcrição com tempos:\n${fmt(d.segmentos, 30000)}\n${especifico}\n` +
       `Marque também 1 a 4 "destaques" (frases mais fortes, 1-3 s) para dar zoom. Crie "titulo_capa" (até 6 palavras, chamativo) e "legenda" do post ` +
       `(gancho na 1ª linha, 2-4 linhas, CTA, 3-5 hashtags do nicho). A legenda é o texto que vai ser PUBLICADO: nunca escreva nela recado, nota interna ou aviso para a equipe.` +
+      REGRAS(d.obs) +
       (d.ajuste ? `\nPEDIDO DE AJUSTE DO TANAKA (prioridade máxima): ${d.ajuste}` : "") +
       (d.problemas?.length ? `\nProblemas apontados na revisão anterior, corrija: ${d.problemas.join("; ")}` : "") +
       `\nResponda só com JSON: {"titulo_capa":"","legenda":"","destaques":[{"inicio":0,"fim":0}],"broll":[{"inicio":0,"fim":0,"tipo":"pexels","busca":"","texto":"","motivo":""}],"so_fala_a_partir_de":null}`,
@@ -277,4 +281,101 @@ export async function variarTitulos(d: { empresa: string; titulo: string; atual:
     if (x && !vistos.has(x.toLowerCase())) { vistos.add(x.toLowerCase()); out.push(x); }
   }
   return out.slice(0, n);
+}
+
+
+/* ---------- Edição elaborada: Claude pela API, só nos vídeos marcados, com teto de gasto por mês ---------- */
+
+const CLAUDE_MODELO = process.env.ESTUDIO_CLAUDE_MODELO?.trim() || "claude-sonnet-5-5";
+/** US$ por milhão de tokens do Sonnet 5.5 (entrada / saída), para estimar o gasto. */
+const PRECO_CLAUDE = { entrada: 2, saida: 10 };
+export const TETO_CLAUDE_USD = Number(process.env.ESTUDIO_TETO_CLAUDE_USD) || 50;
+
+let tabelaGasto = false;
+async function garantirGasto() {
+  if (tabelaGasto) return;
+  await getDb().execute(sql`CREATE TABLE IF NOT EXISTS esteira_ia_gasto (mes text NOT NULL, modelo text NOT NULL, entrada bigint NOT NULL DEFAULT 0, saida bigint NOT NULL DEFAULT 0, usd numeric NOT NULL DEFAULT 0, pedidos int NOT NULL DEFAULT 0, PRIMARY KEY (mes, modelo))`);
+  tabelaGasto = true;
+}
+
+/** Gasto estimado do mês com a edição elaborada (só o Estúdio; o Atendimento das clínicas não entra nesta conta). */
+export async function gastoClaude() {
+  await garantirGasto();
+  const r = await getDb().execute(sql`SELECT COALESCE(sum(usd), 0)::float AS usd, COALESCE(sum(pedidos), 0)::int AS pedidos FROM esteira_ia_gasto WHERE mes = to_char(now() AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM')`);
+  const l = (((r as { rows?: unknown[] }).rows ?? [])[0] ?? { usd: 0, pedidos: 0 }) as { usd: number; pedidos: number };
+  return { usd: Number(l.usd) || 0, pedidos: Number(l.pedidos) || 0, teto: TETO_CLAUDE_USD };
+}
+
+type Conteudo = { type: "text"; text: string } | { type: "image"; source: { type: "base64"; media_type: "image/jpeg"; data: string } };
+
+async function claudeEstudio(conteudo: Conteudo[], maxTokens = 4000): Promise<string> {
+  const chave = process.env.ANTHROPIC_API_KEY?.trim();
+  if (!chave) throw new Error("Edição elaborada: falta a ANTHROPIC_API_KEY na Vercel.");
+  const g = await gastoClaude();
+  if (g.usd >= g.teto) throw new Error(`Edição elaborada parada: o teto de US$ ${g.teto} da API do Claude neste mês foi atingido (gasto estimado: US$ ${g.usd.toFixed(2)}). O vídeo não foi editado. Desmarque "Edição elaborada" para editar no modo normal, ou peça para aumentar o teto.`);
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": chave, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: CLAUDE_MODELO, max_tokens: maxTokens, messages: [{ role: "user", content: conteudo }] }),
+    signal: AbortSignal.timeout(170_000),
+    cache: "no-store",
+  });
+  const j = (await r.json().catch(() => ({}))) as { content?: { type: string; text?: string }[]; usage?: { input_tokens?: number; output_tokens?: number }; error?: { message?: string } };
+  if (!r.ok) throw new Error(`Edição elaborada: a API do Claude respondeu ${r.status} (${j.error?.message?.slice(0, 160) ?? "erro"}).`);
+  const ent = j.usage?.input_tokens ?? 0, sai = j.usage?.output_tokens ?? 0;
+  const usd = (ent * PRECO_CLAUDE.entrada + sai * PRECO_CLAUDE.saida) / 1_000_000;
+  await getDb().execute(sql`INSERT INTO esteira_ia_gasto (mes, modelo, entrada, saida, usd, pedidos) VALUES (to_char(now() AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM'), ${CLAUDE_MODELO}, ${ent}, ${sai}, ${usd}, 1)
+    ON CONFLICT (mes, modelo) DO UPDATE SET entrada = esteira_ia_gasto.entrada + EXCLUDED.entrada, saida = esteira_ia_gasto.saida + EXCLUDED.saida, usd = esteira_ia_gasto.usd + EXCLUDED.usd, pedidos = esteira_ia_gasto.pedidos + 1`).catch(() => {});
+  return (j.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join("").trim();
+}
+
+export type PlanoElaborado = Plano & {
+  /** troca seca de enquadramento: a partir de "inicio", o vídeo fica com esse zoom */
+  enquadres: { inicio: number; zoom: number }[];
+  /** frases de impacto em tipografia grande (a legenda some enquanto aparecem) */
+  frases: { inicio: number; fim: number; linhas: { t: string; grande?: boolean }[] }[];
+  /** imagens da pasta Referências: ref = número da imagem enviada */
+  imagens: { ref: number; inicio: number; fim: number; modo: "card" | "tela" | "metade" | "logo" }[];
+};
+
+/** Plano de edição no modo elaborado. O Claude vê a fala com os tempos e as imagens da pasta Referências e decide enquadres, frases e onde cada imagem entra. */
+export async function planejarElaborado(d: { empresa: string; fluxo: string; titulo: string; segmentos: Segmento[]; duracao: number; ajuste?: string | null; problemas?: string[]; obs?: string | null; refs?: { nome: string; b64: string }[] }): Promise<PlanoElaborado> {
+  const refs = (d.refs ?? []).filter((x) => typeof x?.b64 === "string" && x.b64.length > 200 && x.b64.length < 400_000).slice(0, 24);
+  const dur = d.duracao;
+  const texto =
+    CABECALHO(d.empresa) +
+    `Você é o editor de vídeo. Planeje uma edição PROFISSIONAL de um vídeo vertical de ${dur.toFixed(1)} s (pessoa falando para a câmera). Tema: "${d.titulo}".\n` +
+    `Fala com os tempos em segundos:\n${fmt(d.segmentos, 30000)}\n` +
+    `O editor sabe fazer estas coisas, e você decide quando usar cada uma:\n` +
+    `1) "enquadres": trocas SECAS de enquadramento, como câmera 2. Lista cobrindo o vídeo todo: {"inicio": segundo, "zoom": 1 | 1.18 | 1.35}. Troque a cada frase ou mudança de ideia (a cada 2 a 5 s), sempre no começo de uma frase, alternando aberto (1) e fechado (1.18/1.35). Use 1.35 só em frase forte. O primeiro começa em 0.\n` +
+    `2) "frases": 2 a 5 frases de impacto em tipografia grande, usando as PALAVRAS EXATAS ditas naquele momento: {"inicio","fim","linhas":[{"t":"texto","grande":true|false}]}. De 1 a 3,5 s cada, no máximo 4 linhas de até 3 palavras; marque "grande" na palavra que carrega a ideia. A 1ª frase deve ser o gancho, nos primeiros 3 s.\n` +
+    (refs.length
+      ? `3) "imagens": abaixo vão ${refs.length} imagens de referência numeradas (o nome do arquivo ajuda a saber o que é). Use uma imagem SOMENTE quando a fala citar o que ela mostra; se nenhuma servir, devolva []. {"ref": número, "inicio","fim","modo"}. De 1,5 a 5 s. Modos: "card" = cartão acima da cabeça, a pessoa continua visível (padrão); "tela" = imagem grande no centro com o fundo escurecido (print, documento, notícia); "metade" = imagem na metade de cima e a pessoa na de baixo (cena, lugar); "logo" = logomarca pequena no topo. Não repita a mesma imagem. Imagem e frase grande não podem ocorrer ao mesmo tempo.\n`
+      : `3) "imagens": não há imagens de referência; devolva [].\n`) +
+    `Além disso: "titulo_capa" (até 6 palavras), "legenda" do post (gancho na 1ª linha, 2-4 linhas, CTA, 3-5 hashtags; é o texto PUBLICADO, sem recados para a equipe), "destaques": [] e "broll": [].\n` +
+    `Não invente fatos nem prometa resultado. Todos os tempos entre 0 e ${dur.toFixed(1)}.` +
+    REGRAS(d.obs) +
+    (d.ajuste ? `\nPEDIDO DE AJUSTE DO TANAKA (prioridade máxima): ${d.ajuste}` : "") +
+    (d.problemas?.length ? `\nProblemas apontados na revisão anterior, corrija: ${d.problemas.join("; ")}` : "") +
+    `\nResponda SOMENTE com JSON: {"titulo_capa":"","legenda":"","destaques":[],"broll":[],"enquadres":[{"inicio":0,"zoom":1}],"frases":[{"inicio":0,"fim":2,"linhas":[{"t":"","grande":true}]}],"imagens":[{"ref":1,"inicio":0,"fim":3,"modo":"card"}]}`;
+  const conteudo: Conteudo[] = [{ type: "text", text: texto }];
+  refs.forEach((x, i) => {
+    conteudo.push({ type: "text", text: `Imagem ${i + 1} — arquivo "${String(x.nome).slice(0, 80)}":` });
+    conteudo.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: x.b64 } });
+  });
+  const bruto = extrairJson<Partial<PlanoElaborado>>(await claudeEstudio(conteudo));
+  const t = (n: unknown) => Math.max(0, Math.min(dur, Number(n) || 0));
+  const enquadres = (bruto.enquadres ?? []).map((e) => ({ inicio: t(e.inicio), zoom: Math.max(1, Math.min(1.45, Number(e.zoom) || 1)) })).sort((a, b) => a.inicio - b.inicio).slice(0, 80);
+  const frases = (bruto.frases ?? [])
+    .map((f) => ({ inicio: t(f.inicio), fim: Math.min(t(f.fim), t(f.inicio) + 4), linhas: (f.linhas ?? []).map((l) => ({ t: String(l?.t ?? "").trim().slice(0, 40), grande: !!l?.grande })).filter((l) => l.t).slice(0, 4) }))
+    .filter((f) => f.linhas.length && f.fim - f.inicio >= 0.6).slice(0, 6);
+  const usadas = new Set<number>();
+  const imagens = (bruto.imagens ?? [])
+    .map((m) => ({ ref: Math.round(Number(m.ref)), inicio: t(m.inicio), fim: Math.min(t(m.fim), t(m.inicio) + 6), modo: (["card", "tela", "metade", "logo"].includes(String(m.modo)) ? m.modo : "card") as PlanoElaborado["imagens"][0]["modo"] }))
+    .filter((m) => m.ref >= 1 && m.ref <= refs.length && m.fim - m.inicio >= 1 && !usadas.has(m.ref) && !!usadas.add(m.ref))
+    .filter((m) => !frases.some((f) => m.inicio < f.fim && f.inicio < m.fim)).slice(0, 10);
+  return {
+    titulo_capa: String(bruto.titulo_capa ?? d.titulo).slice(0, 80), legenda: semNotaInterna(String(bruto.legenda ?? "")),
+    destaques: [], broll: [], so_fala_a_partir_de: null, enquadres: enquadres.length ? enquadres : [{ inicio: 0, zoom: 1 }], frases, imagens,
+  };
 }

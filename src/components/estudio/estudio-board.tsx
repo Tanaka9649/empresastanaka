@@ -20,11 +20,11 @@ type Job = {
   ajuste: string | null; vizard: Record<string, { status: string; erro?: string }>; erro: string | null; log: string | null; created_at: string; updated_at: string;
   opcoes?: Opcoes | null; worker_em?: string | null;
 };
-type Opcoes = { modeloEstilo?: string | null; modeloCapa?: string | null; variacoes?: number; variar?: "titulo" | "estilo"; cortes?: number | "max" | null; aprovarCortes?: boolean; edicao_s?: number; variacao_de?: string; rotulo?: string; limpar?: string | null };
+type Opcoes = { modeloEstilo?: string | null; modeloCapa?: string | null; variacoes?: number; variar?: "titulo" | "estilo"; cortes?: number | "max" | null; aprovarCortes?: boolean; obs?: string | null; elaborada?: boolean; edicao_s?: number; variacao_de?: string; rotulo?: string; limpar?: string | null };
 type Modelo = { id: string; nome: string; config: Record<string, unknown> };
 type Estilo = { cor: string; corTexto: string; fundo: string; logoUrl: string | null; legendaPos: "baixo" | "meio"; cta: string; barraProgresso: boolean; zoom: boolean; reactLayout: "empilhado" | "pip" };
 type Config = { pastas: Record<string, string>; estilo: Estilo; contas_vizard: string[]; intervalo_dias: number; scan_em: string | null; pausado?: boolean; padroes?: Opcoes };
-type Status = { drive: boolean; saEmail: string | null; saErro?: string | null; vizard: boolean; pexels: boolean; worker: boolean; ultimoWorker: string | null; pausado?: boolean; editorAtualizado?: boolean; ia?: { provedor: "gemini" | "chatgpt"; modelos: { modelo: string; pedidos: number; recusados: number }[] } | null };
+type Status = { drive: boolean; saEmail: string | null; saErro?: string | null; vizard: boolean; pexels: boolean; worker: boolean; ultimoWorker: string | null; pausado?: boolean; editorAtualizado?: boolean; claude?: { usd: number; pedidos: number; teto: number } | null; ia?: { provedor: "gemini" | "chatgpt"; modelos: { modelo: string; pedidos: number; recusados: number }[] } | null };
 type ContaVizard = { id: string; platform: string; username?: string; page?: string; status?: string };
 
 const FLUXOS = [
@@ -258,9 +258,9 @@ function EstudioEmpresa({ jobInicial, conta, nomeEmpresa }: { jobInicial?: strin
         </div>
       )}
 
-      <Panorama jobs={jobs} pausado={pausado} pcOnline={pcOnline} ia={st?.ia ?? null} />
+      <Panorama jobs={jobs} pausado={pausado} pcOnline={pcOnline} ia={st?.ia ?? null} claude={st?.claude ?? null} />
 
-      <NovosVideos jobs={visiveis.filter((j) => j.status === "novo")} modelos={modelos} padroes={cfg?.padroes ?? {}} pode={podePausar} ocupado={ocupado} pausado={pausado}
+      <NovosVideos pastaRefs={cfg?.pastas.referencias ?? null} claude={st?.claude ?? null} jobs={visiveis.filter((j) => j.status === "novo")} modelos={modelos} padroes={cfg?.padroes ?? {}} pode={podePausar} ocupado={ocupado} pausado={pausado}
         media={mediaEdicao(jobs)} onIniciar={(ids, opcoes) => acao("iniciar", { ids, opcoes }, pausado ? "Vídeos liberados. Eles entram na edição quando você retomar (a edição está pausada)." : "Vídeos liberados para edição.")}
         onExcluir={(id) => acao("excluir", { id }, "Vídeo excluído da esteira.")} />
 
@@ -335,7 +335,7 @@ function mediaEdicao(jobs: Job[]) {
   return t.length ? t.reduce((a, b) => a + b, 0) / t.length : null;
 }
 
-function Panorama({ jobs, pausado, pcOnline, ia }: { jobs: Job[]; pausado: boolean; pcOnline: boolean; ia: Status["ia"] }) {
+function Panorama({ jobs, pausado, pcOnline, ia, claude }: { jobs: Job[]; pausado: boolean; pcOnline: boolean; ia: Status["ia"]; claude: Status["claude"] }) {
   const vivos = jobs.filter((j) => j.status !== "descartado");
   const conta = (st: string[]) => vivos.filter((j) => st.includes(j.status)).length;
   const fila = conta(["recebido", "editar", "ajuste"]);
@@ -388,6 +388,7 @@ function Panorama({ jobs, pausado, pcOnline, ia }: { jobs: Job[]; pausado: boole
             : "IA do Estúdio: assinatura do ChatGPT (Hermes)."}
           {!medida && " O tempo por vídeo é uma estimativa de 4 min; passa a ser a média real depois dos primeiros vídeos editados com o editor do PC atualizado."}
           {pausado && fila ? " A previsão conta a partir de quando você retomar a edição." : ""}
+          {claude ? ` Edição elaborada (Claude): US$ ${claude.usd.toFixed(2)} de US$ ${claude.teto} neste mês, em ${claude.pedidos} pedido(s).` : ""}
         </p>
       </CardContent>
     </Card>
@@ -447,10 +448,10 @@ function CortesParaAprovar(p: { jobs: Job[]; pode: boolean; ocupado: string | nu
   );
 }
 
-function NovosVideos(p: { jobs: Job[]; modelos: { estilo: Modelo[]; capa: Modelo[] }; padroes: Opcoes; pode: boolean; pausado: boolean; ocupado: string | null; media: number | null;
+function NovosVideos(p: { pastaRefs: string | null; claude: Status["claude"]; jobs: Job[]; modelos: { estilo: Modelo[]; capa: Modelo[] }; padroes: Opcoes; pode: boolean; pausado: boolean; ocupado: string | null; media: number | null;
   onIniciar: (ids: string[], o: Opcoes) => void; onExcluir: (id: string) => void }) {
   const [fora, setFora] = useState<string[]>([]);
-  const [o, setO] = useState<Opcoes>({ modeloEstilo: p.padroes.modeloEstilo ?? null, modeloCapa: p.padroes.modeloCapa ?? null, variacoes: p.padroes.variacoes ?? 0, variar: p.padroes.variar ?? "titulo", cortes: p.padroes.cortes ?? null, aprovarCortes: p.padroes.aprovarCortes ?? true });
+  const [o, setO] = useState<Opcoes>({ modeloEstilo: p.padroes.modeloEstilo ?? null, modeloCapa: p.padroes.modeloCapa ?? null, variacoes: p.padroes.variacoes ?? 0, variar: p.padroes.variar ?? "titulo", cortes: p.padroes.cortes ?? null, aprovarCortes: p.padroes.aprovarCortes ?? true, elaborada: false, obs: "" });
   const temCortes = p.jobs.some((j) => j.fluxo === "cortes");
   if (!p.jobs.length) return null;
   const marcados = p.jobs.filter((j) => !fora.includes(j.id));
@@ -507,6 +508,23 @@ function NovosVideos(p: { jobs: Job[]; modelos: { estilo: Modelo[]; capa: Modelo
             <select className={`${sel} w-full`} disabled={!n} value={o.variar ?? "titulo"} onChange={(e) => setO({ ...o, variar: e.target.value as Opcoes["variar"] })}>
               <option value="titulo">Título (1 pedido de IA para todos)</option><option value="estilo">Estilo de legenda (sem IA)</option>
             </select></label>
+        </div>
+        <label className="block space-y-1 text-xs"><span className="font-medium">Observações e regras para {marcados.length > 1 ? "estes vídeos" : "este vídeo"} (opcional)</span>
+          <textarea rows={3} value={o.obs ?? ""} onChange={(e) => setO({ ...o, obs: e.target.value.slice(0, 1500) })} placeholder="Ex.: não usar o trecho em que ele cita o nome do cliente; cortes só sobre holding; começar sempre por uma pergunta; não cortar a história do restaurante…" className="w-full rounded-md border bg-background p-2 text-sm" />
+          <span className="block text-[11px] text-muted-foreground">A IA segue isso ao escolher os cortes e ao planejar a edição. Vale só para os vídeos marcados agora.</span></label>
+        <div className="rounded-lg border p-3 text-xs">
+          <label className="flex items-start gap-2"><input type="checkbox" className="mt-0.5" checked={!!o.elaborada} onChange={(e) => setO({ ...o, elaborada: e.target.checked })} />
+            <span><span className="font-medium">Edição elaborada (Claude pela API — paga)</span>
+              <span className="block text-[11px] text-muted-foreground">O Claude Sonnet planeja a edição: trocas de enquadramento a cada frase, frases de impacto em letra grande e as imagens da pasta Referências nos momentos certos (ele escolhe quais usar). Custa centavos de dólar por corte.
+                {p.claude ? ` Gasto neste mês: US$ ${p.claude.usd.toFixed(2)} de US$ ${p.claude.teto} (ao chegar no teto, o vídeo para e avisa).` : ""}</span></span></label>
+          {o.elaborada && (
+            <p className="mt-2 text-[11px] text-muted-foreground">
+              {p.pastaRefs
+                ? <>Coloque as imagens (fotos, prints, logos) na pasta <a className="underline" href={`https://drive.google.com/drive/folders/${p.pastaRefs}`} target="_blank" rel="noreferrer">Referências desta empresa</a> antes de iniciar. Dê nomes claros aos arquivos (ex.: “hospital-sao-jorge.jpg”): o nome ajuda o Claude a saber quando usar. Ele olha as 24 mais recentes.</>
+                : "A pasta Referências desta empresa ainda não existe: abra Configurar e clique em Conferir pastas."}
+              {" "}Precisa do editor do PC atualizado.
+            </p>
+          )}
         </div>
         {n > 0 && (
           <p className="text-[11px] text-muted-foreground">

@@ -19,7 +19,7 @@ const MODELO = process.env.WHISPER_MODEL || "small";
 const INTERVALO = Number(process.env.INTERVALO_SEG || 30) * 1000;
 const TRAB = path.join(RAIZ, "trabalho");
 const NOTA_MIN = 7;
-const VERSAO = "2026.12.21d"; // igual a src/lib/esteira/versao.ts do Farol
+const VERSAO = "2026.12.21e"; // igual a src/lib/esteira/versao.ts do Farol
 
 if (!TOKEN) {
   console.error("Falta WORKER_TOKEN no arquivo .env");
@@ -302,7 +302,7 @@ async function processar({ job, estilo, opts, empresa, driveToken }) {
       const pedir = maximo ? 8 : Math.min(12, Math.max(1, Math.ceil(qtd / nJan) + 1));
       if (nJan > 1) log(`escolhendo cortes: parte ${j + 1} de ${nJan}`);
       try {
-        const { r } = await farol("ia", { tarefa: "cortes", empresa, titulo: job.titulo, segmentos: segmentos(pal), duracao: nJan === 1 ? durTotal : tamJan, quantidade: nJan === 1 ? Math.min(12, qtd) : pedir, duracaoMax: max, maximo });
+        const { r } = await farol("ia", { tarefa: "cortes", id: job.id, empresa, titulo: job.titulo, segmentos: segmentos(pal), duracao: nJan === 1 ? durTotal : tamJan, quantidade: nJan === 1 ? Math.min(12, qtd) : pedir, duracaoMax: max, maximo });
         achados.push(...(r.cortes || []));
       } catch (e) { if (PAUSA.parar || nJan === 1) throw e; anota(`parte ${j + 1} sem cortes (${String(e.message).slice(0, 100)})`); }
     }
@@ -352,10 +352,28 @@ async function processar({ job, estilo, opts, empresa, driveToken }) {
   let tentativas = job.tentativas || 0;
   let resultado = null;
 
+  // edição elaborada: baixa as imagens da pasta Referências, converte para PNG e manda miniaturas para o Claude escolher quais usar
+  const refs = [];
+  if (opts?.elaborada && job.fluxo !== "react") {
+    for (const f of (opts.refs || []).slice(0, 24)) {
+      checar();
+      try {
+        const orig = await baixarDrive(f, driveToken);
+        const png = path.join(TRAB, `${f.drive_id}-ref.png`);
+        const mini = path.join(TRAB, `${f.drive_id}-mini.jpg`);
+        if (!fs.existsSync(png)) await rodar("ffmpeg", ["-y", "-i", orig, "-frames:v", "1", "-vf", "scale='min(1400,iw)':-2", png]);
+        if (!fs.existsSync(mini)) await rodar("ffmpeg", ["-y", "-i", orig, "-frames:v", "1", "-vf", "scale='min(512,iw)':-2", "-q:v", "6", mini]);
+        const agora = new Date(); for (const a of [png, mini]) await fsp.utimes(a, agora, agora).catch(() => {});
+        refs.push({ nome: f.nome, png, b64: fs.readFileSync(mini).toString("base64") });
+      } catch (e) { if (PAUSA.parar) throw e; anota(`referência "${f.nome}" ignorada (${String(e.message).slice(0, 80)})`); }
+    }
+    anota(`edição elaborada: ${refs.length} imagem(ns) de referência disponível(is)`);
+  }
+
   for (;;) {
     checar();
-    const { r: plano } = await farol("ia", { tarefa: "plano", empresa, fluxo: job.fluxo, titulo: job.titulo, segmentos: segs, duracao: dur, ajuste: job.ajuste, problemas });
-    anota(`plano: ${plano.broll?.length || 0} imagens, ${plano.destaques?.length || 0} destaques`);
+    const { r: plano } = await farol("ia", { tarefa: "plano", id: job.id, empresa, fluxo: job.fluxo, titulo: job.titulo, segmentos: segs, duracao: dur, ajuste: job.ajuste, problemas, refs: refs.map((x) => ({ nome: x.nome, b64: x.b64 })) });
+    anota(opts?.elaborada ? `plano elaborado: ${plano.enquadres?.length || 0} enquadres, ${plano.frases?.length || 0} frases grandes, ${plano.imagens?.length || 0} imagens de referência` : `plano: ${plano.broll?.length || 0} imagens, ${plano.destaques?.length || 0} destaques`);
 
     const broll = [];
     if (job.fluxo === "noticias" && acao.imagens !== false) {
@@ -389,6 +407,10 @@ async function processar({ job, estilo, opts, empresa, driveToken }) {
       broll,
       estilo,
       tituloCapa: String(plano.titulo_capa || job.titulo).slice(0, 60),
+      // só na edição elaborada
+      enquadres: plano.enquadres || [],
+      frases: plano.frases || [],
+      imagens: (plano.imagens || []).filter((m) => refs[m.ref - 1]).map((m) => ({ inicio: +m.inicio, fim: +m.fim, modo: m.modo, url: local(refs[m.ref - 1].png) })),
     };
 
     const saida = path.join(TRAB, `${job.id}.mp4`);
@@ -406,7 +428,7 @@ async function processar({ job, estilo, opts, empresa, driveToken }) {
       imagens_de_apoio: broll.length,
     };
     checar();
-    const { r: rev } = await farol("ia", { tarefa: "revisao", empresa, fluxo: job.fluxo, titulo: job.titulo, duracao: durFinal, segmentos: segs, plano, checagens });
+    const { r: rev } = await farol("ia", { tarefa: "revisao", id: job.id, empresa, fluxo: job.fluxo, titulo: job.titulo, duracao: durFinal, segmentos: segs, plano, checagens });
     const nota = Math.max(0, Math.min(10, Number(rev.nota) || 0));
     anota(`revisão IA: nota ${nota}${rev.problemas?.length ? ` — ${rev.problemas.join("; ")}` : ""}`);
     resultado = { plano, rev, nota, saida, capa, props };
@@ -451,7 +473,7 @@ async function processar({ job, estilo, opts, empresa, driveToken }) {
     try {
       if (v.variar === "estilo") lista = (v.estilos || []).map((e) => ({ rotulo: `Estilo: ${e.nome}`, props: { ...resultado.props, estilo: e.estilo }, titulo: resultado.props.tituloCapa }));
       else {
-        const { r } = await farol("ia", { tarefa: "titulos", empresa, titulo: job.titulo, atual: resultado.props.tituloCapa, segmentos: segs, quantidade: v.n });
+        const { r } = await farol("ia", { tarefa: "titulos", id: job.id, empresa, titulo: job.titulo, atual: resultado.props.tituloCapa, segmentos: segs, quantidade: v.n });
         lista = (r.titulos || []).map((t) => ({ rotulo: `Título: ${t}`, props: { ...resultado.props, tituloCapa: t }, titulo: t, titulo_capa: t }));
       }
     } catch (e) { if (PAUSA.parar) throw e; anota(`não consegui montar as variações (${String(e.message).slice(0, 120)})`); }

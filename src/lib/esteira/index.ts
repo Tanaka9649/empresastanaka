@@ -23,6 +23,8 @@ export type OpcoesJob = {
   modeloEstilo?: string | null; modeloCapa?: string | null; variacoes?: number; variar?: "titulo" | "estilo";
   /** quantos cortes tirar do vídeo: número, "max" (o máximo de trechos bons) ou vazio (o do fluxo); e se os cortes passam por você antes de editar */
   cortes?: number | "max" | null; aprovarCortes?: boolean;
+  /** regras escritas para o vídeo; e edição elaborada (Claude pela API, paga, com as imagens da pasta Referências) */
+  obs?: string | null; elaborada?: boolean;
   edicao_s?: number; variacao_de?: string; rotulo?: string; limpar?: "pedido" | "fazendo" | "erro" | null; limpar_em?: string;
 };
 export type Job = {
@@ -74,7 +76,7 @@ export async function prepararPastas(conta: string, nomeEmpresa: string) {
   const raiz = process.env.ESTEIRA_DRIVE_ROOT?.trim();
   if (!raiz) throw new Error("Falta ESTEIRA_DRIVE_ROOT (id da pasta raiz do Drive) na Vercel.");
   const cfg = await obterConfig(conta);
-  if (cfg.pastas.empresa && cfg.pastas.cortes && cfg.pastas.noticias && cfg.pastas.react && cfg.pastas.combinar && cfg.pastas.processados) return cfg.pastas;
+  if (cfg.pastas.empresa && cfg.pastas.cortes && cfg.pastas.noticias && cfg.pastas.react && cfg.pastas.combinar && cfg.pastas.processados && cfg.pastas.referencias) return cfg.pastas;
   const empresa = await garantirPasta(raiz, nomeEmpresa);
   const pastas = {
     empresa,
@@ -83,6 +85,8 @@ export async function prepararPastas(conta: string, nomeEmpresa: string) {
     react: await garantirPasta(empresa, FLUXOS.react),
     combinar: await garantirPasta(empresa, FLUXOS.combinar),
     processados: await garantirPasta(empresa, "_Processados"),
+    // imagens que o editor pode usar na edição elaborada (fotos, prints, logos); ele escolhe quais entram em cada vídeo
+    referencias: await garantirPasta(empresa, "Referências"),
   };
   await salvarConfig(conta, { pastas });
   return pastas;
@@ -198,6 +202,15 @@ export async function sincronizarDrive(conta: string) {
 }
 
 /** Varre todas as empresas configuradas, no máximo a cada 3 min. */
+/** Imagens da pasta Referências da empresa (até 24, as mais novas primeiro). */
+export async function referenciasDaEmpresa(conta: string) {
+  const cfg = await obterConfig(conta);
+  if (!cfg.pastas.referencias) return [];
+  const arqs = (await listarPasta(cfg.pastas.referencias)).filter((a) => /^image\//.test(a.mimeType));
+  arqs.sort((a, b) => String(b.createdTime ?? "").localeCompare(String(a.createdTime ?? "")));
+  return arqs.slice(0, 24).map((a) => ({ drive_id: a.id, nome: a.name, mime: a.mimeType }));
+}
+
 export async function sincronizarTudo() {
   const cfgs = rows<{ account_slug: string; scan_em: string | null }>(
     await db().execute(sql`SELECT account_slug, scan_em FROM esteira_config WHERE pastas ? 'cortes'`),
@@ -300,6 +313,8 @@ const escolhas = (o?: OpcoesJob | null): OpcoesJob => ({
   variacoes: Math.max(0, Math.min(10, Math.round(Number(o?.variacoes) || 0))), variar: o?.variar === "estilo" ? "estilo" : "titulo",
   cortes: o?.cortes === "max" ? "max" : Number(o?.cortes) > 0 ? Math.min(60, Math.round(Number(o?.cortes))) : null,
   aprovarCortes: o?.aprovarCortes === true,
+  obs: String(o?.obs ?? "").trim().slice(0, 1500) || null,
+  elaborada: o?.elaborada === true,
 });
 
 /** Cortes propostos pela IA: os aprovados vão para a fila do PC, os recusados são descartados (nada é editado antes disso). */
@@ -320,7 +335,8 @@ export async function iniciarEdicao(conta: string, ids: string[], o: OpcoesJob) 
       WHERE id = ${id}::uuid AND account_slug = ${conta} AND status = 'novo' RETURNING id`));
     n += r.length;
   }
-  await db().execute(sql`INSERT INTO esteira_config (account_slug, padroes) VALUES (${conta}, ${JSON.stringify(op)}::jsonb)
+  const padrao = { ...op, obs: null }; // a observação é do vídeo, não vira padrão da empresa
+  await db().execute(sql`INSERT INTO esteira_config (account_slug, padroes) VALUES (${conta}, ${JSON.stringify(padrao)}::jsonb)
     ON CONFLICT (account_slug) DO UPDATE SET padroes = EXCLUDED.padroes, updated_at = now()`);
   return n;
 }

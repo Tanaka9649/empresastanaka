@@ -50,6 +50,10 @@ export type Props = {
   estilo: Estilo;
   tituloCapa: string;
   capa?: boolean;
+  // edição elaborada (plano do Claude)
+  enquadres?: { inicio: number; zoom: number }[];
+  frases?: { inicio: number; fim: number; linhas: { t: string; grande?: boolean }[] }[];
+  imagens?: { inicio: number; fim: number; url: string; modo: "card" | "tela" | "metade" | "logo" }[];
 };
 
 const FPS = 30;
@@ -112,11 +116,15 @@ const Legenda: React.FC<{ palavras: Palavra[]; estilo: Estilo; topo: string }> =
   );
 };
 
-const Fonte: React.FC<{ src: string; inicio: number; duracao: number; destaques: Props["destaques"]; zoom: boolean; volume?: number; estilo?: Estilo }> = ({ src, inicio, destaques, zoom, volume = 1, estilo }) => {
+const Fonte: React.FC<{ src: string; inicio: number; duracao: number; destaques: Props["destaques"]; zoom: boolean; volume?: number; estilo?: Estilo; enquadres?: Props["enquadres"] }> = ({ src, inicio, destaques, zoom, volume = 1, estilo, enquadres }) => {
   const frame = useCurrentFrame();
   const t = frame / FPS;
   let escala = 1;
-  if (zoom) {
+  const seco = !!enquadres?.length;
+  if (seco) {
+    // troca seca de enquadramento (como câmera 2): vale o último enquadre que já começou
+    for (const e of enquadres!) if (t >= e.inicio) escala = e.zoom;
+  } else if (zoom) {
     for (const d of destaques) {
       if (t >= d.inicio - 0.3 && t <= d.fim + 0.3) {
         escala = interpolate(t, [d.inicio - 0.3, d.inicio, d.fim, d.fim + 0.3], [1, 1.12, 1.12, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
@@ -136,7 +144,7 @@ const Fonte: React.FC<{ src: string; inicio: number; duracao: number; destaques:
     );
   }
   return (
-    <AbsoluteFill style={{ transform: `scale(${escala})` }}>
+    <AbsoluteFill style={{ transform: `scale(${escala})`, transformOrigin: seco ? "50% 34%" : undefined }}>
       <OffthreadVideo src={src} startFrom={s(inicio)} volume={volume} style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: `${estilo?.videoPosX ?? 50}% ${estilo?.videoPosY ?? 50}%` }} />
     </AbsoluteFill>
   );
@@ -163,6 +171,43 @@ const Broll: React.FC<{ item: Props["broll"][0]; estilo: Estilo }> = ({ item, es
   );
 };
 
+/** Imagem de referência por cima do vídeo (edição elaborada). O modo "metade" é montado junto com o vídeo, no componente principal. */
+const ImagemRef: React.FC<{ item: NonNullable<Props["imagens"]>[0]; dur: number }> = ({ item, dur }) => {
+  const frame = useCurrentFrame();
+  const entra = spring({ frame, fps: FPS, config: { damping: 15, mass: 0.6 } });
+  const sai = interpolate(frame, [dur - 6, dur], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  const op = Math.min(entra, sai);
+  if (item.modo === "logo") return <Img src={item.url} style={{ position: "absolute", top: 170, left: 240, width: 600, height: 170, objectFit: "contain", opacity: op }} />;
+  if (item.modo === "tela") {
+    return (
+      <AbsoluteFill style={{ background: `rgba(0,0,0,${0.62 * op})`, alignItems: "center", justifyContent: "center" }}>
+        <Img src={item.url} style={{ maxWidth: 860, maxHeight: 1380, borderRadius: 44, boxShadow: "0 30px 80px rgba(0,0,0,0.55)", opacity: op, transform: `scale(${0.9 + 0.1 * entra})` }} />
+      </AbsoluteFill>
+    );
+  }
+  // card: cartão acima da cabeça, a pessoa continua visível
+  return (
+    <div style={{ position: "absolute", top: 110, left: 0, right: 0, display: "flex", justifyContent: "center", opacity: op, transform: `translateY(${(1 - entra) * -60}px) scale(${0.92 + 0.08 * entra})` }}>
+      <Img src={item.url} style={{ maxWidth: 640, maxHeight: 600, borderRadius: 40, boxShadow: "0 24px 60px rgba(0,0,0,0.5)" }} />
+    </div>
+  );
+};
+
+/** Frase de impacto em tipografia grande: linhas "grandes" ocupam a largura, as outras ficam pequenas (edição elaborada). */
+const FraseGrande: React.FC<{ item: NonNullable<Props["frases"]>[0]; dur: number; estilo: Estilo }> = ({ item, dur, estilo }) => {
+  const frame = useCurrentFrame();
+  const sai = interpolate(frame, [dur - 5, dur], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  return (
+    <div style={{ position: "absolute", top: 250, left: 70, right: 70, textAlign: "center", opacity: sai, fontFamily: `${estilo.tituloFonte || "Montserrat"}, Montserrat, Arial, sans-serif`, fontWeight: 900, textTransform: "uppercase", color: "#F6E6CB", textShadow: "0 8px 28px rgba(0,0,0,0.55)", letterSpacing: -1 }}>
+      {item.linhas.map((l, i) => {
+        const e = spring({ frame: frame - i * 3, fps: FPS, config: { damping: 12, mass: 0.5 } });
+        const tam = l.grande ? Math.max(90, Math.min(190, Math.round(940 / (Math.max(3, l.t.length) * 0.8)))) : 66;
+        return <div key={i} style={{ fontSize: tam, lineHeight: l.grande ? 0.98 : 1.12, opacity: e, transform: `scale(${0.8 + 0.2 * e})` }}>{l.t}</div>;
+      })}
+    </div>
+  );
+};
+
 export const VideoEsteira: React.FC<Props> = (p) => {
   const frame = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
@@ -174,6 +219,12 @@ export const VideoEsteira: React.FC<Props> = (p) => {
   const ctaPos: React.CSSProperties = estilo.ctaPos === "topo" ? { top: 180 } : estilo.ctaPos === "meio" ? { top: "45%" } : { bottom: 220 };
   const react = p.modo === "react" && p.viral;
   const fimReact = react ? s(p.soFalaDe ?? p.duracao) : 0;
+  const tAgora = frame / FPS;
+  const imagens = p.capa ? [] : (p.imagens ?? []);
+  const frases = p.capa ? [] : (p.frases ?? []);
+  const metade = imagens.find((m) => m.modo === "metade" && tAgora >= m.inicio && tAgora < m.fim);
+  // a legenda some enquanto há frase grande ou imagem em tela cheia por cima
+  const fraseAtiva = frases.some((f) => tAgora >= f.inicio && tAgora < f.fim) || imagens.some((m) => m.modo === "tela" && tAgora >= m.inicio && tAgora < m.fim);
   const topoLegenda = react && frame < fimReact ? (estilo.reactLayout === "empilhado" ? "47%" : "62%") : estilo.posY != null ? `${Math.max(5, estilo.posY - 6)}%` : estilo.legendaPos === "meio" ? "45%" : "64%";
 
   return (
@@ -206,8 +257,25 @@ export const VideoEsteira: React.FC<Props> = (p) => {
           )}
         </>
       ) : (
-        <Fonte src={p.fonte} inicio={p.inicio} duracao={p.duracao} destaques={p.destaques} zoom={estilo.zoom} estilo={estilo} />
+        <>
+          {/* modo "metade": a imagem fica em cima e a pessoa é reenquadrada na metade de baixo */}
+          <div style={{ position: "absolute", left: 0, width: 1080, top: metade ? 860 : 0, height: metade ? 1060 : 1920, overflow: "hidden" }}>
+            <Fonte src={p.fonte} inicio={p.inicio} duracao={p.duracao} destaques={p.destaques} zoom={estilo.zoom} estilo={estilo} enquadres={metade ? [{ inicio: 0, zoom: 1 }] : p.enquadres} />
+          </div>
+          {metade && <Img src={metade.url} style={{ position: "absolute", top: 0, left: 0, width: 1080, height: 860, objectFit: "cover" }} />}
+        </>
       )}
+
+      {imagens.filter((m) => m.modo !== "metade").map((m, i) => (
+        <Sequence key={`ref${i}`} from={s(m.inicio)} durationInFrames={Math.max(1, s(m.fim - m.inicio))}>
+          <ImagemRef item={m} dur={Math.max(1, s(m.fim - m.inicio))} />
+        </Sequence>
+      ))}
+      {frases.map((f, i) => (
+        <Sequence key={`fr${i}`} from={s(f.inicio)} durationInFrames={Math.max(1, s(f.fim - f.inicio))}>
+          <FraseGrande item={f} dur={Math.max(1, s(f.fim - f.inicio))} estilo={estilo} />
+        </Sequence>
+      ))}
 
       {!p.capa && p.broll.map((b, i) => (
         <Sequence key={i} from={s(b.inicio)} durationInFrames={Math.max(1, s(b.fim - b.inicio))}>
@@ -230,7 +298,7 @@ export const VideoEsteira: React.FC<Props> = (p) => {
         </div>
       )}
 
-      {!p.capa && <Legenda palavras={p.palavras} estilo={estilo} topo={topoLegenda} />}
+      {!p.capa && !fraseAtiva && <Legenda palavras={p.palavras} estilo={estilo} topo={metade ? "50%" : topoLegenda} />}
 
       {estilo.logoUrl && (
         <Img src={estilo.logoUrl} style={{ position: "absolute", top: 60, right: 60, height: 90, opacity: 0.92 }} />

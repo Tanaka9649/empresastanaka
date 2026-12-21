@@ -1,9 +1,9 @@
 import { NextResponse, after } from "next/server";
 import { registrarVersaoWorker, workerAutorizado } from "@/lib/esteira/auth";
 import { tokenDrive } from "@/lib/esteira/drive";
-import { escolherCortes, legendasPorRede, planejar, revisar, variarTitulos, type Segmento } from "@/lib/esteira/ia";
+import { escolherCortes, legendasPorRede, planejar, planejarElaborado, revisar, variarTitulos, type Segmento } from "@/lib/esteira/ia";
 import { listarModelos, listarModelosCapa } from "@/lib/esteira/modelos";
-import { aposEntrega, reivindicarLimpo, salvarLimpo, baterPonto, criarVariacoes, marcarTempoEdicao, edicaoPausada, atualizarJob, dividirCortes, obterConfig, obterJob, publicarVencidos, reivindicar, sincronizarTudo } from "@/lib/esteira";
+import { aposEntrega, referenciasDaEmpresa, reivindicarLimpo, salvarLimpo, baterPonto, criarVariacoes, marcarTempoEdicao, edicaoPausada, atualizarJob, dividirCortes, obterConfig, obterJob, publicarVencidos, reivindicar, sincronizarTudo } from "@/lib/esteira";
 import { fluxoResolvido } from "@/lib/esteira/fluxos";
 import { contaAtiva } from "@/lib/postagens";
 
@@ -74,7 +74,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ acao: string }
           : { variar: "titulo" as const, n }
         : null;
       const capaModelo = modelosCapa.find((m) => m.id === op.modeloCapa)?.config ?? null;
-      return NextResponse.json({ ok: true, job, estilo, opts: { acao: fl?.acao ?? null, comprimir: fl?.comprimir ?? null, variacoes, capaModelo }, empresa: conta?.nome ?? job.account_slug, driveToken: drive.token });
+      // edição elaborada: manda a lista de imagens da pasta Referências para o editor baixar e mostrar ao Claude
+      const refs = op.elaborada && job.fluxo !== "react" && (job.corte || job.fluxo !== "cortes") ? await referenciasDaEmpresa(job.account_slug).catch(() => []) : [];
+      return NextResponse.json({ ok: true, job, estilo, opts: { acao: fl?.acao ?? null, comprimir: fl?.comprimir ?? null, variacoes, capaModelo, elaborada: !!op.elaborada, refs }, empresa: conta?.nome ?? job.account_slug, driveToken: drive.token });
     }
 
     if (acao === "limpo") {
@@ -88,11 +90,15 @@ export async function POST(req: Request, ctx: { params: Promise<{ acao: string }
 
     if (acao === "ia") {
       const t = b.tarefa;
-      const d = b as never;
+      // o editor novo manda o id do vídeo: daí vêm as regras escritas em "Novos vídeos" e o modo elaborado
+      const doJob = typeof b.id === "string" && /^[0-9a-f-]{36}$/i.test(b.id) ? await obterJob(b.id) : null;
+      const obs = doJob?.opcoes?.obs ?? null;
+      const { refs: refsIa, ...semRefs } = b as Record<string, unknown> & { refs?: { nome: string; b64: string }[] };
+      const d = { ...semRefs, obs } as never;
       if (t === "cortes") return NextResponse.json({ ok: true, r: await escolherCortes(d) });
       if (t === "plano") {
         const t0 = Date.now();
-        const r = await planejar(d);
+        const r = doJob?.opcoes?.elaborada && doJob.fluxo !== "react" ? await planejarElaborado({ ...(d as Parameters<typeof planejarElaborado>[0]), refs: refsIa }) : await planejar(d);
         // legenda por rede: pedido à parte; se a IA falhar aqui, o vídeo segue só com a legenda geral
         const x = b as { empresa?: string; titulo?: string; segmentos?: Segmento[] };
         if (r.legenda && Date.now() - t0 < 200_000) r.legendas = await legendasPorRede({ empresa: String(x.empresa ?? ""), titulo: String(x.titulo ?? ""), legenda: r.legenda, segmentos: x.segmentos ?? [] }).catch(() => undefined);
