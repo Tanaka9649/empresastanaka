@@ -359,13 +359,29 @@ async function processar({ job, estilo, opts, empresa, driveToken }) {
   log(`✔ pronto para aprovação (nota ${resultado.nota})`);
 }
 
-async function limparAntigos() {
-  const limite = Date.now() - 7 * 86400_000;
+/** Espaço livre (GB) no disco onde o editor trabalha. */
+async function livreGB() {
+  try { const st = await fsp.statfs(TRAB); return (st.bavail * st.bsize) / 1024 ** 3; } catch { return null; }
+}
+
+/** Apaga arquivos de trabalho antigos. Com pouco espaço (ou forcar), apaga tudo que tem mais de 30 min. */
+async function limparAntigos(forcar = false) {
+  const livre = await livreGB();
+  const apertado = forcar || (livre != null && livre < 8);
+  const limite = Date.now() - (apertado ? 30 * 60_000 : 2 * 86400_000);
+  let n = 0;
   for (const f of await fsp.readdir(TRAB)) {
     const p = path.join(TRAB, f);
     const st = await fsp.stat(p).catch(() => null);
-    if (st && st.mtimeMs < limite) await fsp.rm(p, { force: true });
+    if (st && st.mtimeMs < limite) { await fsp.rm(p, { force: true, recursive: true }); n++; }
   }
+  if (n) log(`limpeza: ${n} arquivo(s) de trabalho apagado(s)${apertado ? " (pouco espaço no disco)" : ""}`);
+  return livre;
+}
+
+/** Apaga os arquivos intermediários de um job (junção, sem pausas, render que falhou). */
+async function limparJob(id) {
+  for (const f of await fsp.readdir(TRAB).catch(() => [])) if (f.startsWith(id)) await fsp.rm(path.join(TRAB, f), { force: true }).catch(() => {});
 }
 
 async function ciclo() {
@@ -378,10 +394,18 @@ async function ciclo() {
   }
   if (!dados.job) return;
   try {
+    const livre = await limparAntigos().catch(() => null);
+    if (livre != null && livre < 3) throw new Error(`Disco do PC do editor quase cheio (${livre.toFixed(1)} GB livres). Libere espaço e clique em "Tentar de novo".`);
     await processar(dados);
   } catch (e) {
+    const semEspaco = /ENOSPC|no space left/i.test(e.message || "");
     log("✖ erro:", e.message);
-    await farol("status", { id: dados.job.id, status: "erro", erro: e.message }).catch(() => {});
+    if (semEspaco) await limparAntigos(true).catch(() => {});
+    const livre = await livreGB();
+    const msg = semEspaco ? `O disco do PC do editor ficou sem espaço${livre != null ? ` (${livre.toFixed(1)} GB livres agora, depois da limpeza)` : ""}. Libere espaço no PC e clique em "Tentar de novo".` : e.message;
+    await farol("status", { id: dados.job.id, status: "erro", erro: msg }).catch(() => {});
+  } finally {
+    await limparJob(dados.job.id).catch(() => {});
   }
 }
 
