@@ -6,7 +6,7 @@ import { Calendario } from "./calendario";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  AlertTriangle, Bot, Clapperboard, CalendarClock, Check, CheckCircle2, ChevronDown, ChevronUp, Cpu, Download, FolderOpen, KeyRound, Loader2, Palette,
+  AlertTriangle, Bot, Clapperboard, CalendarClock, Check, CheckCircle2, ChevronDown, ChevronUp, Cpu, Download, FolderOpen, Image as ImageIcon, KeyRound, Layers, Loader2, Palette, Pencil, Sparkles,
   Pause, Play, RefreshCw, RotateCcw, Scissors, Send, Settings2, ThumbsUp, Trash2, Wand2, X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -454,91 +454,112 @@ function NovosVideos(p: { pastaRefs: string | null; claude: Status["claude"]; jo
   onIniciar: (ids: string[], o: Opcoes) => void; onExcluir: (id: string) => void }) {
   const [fora, setFora] = useState<string[]>([]);
   const [o, setO] = useState<Opcoes>({ modeloEstilo: p.padroes.modeloEstilo ?? null, modeloCapa: p.padroes.modeloCapa ?? null, variacoes: p.padroes.variacoes ?? 0, variar: p.padroes.variar ?? "titulo", cortes: p.padroes.cortes ?? null, aprovarCortes: p.padroes.aprovarCortes ?? true, elaborada: false, obs: "" });
+  const [obsAberta, setObsAberta] = useState(false);
   const temCortes = p.jobs.some((j) => j.fluxo === "cortes");
   if (!p.jobs.length) return null;
   const marcados = p.jobs.filter((j) => !fora.includes(j.id));
   const n = Number(o.variacoes) || 0;
   const outrosEstilos = p.modelos.estilo.filter((m) => m.id !== o.modeloEstilo).length;
-  const sel = "h-8 rounded-md border bg-background px-2 text-xs";
+  const versoes = 1 + (o.variar === "estilo" ? Math.min(n, outrosEstilos) : n);
+
+  // Opção em formato de "pílula": rótulo pequeno + valor. As explicações ficam na dica (passe o mouse), não na tela.
+  const pilula = "inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs transition";
+  const Escolha = ({ icon: Icon, rotulo, dica, valor, onChange, children, ativo }: { icon: React.ComponentType<{ className?: string }>; rotulo: string; dica: string; valor: string; onChange: (v: string) => void; children: React.ReactNode; ativo?: boolean }) => (
+    <label title={dica} className={`${pilula} cursor-pointer ${ativo ? "border-emerald-500/50 bg-emerald-500/10" : "hover:border-foreground/30"}`}>
+      <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+      <span className="text-muted-foreground">{rotulo}</span>
+      <select value={valor} onChange={(e) => onChange(e.target.value)} className="max-w-[190px] cursor-pointer truncate bg-transparent font-medium outline-none [&>option]:bg-background">{children}</select>
+    </label>
+  );
+  const Chave = ({ icon: Icon, rotulo, dica, ligado, onClick }: { icon: React.ComponentType<{ className?: string }>; rotulo: string; dica: string; ligado: boolean; onClick: () => void }) => (
+    <button type="button" title={dica} onClick={onClick} className={`${pilula} ${ligado ? "border-emerald-500/50 bg-emerald-500/10 font-medium" : "text-muted-foreground hover:border-foreground/30"}`}>
+      <Icon className="h-3.5 w-3.5 shrink-0" /> {rotulo}
+      <span className={`ml-0.5 h-1.5 w-1.5 rounded-full ${ligado ? "bg-emerald-500" : "bg-muted-foreground/40"}`} />
+    </button>
+  );
+
   return (
-    <Card className="border-sky-500/40">
-      <CardHeader className="pb-3"><CardTitle className="text-base">Novos vídeos ({p.jobs.length}) — confira e mande editar</CardTitle>
-        <p className="text-xs text-muted-foreground">Vídeo novo não é editado sozinho: ele espera aqui. Marque os vídeos, escolha as opções e clique em Iniciar edição. As opções valem para os marcados e ficam como padrão desta empresa.</p></CardHeader>
-      <CardContent className="space-y-3">
-        <div className="divide-y rounded-lg border">
+    <Card>
+      <CardContent className="space-y-4 pt-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="flex items-center gap-2 text-base font-semibold">Novos vídeos <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-xs font-medium text-sky-500">{p.jobs.length}</span></h3>
+            <p className="text-xs text-muted-foreground">Esperando o seu OK. Nada é editado antes de você iniciar.</p>
+          </div>
+          {p.pode
+            ? <Button size="sm" disabled={!marcados.length || !!p.ocupado} onClick={() => p.onIniciar(marcados.map((j) => j.id), o)}>
+                {p.ocupado === "iniciar" ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Play className="mr-1.5 h-4 w-4" />} Iniciar edição{marcados.length > 1 ? ` (${marcados.length})` : ""}
+              </Button>
+            : <span className="text-xs text-muted-foreground">Só quem pode aprovar inicia a edição.</span>}
+        </div>
+
+        {/* vídeos: clique para marcar ou desmarcar */}
+        <div className="flex flex-wrap gap-2">
           {p.jobs.map((j) => {
             const fl = FLUXOS.find((f) => f.id === j.fluxo);
+            const on = !fora.includes(j.id);
             return (
-              <label key={j.id} className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm">
-                <input type="checkbox" checked={!fora.includes(j.id)} onChange={(e) => setFora(e.target.checked ? fora.filter((x) => x !== j.id) : [...fora, j.id])} />
-                <span className="min-w-0 flex-1"><span className="block truncate font-medium">{j.titulo}</span>
-                  <span className="block truncate text-[11px] text-muted-foreground">{fl?.nome ?? j.fluxo} · chegou {atras(j.created_at)} · postar em {fmt(j.agendado_para)}{j.fontes?.[0]?.nome ? ` · ${j.fontes[0].nome}` : ""}</span></span>
-                {p.pode && <button type="button" title="Excluir da esteira" onClick={(e) => { e.preventDefault(); if (confirm(`Excluir "${j.titulo}" da esteira? O arquivo continua no Drive.`)) p.onExcluir(j.id); }}><Trash2 className="h-3.5 w-3.5 text-rose-500" /></button>}
-              </label>
+              <div key={j.id} className={`group flex items-center gap-2 rounded-xl border px-3 py-2 text-sm transition ${on ? "border-emerald-500/50 bg-emerald-500/5" : "opacity-60"}`}>
+                <button type="button" onClick={() => setFora(on ? [...fora, j.id] : fora.filter((x) => x !== j.id))} className="flex items-center gap-2 text-left" title={on ? "Clique para deixar de fora desta vez" : "Clique para incluir"}>
+                  <span className={`flex h-4 w-4 items-center justify-center rounded-full border ${on ? "border-emerald-500 bg-emerald-500 text-black" : "border-muted-foreground/50"}`}>{on && <Check className="h-3 w-3" />}</span>
+                  <span><span className="block max-w-[260px] truncate font-medium leading-5">{j.titulo}</span>
+                    <span className="block text-[11px] text-muted-foreground">{fl?.nome ?? j.fluxo} · chegou {atras(j.created_at)}</span></span>
+                </button>
+                {p.pode && <button type="button" title="Excluir da esteira (o arquivo continua no Drive)" className="opacity-0 transition group-hover:opacity-100" onClick={() => { if (confirm(`Excluir "${j.titulo}" da esteira? O arquivo continua no Drive.`)) p.onExcluir(j.id); }}><Trash2 className="h-3.5 w-3.5 text-rose-500" /></button>}
+              </div>
             );
           })}
         </div>
-        {temCortes && (
-          <div className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2">
-            <label className="space-y-1 text-xs"><span className="font-medium">Quantos cortes tirar de cada vídeo</span>
-              <select className={`${sel} w-full`} value={o.cortes == null ? "" : String(o.cortes)} onChange={(e) => setO({ ...o, cortes: e.target.value === "" ? null : e.target.value === "max" ? "max" : Number(e.target.value) })}>
-                <option value="">O que está no fluxo desta empresa</option>
-                <option value="max">O máximo de trechos bons que a IA achar</option>
-                {[1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30, 40, 60].map((x) => <option key={x} value={x}>Até {x} corte(s)</option>)}
-              </select>
-              <span className="block text-[11px] text-muted-foreground">É um teto: se o vídeo só tiver 3 trechos bons, saem 3. A quantidade real aparece na etapa de aprovar os cortes.</span></label>
-            <label className="flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5" checked={o.aprovarCortes !== false} onChange={(e) => setO({ ...o, aprovarCortes: e.target.checked })} />
-              <span><span className="font-medium">Quero aprovar os cortes antes de editar</span>
-                <span className="block text-[11px] text-muted-foreground">A IA propõe os trechos (título, tempo e o que é dito) e o PC só edita os que você liberar. Evita gastar horas de PC em corte ruim.</span></span></label>
+
+        {/* opções: valem para os vídeos marcados e ficam como padrão da empresa */}
+        <div className="flex flex-wrap gap-2">
+          {temCortes && (
+            <>
+              <Escolha icon={Scissors} rotulo="Cortes" dica="Quantos cortes tirar de cada vídeo. É um teto: se o vídeo só tiver 3 trechos bons, saem 3." ativo={o.cortes != null}
+                valor={o.cortes == null ? "" : String(o.cortes)} onChange={(v) => setO({ ...o, cortes: v === "" ? null : v === "max" ? "max" : Number(v) })}>
+                <option value="">os do fluxo</option><option value="max">o máximo possível</option>
+                {[1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30, 40, 60].map((x) => <option key={x} value={x}>até {x}</option>)}
+              </Escolha>
+              <Chave icon={Check} rotulo="Aprovar cortes antes" ligado={o.aprovarCortes !== false} onClick={() => setO({ ...o, aprovarCortes: o.aprovarCortes === false })}
+                dica="Ligado: a IA propõe os trechos (título, tempo e o que é dito) e o PC só edita os que você liberar. Evita gastar horas de PC em corte ruim." />
+            </>
+          )}
+          <Escolha icon={Palette} rotulo="Estilo" dica="Modelo de estilo (legenda, título, cores) usado nestes vídeos." ativo={!!o.modeloEstilo} valor={o.modeloEstilo ?? ""} onChange={(v) => setO({ ...o, modeloEstilo: v || null })}>
+            <option value="">o do fluxo</option>{p.modelos.estilo.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+          </Escolha>
+          <Escolha icon={ImageIcon} rotulo="Capa" dica="Modelo de capa: a capa já sai nele. Crie modelos em “Editar capa” de um vídeo pronto." ativo={!!o.modeloCapa} valor={o.modeloCapa ?? ""} onChange={(v) => setO({ ...o, modeloCapa: v || null })}>
+            <option value="">padrão</option>{p.modelos.capa.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+          </Escolha>
+          <Escolha icon={Layers} rotulo="Variações" dica="Versões extras do mesmo corte para teste. Cada versão a mais aumenta o tempo de PC." ativo={n > 0} valor={String(n)} onChange={(v) => setO({ ...o, variacoes: Number(v) })}>
+            {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((x) => <option key={x} value={x}>{x === 0 ? "nenhuma" : `+${x}`}</option>)}
+          </Escolha>
+          {n > 0 && (
+            <Escolha icon={RefreshCw} rotulo="Muda" dica="O que muda entre as versões: o título (1 pedido de IA para todas) ou o estilo de legenda (sem IA, usa seus outros modelos salvos)." ativo valor={o.variar ?? "titulo"} onChange={(v) => setO({ ...o, variar: v as Opcoes["variar"] })}>
+              <option value="titulo">o título</option><option value="estilo">o estilo de legenda</option>
+            </Escolha>
+          )}
+          <Chave icon={Sparkles} rotulo="Edição elaborada" ligado={!!o.elaborada} onClick={() => setO({ ...o, elaborada: !o.elaborada })}
+            dica="Paga: o Claude Sonnet planeja trocas de enquadramento, frases de impacto em letra grande e usa as imagens da pasta Referências. Custa centavos de dólar por corte." />
+          <Chave icon={Pencil} rotulo={o.obs?.trim() ? "Observação escrita" : "Observação"} ligado={obsAberta || !!o.obs?.trim()} onClick={() => setObsAberta(!obsAberta)}
+            dica="Regras para estes vídeos: a IA segue ao escolher os cortes e ao planejar a edição." />
+        </div>
+
+        {obsAberta && (
+          <textarea autoFocus rows={2} value={o.obs ?? ""} onChange={(e) => setO({ ...o, obs: e.target.value.slice(0, 1500) })}
+            placeholder="Regras para a IA. Ex.: cortes só sobre holding; não usar o trecho em que ele cita o cliente; começar por uma pergunta…" className="w-full rounded-xl border bg-background p-3 text-sm" />
+        )}
+
+        {/* uma linha só de contexto, e apenas quando importa */}
+        {(o.elaborada || n > 0 || p.pausado) && (
+          <div className="space-y-1 text-[11px] text-muted-foreground">
+            {o.elaborada && (
+              <p>Edição elaborada: {p.pastaRefs ? <>coloque as imagens na pasta <a className="underline" href={`https://drive.google.com/drive/folders/${p.pastaRefs}`} target="_blank" rel="noreferrer">Referências</a> antes de iniciar</> : "abra Configurar e clique em Conferir pastas para criar a pasta Referências"}
+                {p.claude ? ` · gasto no mês: US$ ${p.claude.usd.toFixed(2)} de US$ ${p.claude.teto}` : ""}.</p>
+            )}
+            {n > 0 && <p>Cada corte sai em {versoes} versões{p.media ? ` (~${tempo(p.media * versoes)} de PC por corte)` : ""}.{o.variar === "estilo" && outrosEstilos < n ? ` Só há ${outrosEstilos} outro(s) modelo(s) de estilo salvo(s).` : ""}</p>}
+            {p.pausado && <p>A edição está pausada: os vídeos iniciados ficam parados até você retomar.</p>}
           </div>
         )}
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="space-y-1 text-xs"><span className="font-medium">Modelo de estilo</span>
-            <select className={`${sel} w-full`} value={o.modeloEstilo ?? ""} onChange={(e) => setO({ ...o, modeloEstilo: e.target.value || null })}>
-              <option value="">O do fluxo desta empresa</option>{p.modelos.estilo.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
-            </select></label>
-          <label className="space-y-1 text-xs"><span className="font-medium">Modelo de capa</span>
-            <select className={`${sel} w-full`} value={o.modeloCapa ?? ""} onChange={(e) => setO({ ...o, modeloCapa: e.target.value || null })}>
-              <option value="">Capa padrão (sem modelo)</option>{p.modelos.capa.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
-            </select>
-            {!p.modelos.capa.length && <span className="block text-[11px] text-muted-foreground">Nenhum modelo de capa salvo ainda: crie em “Editar capa” de um vídeo pronto.</span>}</label>
-          <label className="space-y-1 text-xs"><span className="font-medium">Variações para teste</span>
-            <select className={`${sel} w-full`} value={n} onChange={(e) => setO({ ...o, variacoes: Number(e.target.value) })}>
-              {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((x) => <option key={x} value={x}>{x === 0 ? "Nenhuma (só o vídeo)" : `${x} versão(ões) a mais`}</option>)}
-            </select></label>
-          <label className="space-y-1 text-xs"><span className="font-medium">O que muda nas variações</span>
-            <select className={`${sel} w-full`} disabled={!n} value={o.variar ?? "titulo"} onChange={(e) => setO({ ...o, variar: e.target.value as Opcoes["variar"] })}>
-              <option value="titulo">Título (1 pedido de IA para todos)</option><option value="estilo">Estilo de legenda (sem IA)</option>
-            </select></label>
-        </div>
-        <label className="block space-y-1 text-xs"><span className="font-medium">Observações e regras para {marcados.length > 1 ? "estes vídeos" : "este vídeo"} (opcional)</span>
-          <textarea rows={3} value={o.obs ?? ""} onChange={(e) => setO({ ...o, obs: e.target.value.slice(0, 1500) })} placeholder="Ex.: não usar o trecho em que ele cita o nome do cliente; cortes só sobre holding; começar sempre por uma pergunta; não cortar a história do restaurante…" className="w-full rounded-md border bg-background p-2 text-sm" />
-          <span className="block text-[11px] text-muted-foreground">A IA segue isso ao escolher os cortes e ao planejar a edição. Vale só para os vídeos marcados agora.</span></label>
-        <div className="rounded-lg border p-3 text-xs">
-          <label className="flex items-start gap-2"><input type="checkbox" className="mt-0.5" checked={!!o.elaborada} onChange={(e) => setO({ ...o, elaborada: e.target.checked })} />
-            <span><span className="font-medium">Edição elaborada (Claude pela API — paga)</span>
-              <span className="block text-[11px] text-muted-foreground">O Claude Sonnet planeja a edição: trocas de enquadramento a cada frase, frases de impacto em letra grande e as imagens da pasta Referências nos momentos certos (ele escolhe quais usar). Custa centavos de dólar por corte.
-                {p.claude ? ` Gasto neste mês: US$ ${p.claude.usd.toFixed(2)} de US$ ${p.claude.teto} (ao chegar no teto, o vídeo para e avisa).` : ""}</span></span></label>
-          {o.elaborada && (
-            <p className="mt-2 text-[11px] text-muted-foreground">
-              {p.pastaRefs
-                ? <>Coloque as imagens (fotos, prints, logos) na pasta <a className="underline" href={`https://drive.google.com/drive/folders/${p.pastaRefs}`} target="_blank" rel="noreferrer">Referências desta empresa</a> antes de iniciar. Dê nomes claros aos arquivos (ex.: “hospital-sao-jorge.jpg”): o nome ajuda o Claude a saber quando usar. Ele olha as 24 mais recentes.</>
-                : "A pasta Referências desta empresa ainda não existe: abra Configurar e clique em Conferir pastas."}
-              {" "}Precisa do editor do PC atualizado.
-            </p>
-          )}
-        </div>
-        {n > 0 && (
-          <p className="text-[11px] text-muted-foreground">
-            Cada corte sai com 1 + {o.variar === "estilo" ? Math.min(n, outrosEstilos) : n} versões, então o PC leva cerca de {1 + (o.variar === "estilo" ? Math.min(n, outrosEstilos) : n)}x mais tempo por corte{p.media ? ` (~${tempo(p.media * (1 + (o.variar === "estilo" ? Math.min(n, outrosEstilos) : n)))})` : ""}.
-            {o.variar === "estilo" && outrosEstilos < n ? ` Só há ${outrosEstilos} outro(s) modelo(s) de estilo salvo(s): salve mais modelos para ter mais variações.` : ""}
-          </p>
-        )}
-        {p.pode
-          ? <Button size="sm" disabled={!marcados.length || !!p.ocupado} onClick={() => p.onIniciar(marcados.map((j) => j.id), o)}>
-              {p.ocupado === "iniciar" ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Play className="mr-1.5 h-4 w-4" />} Iniciar edição ({marcados.length}){p.pausado ? " — fica na fila até retomar" : ""}
-            </Button>
-          : <p className="text-xs text-muted-foreground">Só quem pode aprovar inicia a edição.</p>}
       </CardContent>
     </Card>
   );
