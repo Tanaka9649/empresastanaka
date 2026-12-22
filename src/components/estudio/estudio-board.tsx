@@ -300,7 +300,9 @@ function EstudioEmpresa({ jobInicial, conta, nomeEmpresa }: { jobInicial?: strin
         <CardContent className="divide-y">
           {!visiveis.length && <p className="text-sm text-muted-foreground">Nada ainda. Coloque um vídeo numa das pastas de {nomeEmpresa} no Drive.</p>}
           {visiveis.filter((j) => j.status !== "aguardando" && j.status !== "corte" && j.status !== "novo").map((j) => {
-            const s = STATUS[j.status] ?? { label: j.status, cls: "bg-muted" };
+            const s0 = STATUS[j.status] ?? { label: j.status, cls: "bg-muted" };
+            // com a edição pausada, "na fila" quer dizer parado: deixa isso escrito para não parecer que está rodando
+            const s = pausado && ["recebido", "editar", "ajuste"].includes(j.status) ? { label: "Parado · edição pausada", cls: "bg-amber-500/15 text-amber-600" } : s0;
             const fl = FLUXOS.find((f) => f.id === j.fluxo);
             return (
               <div key={j.id} id={`job-${j.id}`} className="flex flex-wrap items-center gap-3 py-3 text-sm">
