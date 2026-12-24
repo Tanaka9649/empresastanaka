@@ -1,5 +1,8 @@
 import {calculate,labels,VERSION,PARAMS} from './engine.mjs';
 const $=id=>document.getElementById(id), money=v=>v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}), pct=v=>v.toLocaleString('pt-BR',{maximumFractionDigits:2})+'%', esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Valores no padrão brasileiro: "20.000,50", "20000", "R$ 1.500" e "8,8" são aceitos; devolve null se não for número.
+const parseBR=s=>{let t=String(s??'').replace(/R\$|\s/g,'');if(t==='')return null;if(t.includes(','))t=t.replace(/\./g,'').replace(',','.');else if(/^\d{1,3}(\.\d{3})+$/.test(t))t=t.replace(/\./g,'');return /^\d+(\.\d+)?$/.test(t)?Number(t):null};
+const shown=v=>{if(v===''||v===null||v===undefined)return '';const t=String(v);if(t[0]==='!')return t.slice(1);const n=Number(t);return Number.isFinite(n)?n.toLocaleString('pt-BR',{maximumFractionDigits:2}):t};
 const fresh=()=>({profession:'',city:'',uf:'',sources:[{category:'',type:'',amount:'',pension:''}],regime:'',compliance:'',params:{...PARAMS}});
 let data=fresh(),step=0,events={},calculation;
 const event=n=>events[n]=(events[n]||0)+1;event('PageView');
@@ -8,7 +11,7 @@ const yn=[['','Não sei informar'],['sim','Sim'],['nao','Não']];
 const opts=(list,v)=>list.map(([k,l])=>'<option value="'+esc(k)+'" '+(String(v??'')===k?'selected':'')+'>'+esc(l)+'</option>').join('');
 function field(key,label,type='number',options=[],hint='',val=data[key],scope=''){
  const id=scope?scope+'_'+key:key;const attr='id="'+id+'" data-key="'+key+'" '+(scope?'data-source="'+scope+'"':'');
- return '<div class="field"><label for="'+id+'">'+label+'</label>'+(type==='select'?'<select '+attr+'>'+opts(options,val)+'</select>':'<input '+attr+' type="'+type+'" '+(type==='number'?'min="0" step="0.01" inputmode="decimal" placeholder="Não informado"':'placeholder="Digite aqui" maxlength="80"')+' value="'+esc(val)+'">')+(hint?'<small>'+hint+'</small>':'')+'</div>';
+ return '<div class="field"><label for="'+id+'">'+label+'</label>'+(type==='select'?'<select '+attr+'>'+opts(options,val)+'</select>':'<input '+attr+' type="text" '+(type==='number'?'data-num="1" inputmode="decimal" autocomplete="off" maxlength="20" placeholder="Não informado"':'placeholder="Digite aqui" maxlength="80"')+' value="'+esc(type==='number'?shown(val):val)+'">')+(hint?'<small>'+hint+'</small>':'')+'</div>';
 }
 const sel=(k,l,o,h)=>field(k,l,'select',o,h), n=(k,l,h)=>field(k,l,'number',[],h), grid=x=>'<div class="grid">'+x+'</div>';
 const uf=['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
@@ -39,14 +42,16 @@ function show(){
 }
 $('fields').addEventListener('input',e=>{
  const el=e.target,k=el.dataset.key;if(!k)return;
- if(el.dataset.source==='params'){if(el.value!==''&&Number(el.value)>=0&&Number(el.value)<=100)data.params[k]=Number(el.value);return}
- if(el.dataset.source){data.sources[Number(el.dataset.source)-1][k]=el.value}else data[k]=el.value;
+ let v=el.value;if(el.dataset.num){const t=v.trim(),p=parseBR(t);v=t===''?'':p===null?'!'+t:String(p)}
+ if(el.dataset.source==='params'){if(v!==''&&v[0]!=='!'&&Number(v)<=100)data.params[k]=Number(v);return}
+ if(el.dataset.source){data.sources[Number(el.dataset.source)-1][k]=v}else data[k]=v;
  if(el.tagName==='SELECT'&&['type','regime','hospital','pfRegular','compliance','included'].includes(k))show();
 });
+$('fields').addEventListener('change',e=>{const el=e.target;if(el.dataset.num){const p=parseBR(el.value);if(p!==null)el.value=shown(String(p))}});
 function valid(){
- if([...$('fields').querySelectorAll('input[type=number]')].some(x=>x.validity.badInput||x.validity.rangeUnderflow||!Number.isFinite(Number(x.value))))return 'Verifique os valores numéricos. Informe apenas números não negativos.';
- if(step===2&&['cbs','ibs'].some(k=>{let v=$('params_'+k).value;return v===''||Number(v)>100}))return 'Informe percentuais de CBS e IBS entre 0 e 100.';
- if(step===2&&['hospitalShare','hybridShare'].some(k=>$(k)&&Number($(k).value)>100))return 'Percentuais devem estar entre 0 e 100.';
+ if([...$('fields').querySelectorAll('input[data-num]')].some(x=>x.value.trim()!==''&&parseBR(x.value)===null))return 'Verifique os valores: use apenas números não negativos, por exemplo 20.000,00.';
+ if(step===2&&['cbs','ibs'].some(k=>{let v=parseBR($('params_'+k).value);return v===null||v>100}))return 'Informe percentuais de CBS e IBS entre 0 e 100.';
+ if(step===2&&['hospitalShare','hybridShare'].some(k=>$(k)&&parseBR($(k).value)>100))return 'Percentuais devem estar entre 0 e 100.';
  if(step===0&&(!data.profession||!data.uf||!data.city.trim()))return 'Preencha profissão, município e UF.';
  if(step===1&&(data.sources.some(s=>!s.category||!s.type)))return 'Selecione a origem e o vínculo de todas as fontes.';
  if(data.sources.some(s=>s.amount!==''&&(!Number.isFinite(Number(s.amount))||Number(s.amount)<0)))return 'Os valores devem ser iguais ou superiores a zero.';

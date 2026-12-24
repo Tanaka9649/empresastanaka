@@ -34,7 +34,7 @@ export function calculate(d){
  if(d.pfRegular==='sim'){if(!d.healthEligible)miss('Elegibilidade dos serviços PF');else {let credit=num(d.pfCredit);if(credit===null)miss('Créditos PF');add('IBS/CBS PF (projeção)',indirect(pfService,d.healthEligible==='sim',credit))}}
  else if(d.pfRegular!=='nao')miss('Enquadramento PF no regime regular IBS/CBS');
  }
- if(cooperative){if(d.coopEligible==='sim')add('IBS/CBS cooperado (hipótese elegível)',0);else{miss('Regime e elegibilidade cooperativa');opportunities.push('Confirmar opção da cooperativa, vínculo associativo e operação elegível à alíquota zero.')} }
+ if(cooperative){if(d.coopEligible==='sim')add('IBS/CBS cooperado (hipótese elegível)',0);else{miss(d.coopEligible==='nao'?'IBS/CBS do cooperado sem alíquota zero — não modelado nesta versão':'Regime e elegibilidade cooperativa');opportunities.push('Confirmar opção da cooperativa, vínculo associativo e operação elegível à alíquota zero.')} }
  let annex=null;
  if(pj){
   let rbt=num(d.rbt),pay=num(d.payroll),pjIss=num(d.pjIss),credit=num(d.pjCredit),employer=num(d.employer);
@@ -51,7 +51,7 @@ export function calculate(d){
     if(employer===null)miss('Encargos previdenciários patronais');else add('Previdência patronal informada',employer);
     if(!d.pjEligible)miss('Elegibilidade dos serviços PJ');else{if(credit===null)miss('Créditos PJ');add('IBS/CBS PJ (projeção)',indirect(pj,d.pjEligible==='sim',credit))}
     opportunities.push('Revisar natureza dos procedimentos e requisitos da equiparação hospitalar.');
-  }else miss('Regime tributário PJ');
+  }else if(d.regime==='real')miss('Lucro Real / outro regime — não modelado nesta versão');else miss('Regime tributário PJ');
   if(num(d.dividends)>0){miss('Tributação de dividendos e altas rendas — validação individual');opportunities.push('Revisar distribuição de lucros e tributação de altas rendas.')}
   }
  if(taxable*12+(pj?(num(d.dividends)||0)*12:0)>600000)miss('IRPF mínimo de altas rendas — validação individual');

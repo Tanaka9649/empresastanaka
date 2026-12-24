@@ -19,4 +19,6 @@ r=calculate({...d(src('pf',10000)),compliance:'sim',extra:3000,included:'nao',ex
 r=calculate({...d(src('publico',10000,'rpps'),src('clt',10000)),pensionAmount:''});assert(r.partial);assert(r.issues.some(x=>x.includes('RPPS')));
 r=calculate({...d(src('pj',20000)),regime:'simples',rbt:5000000,payroll:1000000});assert(r.partial);assert(!has(r,'DAS'));
 r=calculate(d(src('pf','')));assert(r.partial);
-console.log('15 grupos de verificações do motor: OK');
+r=calculate({...d(src('pj',50000)),regime:'real'});assert(r.partial);assert(r.missing.some(x=>x.includes('Lucro Real')));assert(!r.missing.includes('Regime tributário PJ'));
+r=calculate({...d(src('coop',10000)),coopEligible:'nao'});assert(r.partial);assert(r.missing.some(x=>x.includes('sem alíquota zero')));
+console.log('17 grupos de verificações do motor: OK');

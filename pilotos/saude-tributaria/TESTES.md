@@ -19,7 +19,7 @@ Use valores fictícios e verifique cada saída. Nenhuma cobrança ou envio será
 | Privacidade | Atualizar a página | Respostas apagadas; nenhuma persistência de dados |
 
 ## Estado de verificação
-- Motor: testes automatizados executados em Node, 15 grupos de verificações aprovados.
+- Motor: testes automatizados executados em Node, 17 grupos de verificações aprovados.
 - Sintaxe JavaScript: verificada.
 - Teste real em Chromium/Playwright: tentado, mas ambiente sem binário funcional. Deve ser realizado no Vercel (celular e desktop) antes de conceder acesso a terceiros.
 - Revisão fiscal dos resultados, execução no Vercel e testes com usuários: pendentes.
